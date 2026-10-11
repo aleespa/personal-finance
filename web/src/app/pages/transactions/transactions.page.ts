@@ -13,14 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { AgGridAngular } from 'ag-grid-angular';
-import {
-  AllCommunityModule,
-  ColDef,
-  ModuleRegistry,
-  colorSchemeDark,
-  colorSchemeLight,
-  themeQuartz,
-} from 'ag-grid-community';
+import { ColDef } from 'ag-grid-community';
 
 import { BalancesTable } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
@@ -28,19 +21,7 @@ import { WorkbookService } from '../../core/workbook.service';
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { errorMessage } from '../../shared/errors';
 import { formatGbpPence } from '../../shared/format';
-
-ModuleRegistry.registerModules([AllCommunityModule]);
-
-const GRID_PARAMS = {
-  fontFamily: 'Roboto, system-ui, "Segoe UI", sans-serif',
-  backgroundColor: 'var(--mat-sys-surface)',
-  foregroundColor: 'var(--mat-sys-on-surface)',
-  headerBackgroundColor: 'var(--mat-sys-surface-container)',
-  borderColor: 'var(--mat-sys-outline-variant)',
-  accentColor: 'var(--mat-sys-primary)',
-};
-const LIGHT_THEME = themeQuartz.withPart(colorSchemeLight).withParams(GRID_PARAMS);
-const DARK_THEME = themeQuartz.withPart(colorSchemeDark).withParams(GRID_PARAMS);
+import { gridTheme } from '../../shared/grid-theme';
 
 type Row = BalancesTable['rows'][number];
 
@@ -119,7 +100,7 @@ export class TransactionsPage {
     ),
   );
 
-  protected readonly gridTheme = computed(() => (this.theme.mode() === 'dark' ? DARK_THEME : LIGHT_THEME));
+  protected readonly gridTheme = gridTheme(this.theme);
   protected readonly defaultColDef: ColDef<Row> = { sortable: true, resizable: true };
   protected readonly loading = computed(() => this.table.isLoading());
   protected readonly noAccounts = computed(() => this.selected().length === 0);

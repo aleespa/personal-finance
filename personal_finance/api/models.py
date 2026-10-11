@@ -37,3 +37,41 @@ class Summary(BaseModel):
 class BalancesTable(BaseModel):
     columns: list[str]
     rows: list[dict[str, float | str]]
+
+
+class DatedValue(BaseModel):
+    value: float
+    date: date
+
+
+class AccountStats(BaseModel):
+    id: str
+    bank: Optional[str]
+    type: str
+    currency: str
+    status: str
+    account_number: Optional[str]  # last four digits only
+    balance: float
+    share_of_assets: Optional[float]  # of all positive balances; None for debts
+    change_1m: float
+    change_12m: float
+    change_ytd: float
+    average_12m: float
+    lowest: Optional[DatedValue]
+    highest: Optional[DatedValue]
+    largest_increase: Optional[DatedValue]
+    largest_decrease: Optional[DatedValue]
+    first_entry: Optional[date]
+    last_entry: Optional[date]
+    closed_date: Optional[date]
+    age_years: Optional[float]
+    entries: int
+    entries_per_month: Optional[float]
+    days_since_update: Optional[int]
+    stale: bool
+    trend: list[float]  # weekly balances over the last year
+
+
+class AccountsTable(BaseModel):
+    stale_after_days: int
+    accounts: list[AccountStats]

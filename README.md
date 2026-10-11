@@ -10,7 +10,7 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) process
 * Daily balance history per account and in total, forward-filled between entries
 * Four tabs of interactive Plotly charts:
   * **Overview:** summary figures (total balance, year-on-year change, unrealized gains, credit), balance by bank for a chosen month, monthly balance change per year, total balance over time
-  * **Accounts:** any account's balance over time, month-end balances stacked by bank with a range slider
+  * **Accounts:** a table of every account (balance, 12-month trend, changes, lowest/highest, first and last entry, and a warning for accounts not updated in 60+ days); click a row to chart its balance; month-end balances by bank or by account with a range slider
   * **Investments** (only with a `Holdings` sheet): unrealized gain/loss per holding over time, last-year volatility/correlation heatmap and indexed price evolution
   * **Transactions:** table of daily balances filtered by date range and account
 * Light and dark themes (follows your OS, with a toggle)

@@ -40,3 +40,45 @@ export interface PlotlyFigure {
   data: Record<string, unknown>[];
   layout: Record<string, unknown>;
 }
+
+export interface DatedValue {
+  value: number;
+  date: string;
+}
+
+/** Facts about one account, from GET /accounts. */
+export interface AccountStats {
+  id: string;
+  bank: string | null;
+  type: string;
+  currency: string;
+  status: 'Active' | 'Closed';
+  /** Last four digits only. */
+  account_number: string | null;
+  balance: number;
+  /** Share of all positive balances; null for debts. */
+  share_of_assets: number | null;
+  change_1m: number;
+  change_12m: number;
+  change_ytd: number;
+  average_12m: number;
+  lowest: DatedValue | null;
+  highest: DatedValue | null;
+  largest_increase: DatedValue | null;
+  largest_decrease: DatedValue | null;
+  first_entry: string | null;
+  last_entry: string | null;
+  closed_date: string | null;
+  age_years: number | null;
+  entries: number;
+  entries_per_month: number | null;
+  days_since_update: number | null;
+  stale: boolean;
+  /** Weekly balances over the last year. */
+  trend: number[];
+}
+
+export interface AccountsTable {
+  stale_after_days: number;
+  accounts: AccountStats[];
+}

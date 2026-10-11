@@ -150,3 +150,60 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     `main.py` is a scratch script; pandera emits a `FutureWarning` in the tests.
   - *Proposal:* remove or fix each.
   - *Decision / notes:*
+
+## Accounts tab
+
+Proposed to make the tab stand on its own. Balances in the account sheets are
+snapshots, so "inflows"/"outflows" mean balance changes between entries.
+
+### A. Accounts table
+
+- [x] **A1. One row per account with its facts** (M)
+  - *Decision / notes:* Done. `personal_finance/account_stats.py`, served at
+    `GET /api/workbooks/{id}/accounts`. Columns grouped as Details (bank,
+    type, last 4 digits, currency, status), Balance (current, share of
+    positive balances, 12-month sparkline, 12-month average), Change (1 month,
+    12 months, year to date), Range (lowest, highest, largest increase and
+    decrease, each with its date) and Activity (first and last entry, last
+    updated, entries, entries per month, age, closed date). Sorted by balance.
+- [x] **A2. Staleness flag** (S)
+  - *Decision / notes:* Done. An active account with no entry for over 60 days
+    (`STALE_AFTER_DAYS`) shows "Stale · N days ago" with a warning icon, and
+    the card header lists them. Closed accounts and Holdings are never stale.
+- [x] **A3. 12-month sparkline per row** (S–M)
+  - *Decision / notes:* Done, as a small inline-SVG cell (AG Grid's own
+    sparklines need the Enterprise edition): weekly balances, a zero line
+    when the balance crosses zero, and a dot on the latest value.
+- [x] **A4. Click a row to select the account** (S)
+  - *Decision / notes:* Done. Clicking a row shows that account in the
+    balance chart below; picking an account in the chart's dropdown
+    highlights its row.
+
+### B. Account detail
+
+- [ ] **B5. Summary cards for the selected account** (S): balance, 12-month
+  change, average monthly net flow, last updated, entries.
+- [ ] **B6. Balance line with raw/7-day toggle and min/max markers** (S);
+  overlaps with #7.
+- [ ] **B7. Monthly net flow bars** (S–M): diverging bars per month,
+  optionally inflows vs outflows.
+- [ ] **B8. Entries table for the account** (S): raw rows with a change
+  column; overlaps with #12.
+- [ ] **B9. Activity calendar** (M): entries per week, GitHub-style.
+
+### C. Across accounts
+
+- [ ] **C10. Account timeline** (M): opened to closed/last entry per account,
+  in bank colours, with gaps marked.
+- [ ] **C11. Balance by account type over time** (S): Current / Savings /
+  Credit card / Loan / Investment.
+- [ ] **C12. Monthly change heat-table** (M): accounts by months.
+- [ ] **C13. Concentration per bank** (S–M), with an optional threshold line
+  such as the deposit-protection limit.
+- [ ] **C14. Top movers** (S): largest growth and decline over 1 or 12 months.
+
+### D. Needs new workbook columns
+
+- [ ] **D15. `Credit limit`** (S): credit utilisation over time.
+- [ ] **D16. `Interest rate`** (S–M): compare savings rates, estimate interest.
+- [ ] **D17. `Opened date`** (S): correct account age.

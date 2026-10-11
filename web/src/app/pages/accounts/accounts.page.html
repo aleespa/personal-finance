@@ -1,0 +1,57 @@
+<mat-card appearance="outlined" class="table-card">
+  <div class="header">
+    <h2>Accounts</h2>
+    @if (freshness(); as f) {
+      @if (f.count > 0) {
+        <p class="freshness stale" role="status">
+          <mat-icon>warning</mat-icon>
+          <span>
+            {{ f.count }} active {{ f.count === 1 ? 'account hasn’t' : 'accounts haven’t' }} been updated in
+            over {{ f.days }} days ({{ f.names }}). Their balances are the last recorded ones.
+          </span>
+        </p>
+      } @else {
+        <p class="freshness" role="status">
+          <mat-icon>check_circle</mat-icon>
+          <span>All active accounts updated in the last {{ f.days }} days.</span>
+        </p>
+      }
+    }
+  </div>
+
+  @if (tableError(); as message) {
+    <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
+  } @else if (table.value(); as t) {
+    <app-accounts-table [rows]="t.accounts" [selected]="account()" (selectedChange)="account.set($event)" />
+    <p class="hint">Click a row to show that account’s balance below.</p>
+  } @else {
+    <div class="loading"><mat-spinner diameter="32" /></div>
+  }
+</mat-card>
+
+<app-chart-card [title]="lineTitle()" [figureResource]="accountLine">
+  <mat-form-field controls class="compact-field wide-field" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Account</mat-label>
+    <mat-select [(value)]="account">
+      <mat-option value="total">All accounts (total)</mat-option>
+      @for (id of accountIds(); track id) {
+        <mat-option [value]="id">{{ id }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</app-chart-card>
+
+<app-chart-card
+  [title]="view() === 'bank' ? 'Month-end balances by bank' : 'Month-end balances by account'"
+  [figureResource]="byBank"
+  [height]="560"
+  [rangeSlider]="true"
+>
+  <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>View</mat-label>
+    <mat-select [(value)]="view">
+      <mat-option value="bank">By bank</mat-option>
+      <mat-option value="account">By account</mat-option>
+    </mat-select>
+  </mat-form-field>
+</app-chart-card>

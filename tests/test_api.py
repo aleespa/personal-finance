@@ -82,6 +82,18 @@ class DemoWorkbookTests(unittest.TestCase):
         )
         self.assertIsNotNone(summary["unrealized_gains"])
 
+    def test_accounts_table(self):
+        response = self.client.get(f"{self.base}/accounts")
+        self.assertEqual(response.status_code, 200, response.text)
+        table = response.json()
+        self.assertEqual(table["stale_after_days"], 60)
+        self.assertEqual(
+            [row["id"] for row in table["accounts"]], [a["id"] for a in self.meta["accounts"]]
+        )
+        barclays = next(row for row in table["accounts"] if row["id"] == "Barclays")
+        self.assertEqual(barclays["account_number"], "5678")
+        self.assertRegex(barclays["highest"]["date"], r"^\d{4}-\d{2}-\d{2}$")
+
     def test_balances_default_to_active_accounts(self):
         table = self.client.get(f"{self.base}/balances").json()
         active = [a["id"] for a in self.meta["accounts"] if a["status"] == "Active"]

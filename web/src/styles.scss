@@ -22,6 +22,8 @@ html {
   // darker step for text on the light surface.
   --pf-gain-text: light-dark(#006300, #0ca30c);
   --pf-loss-text: light-dark(#b42f2f, #e66767);
+  // Warnings (e.g. stale accounts); always paired with an icon and a label.
+  --pf-warning-text: light-dark(#8a5a00, #fab219);
 }
 
 body {

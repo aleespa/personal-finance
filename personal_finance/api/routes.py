@@ -7,7 +7,14 @@ import plotly.graph_objects as go
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
 from python_calamine import CalamineError
 
-from personal_finance.api.models import AccountInfo, BalancesTable, Summary, WorkbookMeta
+from personal_finance.account_stats import STALE_AFTER_DAYS, account_stats
+from personal_finance.api.models import (
+    AccountInfo,
+    AccountsTable,
+    BalancesTable,
+    Summary,
+    WorkbookMeta,
+)
 from personal_finance.api.store import LoadedWorkbook
 from personal_finance.data import create_accounts, create_holdings, read_workbook
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
@@ -81,6 +88,14 @@ def _meta(workbook: LoadedWorkbook) -> WorkbookMeta:
 @router.get("/workbooks/{workbook_id}/summary")
 def summary(workbook: Workbook) -> Summary:
     return Summary(**compute_summary(workbook.accounts))
+
+
+@router.get("/workbooks/{workbook_id}/accounts")
+def accounts_table(workbook: Workbook) -> AccountsTable:
+    return AccountsTable(
+        stale_after_days=STALE_AFTER_DAYS,
+        accounts=account_stats(workbook.accounts, workbook.holdings),
+    )
 
 
 @router.get("/workbooks/{workbook_id}/balances")

@@ -1,0 +1,129 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import type { ICellRendererParams } from 'ag-grid-community';
+
+import { AccountStats, AccountsTable, WorkbookMeta } from '../../core/models';
+import { WorkbookService } from '../../core/workbook.service';
+import { AccountsTableComponent, updatedCell } from './accounts-table.component';
+import { AccountsPage } from './accounts.page';
+
+const META: WorkbookMeta = {
+  id: 'abc',
+  accounts: [],
+  date_min: '2025-01-01',
+  date_max: '2025-03-01',
+  years: [2025],
+  months: ['2025-03-31'],
+  has_holdings: false,
+};
+
+function account(id: string, overrides: Partial<AccountStats> = {}): AccountStats {
+  return {
+    id,
+    bank: 'Bank',
+    type: 'Current',
+    currency: 'GBP',
+    status: 'Active',
+    account_number: '1234',
+    balance: 100,
+    share_of_assets: 0.5,
+    change_1m: 0,
+    change_12m: 10,
+    change_ytd: -5,
+    average_12m: 90,
+    lowest: { value: 10, date: '2025-01-02' },
+    highest: { value: 200, date: '2025-02-02' },
+    largest_increase: { value: 50, date: '2025-01-15' },
+    largest_decrease: { value: -40, date: '2025-02-15' },
+    first_entry: '2025-01-01',
+    last_entry: '2025-03-01',
+    closed_date: null,
+    age_years: 0.2,
+    entries: 12,
+    entries_per_month: 6,
+    days_since_update: 5,
+    stale: false,
+    trend: [90, 95, 100],
+    ...overrides,
+  };
+}
+
+const stale = (id: string) => account(id, { stale: true, days_since_update: 120 });
+
+describe('AccountsPage', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [AccountsPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(WorkbookService).meta.set(META);
+  });
+
+  /**
+   * Renders the page and answers the accounts request. Chart requests stay
+   * pending (whenStable would wait for them, and Plotly can't render here).
+   */
+  async function render(table: AccountsTable) {
+    const fixture = TestBed.createComponent(AccountsPage);
+    TestBed.tick();
+    http.expectOne('/api/workbooks/abc/accounts').flush(table);
+    await new Promise((resolve) => setTimeout(resolve)); // let the resource settle
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('summarises stale accounts', async () => {
+    const fixture = await render({
+      stale_after_days: 60,
+      accounts: [stale('A'), stale('B'), account('C'), stale('D'), stale('E')],
+    });
+    const text = (fixture.nativeElement as HTMLElement).querySelector('.freshness')?.textContent;
+    expect(text).toContain('4 active accounts haven’t been updated in over 60 days');
+    expect(text).toContain('(A, B, D and 1 more)');
+  });
+
+  it('says so when every account is up to date', async () => {
+    const fixture = await render({ stale_after_days: 60, accounts: [account('A')] });
+    const text = (fixture.nativeElement as HTMLElement).querySelector('.freshness')?.textContent;
+    expect(text).toContain('All active accounts updated in the last 60 days');
+  });
+
+  it('shows the clicked account in the balance chart', async () => {
+    const fixture = await render({ stale_after_days: 60, accounts: [account('Barclays')] });
+    const table = fixture.debugElement.query(By.directive(AccountsTableComponent));
+    (table.componentInstance as AccountsTableComponent).selectedChange.emit('Barclays');
+    TestBed.tick();
+
+    http.expectOne(
+      (r) => r.url === '/api/workbooks/abc/charts/account-line' && r.params.get('account') === 'Barclays',
+    );
+    expect(table.componentInstance.selected()).toBe('Barclays');
+  });
+});
+
+describe('updatedCell', () => {
+  const cell = (row: AccountStats) =>
+    updatedCell({ data: row } as ICellRendererParams<AccountStats>);
+
+  it('flags stale accounts with an icon and a label', () => {
+    const element = cell(stale('A')) as HTMLElement;
+    expect(element.classList).toContain('stale');
+    expect(element.textContent).toBe('warningStale · 120 days ago');
+    expect(element.querySelector('.material-symbols-outlined')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('shows recent updates plainly', () => {
+    expect((cell(account('A', { days_since_update: 1 })) as HTMLElement).textContent).toBe('1 day ago');
+    expect((cell(account('A', { days_since_update: 0 })) as HTMLElement).textContent).toBe('today');
+  });
+
+  it('shows a dash when there is nothing to update (Holdings)', () => {
+    expect(cell(account('Holdings', { days_since_update: null }))).toBe('—');
+  });
+});
