@@ -63,9 +63,14 @@ class BankGroupTests(unittest.TestCase):
         })
         groups = bc.bank_groups(accounts)
         self.assertEqual(groups.brand["Barclays"], "#00afe9")
-        # Holdings and banks without a brand colour use their palette slot.
+        # Without a brand entry, Holdings and banks use their palette slot.
         self.assertEqual(groups.brand["Holdings"], groups.palette["Holdings"])
         self.assertEqual(groups.brand["Monzo"], groups.palette["Monzo"])
+
+    def test_holdings_can_have_a_brand_colour(self, load):
+        load.return_value = {**BRANDS, "Holdings": "#FFC107"}
+        accounts = fake_accounts({("Holdings", None): 400, ("B", "Barclays"): 100})
+        self.assertEqual(bc.bank_groups(accounts).brand["Holdings"], "#ffc107")
 
     def test_duplicate_brand_colour_falls_back_for_the_smaller_bank(self, _):
         accounts = fake_accounts({("UK", "Santander UK"): 500, ("MX", "Santander Mexico"): 200})
