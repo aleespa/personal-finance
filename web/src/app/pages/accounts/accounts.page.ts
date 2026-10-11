@@ -25,7 +25,7 @@ import { ChartCardComponent } from '../../shared/chart-card.component';
       </app-chart-card>
 
       <app-chart-card
-        title="Month-end balances by account"
+        title="Month-end balances by bank"
         [figureResource]="byBank"
         [height]="560"
         [rangeSlider]="true"
