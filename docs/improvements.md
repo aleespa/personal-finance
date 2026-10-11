@@ -31,11 +31,16 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     colours are never altered. Positive and negative balances are split per
     account, so a card doesn't cancel out its bank's current account.
 
-- [ ] **2. Holdings P&L chart doesn't stack gains with losses** (S)
+- [x] **2. Holdings P&L chart doesn't stack gains with losses** (S)
   - *Why:* gains and losses stacked in one pile make the stacked top meaningless.
   - *Proposal:* one line per holding plus a bold total line, or diverging stacks
     (gains up, losses down) like the balances chart.
-  - *Decision / notes:*
+  - *Decision / notes:* Done, lines + total. `figures/holdings_pnl.py` (was
+    `holdings_stacked.py`) draws one line per holding and a bold total in the
+    text colour, with a zero baseline and one hover listing every line per
+    date. A line is blank while the holding isn't held. Holdings take palette
+    colours by largest absolute gain/loss; beyond eight, the top seven keep
+    a colour and the rest sum into a grey "Other holdings".
 
 - [ ] **3. Net worth at market value** (S–M)
   - *Why:* the Holdings account's `balance` is the invested cost basis, so "Total

@@ -21,3 +21,7 @@ CATEGORICAL = [
 
 # Neutral for a folded "Other" group; reads on both themes.
 OTHER = "#898781"
+
+# Primary text colour, for a series that should read as "the total". The
+# frontend swaps it for the dark-mode text colour.
+INK = "#0b0b0b"

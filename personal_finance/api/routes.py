@@ -16,7 +16,7 @@ from personal_finance.figures.holdings_analysis import (
     plot_covariance_heatmap,
     plot_tickers_evolution,
 )
-from personal_finance.figures.holdings_stacked import plot_holdings_stacked
+from personal_finance.figures.holdings_pnl import plot_holdings_pnl
 from personal_finance.figures.monthly_bars import plot_monthly_diff_plotly, prepare_monthly_diff
 from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by_bank
 from personal_finance.summary import active_tickers, compute_summary
@@ -154,7 +154,7 @@ def balances_by_bank_chart(workbook: Workbook, view: Literal["bank", "account"] 
 def holdings_pnl_chart(workbook: Workbook) -> Response:
     if "Holdings" not in workbook.accounts:
         raise HTTPException(409, "This workbook has no holdings.")
-    return figure_response(plot_holdings_stacked(workbook.accounts, None, None))
+    return figure_response(plot_holdings_pnl(workbook.accounts, None, None))
 
 
 @router.get("/workbooks/{workbook_id}/charts/holdings-correlation")

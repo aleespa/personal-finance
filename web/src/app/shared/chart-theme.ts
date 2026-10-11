@@ -37,10 +37,14 @@ const FONT_FAMILY = 'Roboto, system-ui, "Segoe UI", sans-serif';
 
 type Trace = Record<string, unknown>;
 
-/** Light categorical step -> the same slot's dark step. */
-const DARK_SLOT = new Map<string, string>(
-  TOKENS.light.colorway.map((light, i) => [light, TOKENS.dark.colorway[i]]),
-);
+/**
+ * Light-mode colours the server uses -> their dark-mode steps: each
+ * categorical slot, and the text colour (used for "total" series).
+ */
+const DARK_SLOT = new Map<string, string>([
+  ...TOKENS.light.colorway.map((light, i): [string, string] => [light, TOKENS.dark.colorway[i]]),
+  [TOKENS.light.ink, TOKENS.dark.ink],
+]);
 
 /**
  * Returns `data` themed for `mode`. Palette colours arrive as the light

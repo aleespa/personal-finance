@@ -80,6 +80,14 @@ describe('themedData', () => {
     expect(aqua['marker']['color']).toBe('#1baf7a');
   });
 
+  it('shows the ink-coloured total line in the dark-mode text colour', () => {
+    const total = [{ type: 'scatter', line: { color: '#0b0b0b', width: 3 } }];
+    const [light] = themedData(total, 'light') as Themed[];
+    const [dark] = themedData(total, 'dark') as Themed[];
+    expect(light['line']['color']).toBe('#0b0b0b');
+    expect(dark['line']['color']).toBe('#f0efec');
+  });
+
   it('separates bars and treemap tiles with a surface-coloured outline', () => {
     const [bar, treemap, line] = themedData(data, 'dark') as Themed[];
     expect(bar['marker']['line']).toEqual({ color: '#121316', width: 1 });
