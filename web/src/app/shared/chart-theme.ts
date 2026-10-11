@@ -1,4 +1,5 @@
 import { ThemeMode } from '../core/theme.service';
+import { ensureContrast } from './contrast';
 
 /**
  * Chart chrome and colours per theme. Categorical slots come from the
@@ -42,16 +43,23 @@ const DARK_SLOT = new Map<string, string>(
 );
 
 /**
- * Returns `data` themed for `mode`. The server colours traces with the light
- * categorical steps; in dark mode each becomes its validated dark step. Bars
- * and treemap tiles get a thin surface-coloured outline, so stacked segments
- * and same-coloured tiles stay apart.
+ * Returns `data` themed for `mode`. Palette colours arrive as the light
+ * categorical steps; in dark mode each becomes its validated dark step. Any
+ * other explicit colour (bank brand colours) is nudged just far enough to
+ * reach 3:1 contrast on the surface: lighter for near-black brands in dark
+ * mode, darker for pale ones in light mode. Bars and treemap tiles get a thin
+ * surface-coloured outline, so stacked segments and same-coloured tiles stay
+ * apart.
  */
 export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
   const surface = TOKENS[mode].surface;
   const recolor = (value: unknown): unknown => {
     if (typeof value === 'string') {
-      return mode === 'dark' ? (DARK_SLOT.get(value.toLowerCase()) ?? value) : value;
+      const slot = value.toLowerCase();
+      if (DARK_SLOT.has(slot)) {
+        return mode === 'dark' ? DARK_SLOT.get(slot) : value;
+      }
+      return ensureContrast(value, surface);
     }
     return Array.isArray(value) ? value.map(recolor) : value;
   };

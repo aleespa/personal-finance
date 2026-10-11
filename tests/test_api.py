@@ -121,6 +121,7 @@ class DemoWorkbookTests(unittest.TestCase):
         self.assert_figure("balance-treemap")
         self.assert_figure("balance-treemap", month=month)
         self.assert_figure("balances-by-bank")
+        self.assert_figure("balances-by-bank", view="account")
         self.assert_figure("holdings-pnl")
 
     def test_analysis_charts(self):
@@ -140,6 +141,7 @@ class DemoWorkbookTests(unittest.TestCase):
             ("monthly-diff", {"year": 1900}),
             ("account-line", {"account": "Nope"}),
             ("balance-treemap", {"month": "1900-01-31"}),
+            ("balances-by-bank", {"view": "ticker"}),
         ]:
             with self.subTest(path=path):
                 response = self.client.get(f"{self.base}/charts/{path}", params=params)

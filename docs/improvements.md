@@ -16,14 +16,19 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     failed: Revolut's black brand made all three Revolut accounts the same
     grey (also matching Holdings and Trading212), Santander UK and Santander
     Mexico share a red, and Chase/AMEX/FUNED blues were indistinguishable.
-  - *Decision / notes:* Done. Stack by **bank** instead of by account. Banks are
-    ranked by peak month-end size; up to eight get a slot of the validated
-    colour-blind-safe palette in rank order, beyond that the top seven keep a
-    slot and the rest fold into a grey "Other banks". Hovering a segment lists
-    its accounts. The treemap uses the same groups and colours. Brand colours
-    and `bank_colors.json` are gone. Positive and negative balances are split
-    per account before grouping, so a card doesn't cancel out its bank's
-    current account.
+  - *Second attempt (revised):* bank groups coloured with the validated palette
+    only. The grouping was right, but you wanted the bank colours back.
+  - *Decision / notes:* Done. The by-bank view stacks bank groups (top seven by
+    peak month-end size, the rest folded into a grey "Other banks") in their
+    **brand colours**; hovering a segment lists its accounts. A **View**
+    dropdown switches to **by account**, where each account takes its bank
+    group's **palette colour** and the legend is grouped by bank. The treemap
+    uses the brand colours. Brand fallbacks: banks without one and Holdings use
+    their palette colour, and so does a bank whose brand duplicates a larger
+    bank's (Santander Mexico vs Santander UK). In the browser, brand colours
+    below 3:1 contrast are lifted (Revolut, Trading212 in dark mode); palette
+    colours are never altered. Positive and negative balances are split per
+    account, so a card doesn't cancel out its bank's current account.
 
 - [ ] **2. Holdings P&L chart doesn't stack gains with losses** (S)
   - *Why:* gains and losses stacked in one pile make the stacked top meaningless.

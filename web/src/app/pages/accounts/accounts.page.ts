@@ -25,11 +25,19 @@ import { ChartCardComponent } from '../../shared/chart-card.component';
       </app-chart-card>
 
       <app-chart-card
-        title="Month-end balances by bank"
+        [title]="view() === 'bank' ? 'Month-end balances by bank' : 'Month-end balances by account'"
         [figureResource]="byBank"
         [height]="560"
         [rangeSlider]="true"
-      />
+      >
+        <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
+          <mat-label>View</mat-label>
+          <mat-select [(value)]="view">
+            <mat-option value="bank">By bank</mat-option>
+            <mat-option value="account">By account</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </app-chart-card>
     </div>
   `,
   styles: `
@@ -53,7 +61,8 @@ export class AccountsPage {
   protected readonly accountLine = httpResource<PlotlyFigure>(() =>
     this.workbook.request('charts/account-line', { account: this.account() }),
   );
+  protected readonly view = signal<'bank' | 'account'>('bank');
   protected readonly byBank = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/balances-by-bank'),
+    this.workbook.request('charts/balances-by-bank', { view: this.view() }),
   );
 }

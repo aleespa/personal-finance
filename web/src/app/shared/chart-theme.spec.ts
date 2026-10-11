@@ -70,6 +70,16 @@ describe('themedData', () => {
     expect(line['line']).toEqual({ color: '#e66767', width: 2 });
   });
 
+  it('lifts brand colours that lack contrast, but never palette slots', () => {
+    const brands = [{ type: 'bar', marker: { color: '#000000' } }, { type: 'bar', marker: { color: '#00afe9' } }];
+    const [black, cyan] = themedData(brands, 'dark') as Themed[];
+    expect(black['marker']['color']).not.toBe('#000000');
+    expect(cyan['marker']['color']).toBe('#00afe9');
+    // #1baf7a is a palette slot below 3:1 on the light surface: left as validated.
+    const [aqua] = themedData([{ type: 'bar', marker: { color: '#1baf7a' } }], 'light') as Themed[];
+    expect(aqua['marker']['color']).toBe('#1baf7a');
+  });
+
   it('separates bars and treemap tiles with a surface-coloured outline', () => {
     const [bar, treemap, line] = themedData(data, 'dark') as Themed[];
     expect(bar['marker']['line']).toEqual({ color: '#121316', width: 1 });

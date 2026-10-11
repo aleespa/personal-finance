@@ -8,7 +8,7 @@ from personal_finance.figures.colors import NEGATIVE, OTHER, POSITIVE
 def plot_account_balance_pie(accounts, selected_date):
     """
     Plot a treemap chart of account balances for a specific date (month-end),
-    grouped by bank -> account, coloured by bank group (see bank_colors.py).
+    grouped by bank -> account, in the bank groups' brand colours (see bank_colors.py).
     Holdings are subdivided by ticker and colored green/red.
     """
     mb = accounts.merged_balances
@@ -34,7 +34,7 @@ def plot_account_balance_pie(accounts, selected_date):
     colors = []
 
     # 1. Bank groups and their accounts
-    for group, color in groups.colors.items():
+    for group, color in groups.brand.items():
         if group == HOLDINGS:
             continue
         acc_ids = sorted(
@@ -92,7 +92,7 @@ def plot_account_balance_pie(accounts, selected_date):
             labels.append("Holdings")
             parents.append("")
             values.append(current_holdings_sum)
-            colors.append(groups.colors.get(HOLDINGS, OTHER))
+            colors.append(groups.brand.get(HOLDINGS, OTHER))
             
             ids.extend(holdings_sub_ids)
             labels.extend(holdings_sub_labels)

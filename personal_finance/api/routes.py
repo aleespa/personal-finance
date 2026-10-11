@@ -1,6 +1,6 @@
 import io
 from datetime import date
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -144,8 +144,10 @@ def balance_treemap_chart(workbook: Workbook, month: Optional[date] = None) -> R
 
 
 @router.get("/workbooks/{workbook_id}/charts/balances-by-bank")
-def balances_by_bank_chart(workbook: Workbook) -> Response:
-    return figure_response(plot_stacked_ts_balance_by_bank(workbook.accounts, None, None))
+def balances_by_bank_chart(workbook: Workbook, view: Literal["bank", "account"] = "bank") -> Response:
+    return figure_response(
+        plot_stacked_ts_balance_by_bank(workbook.accounts, None, None, view=view)
+    )
 
 
 @router.get("/workbooks/{workbook_id}/charts/holdings-pnl")
