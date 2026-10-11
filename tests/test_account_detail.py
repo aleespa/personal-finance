@@ -53,6 +53,20 @@ class MonthlyFlowTests(unittest.TestCase):
         self.assertEqual(flows.loc[pd.Period("2025-01"), "outflow"], -50.0)
         self.assertEqual(flows["net"].tolist(), [150.0, 0.0, -200.0, 0.0, 0.0, 350.0, 0.0])
 
+    def test_opens_on_the_last_two_years(self):
+        workbook = read_workbook(Path("data/demo_data.xlsx"))
+        demo = create_accounts(workbook)
+        demo.calculate_balances()
+        fig = plot_account_flows(demo, "Barclays")
+        self.assertGreater(len(fig.data[0].x), 24)  # the full history is there to zoom out to
+        start, end = (pd.Timestamp(v) for v in fig.layout.xaxis.range)
+        last = pd.Timestamp(fig.data[0].x[-1]).to_period("M")
+        self.assertEqual(end, (last + 1).to_timestamp())
+        self.assertEqual(start, (last - 23).to_timestamp())
+
+    def test_short_histories_show_in_full(self):
+        self.assertIsNone(plot_account_flows(accounts(), "Main").layout.xaxis.range)
+
     def test_shows_in_out_and_net(self):
         fig = plot_account_flows(accounts(), "Main")
         self.assertEqual([t.name for t in fig.data], ["In", "Out", "Net"])

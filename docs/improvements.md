@@ -198,7 +198,8 @@ Overview tab has the total line).
 - [x] **B7. Monthly net flow bars** (S–M)
   - *Decision / notes:* Done (`figures/account_detail.py`): inflows as green
     bars up, outflows as red bars down and a diamond for the net, per month.
-    A net-only view with a toggle was tried and removed.
+    A net-only view with a toggle was tried and removed. Opens on the last two
+    years with a range slider; drag it or double-click the chart for more.
 - [x] **B8. Entries table for the account** (S)
   - *Decision / notes:* Done (`GET /entries?account=`): date, transaction
     number, balance and change, newest first; for Holdings, the trades.

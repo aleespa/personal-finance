@@ -11,6 +11,9 @@ from personal_finance.figures.colors import INK, NEGATIVE, POSITIVE, SEQUENTIAL
 
 MONTHS = [calendar.month_abbr[m] for m in range(1, 13)]
 
+# The flows chart opens on this many recent months; zoom out for the rest.
+FLOWS_WINDOW_MONTHS = 24
+
 
 def monthly_flows(accounts, account_id: str) -> pd.DataFrame:
     """Per calendar month: ``inflow`` (sum of rises between entries), ``outflow``
@@ -36,7 +39,8 @@ def monthly_flows(accounts, account_id: str) -> pd.DataFrame:
 def plot_account_flows(accounts, account_id: str) -> go.Figure:
     """
     Per month: inflows as green bars up, outflows as red bars down, and the
-    net as a diamond.
+    net as a diamond. Opens on the last ``FLOWS_WINDOW_MONTHS`` months; the
+    full history is in the figure, so zooming out shows the rest.
 
     Balances are snapshots, so a flow is a change between entries: a transfer
     between two of your accounts is an outflow in one and an inflow in the other.
@@ -59,9 +63,14 @@ def plot_account_flows(accounts, account_id: str) -> go.Figure:
         hovertemplate="Net · %{x|%b %Y}: £%{y:+,.0f}<extra></extra>",
     ))
 
+    xaxis = dict(title="Month", tickformat="%b\n%Y")
+    if len(flows) > FLOWS_WINDOW_MONTHS:
+        first_shown = flows.index[-FLOWS_WINDOW_MONTHS]
+        xaxis["range"] = [first_shown.to_timestamp(), (flows.index[-1] + 1).to_timestamp()]
+
     fig.update_layout(
         barmode="relative",
-        xaxis=dict(title="Month", tickformat="%b\n%Y"),
+        xaxis=xaxis,
         yaxis=dict(title="Change (£)", tickprefix="£", zeroline=True),
         hovermode="closest",
     )
