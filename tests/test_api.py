@@ -101,7 +101,6 @@ class DemoWorkbookTests(unittest.TestCase):
                 self.assertEqual(entries.status_code, 200, entries.text)
                 self.assertGreater(len(entries.json()["rows"]), 0)
                 self.assert_figure("account-flows", account=account)
-                self.assert_figure("account-flows", account=account, split="true")
                 self.assert_figure("account-activity", account=account)
         self.assert_figure("account-line", account="Barclays", smooth="false")
 

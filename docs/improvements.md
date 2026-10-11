@@ -187,18 +187,18 @@ switches every panel. The "All accounts (total)" option moved out (the
 Overview tab has the total line).
 
 - [x] **B5. Summary cards for the selected account** (S)
-  - *Decision / notes:* Done: balance with 12-month change, in and out over
-    the last 12 months (sums of rises and falls between entries), last
-    updated (with the stale warning), entries and entries per month.
+  - *Decision / notes:* Done: balance with 12-month change, last updated
+    (with the stale warning), entries and entries per month. The "in/out over
+    the last 12 months" cards were tried and removed.
 - [x] **B6. Balance line with raw/7-day toggle and min/max markers** (S)
   - *Decision / notes:* Done: a "7-day average | Daily" toggle (`smooth`
     parameter) and labelled markers on the highest and lowest points in view.
     The dashed zero line and the "Positive/Negative" legend are gone. Covers
     #7 for this chart.
 - [x] **B7. Monthly net flow bars** (S–M)
-  - *Decision / notes:* Done (`figures/account_detail.py`): "Net" shows one
-    bar per month, green up and red down; "In & out" shows inflows up,
-    outflows down and a diamond for the net.
+  - *Decision / notes:* Done (`figures/account_detail.py`): inflows as green
+    bars up, outflows as red bars down and a diamond for the net, per month.
+    A net-only view with a toggle was tried and removed.
 - [x] **B8. Entries table for the account** (S)
   - *Decision / notes:* Done (`GET /entries?account=`): date, transaction
     number, balance and change, newest first; for Holdings, the trades.

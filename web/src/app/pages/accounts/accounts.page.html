@@ -1,3 +1,18 @@
+<app-chart-card
+  [title]="view() === 'bank' ? 'Month-end balances by bank' : 'Month-end balances by account'"
+  [figureResource]="byBank"
+  [height]="560"
+  [rangeSlider]="true"
+>
+  <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>View</mat-label>
+    <mat-select [(value)]="view">
+      <mat-option value="bank">By bank</mat-option>
+      <mat-option value="account">By account</mat-option>
+    </mat-select>
+  </mat-form-field>
+</app-chart-card>
+
 <mat-card appearance="outlined" class="table-card">
   <div class="header">
     <h2>All accounts</h2>
@@ -58,18 +73,6 @@
       </mat-card>
 
       <mat-card appearance="outlined" class="kpi">
-        <span class="label">In, last 12 months</span>
-        <span class="value up">{{ signedGbp(a.inflow_12m) }}</span>
-        <span class="detail-text">sum of rises between entries</span>
-      </mat-card>
-
-      <mat-card appearance="outlined" class="kpi">
-        <span class="label">Out, last 12 months</span>
-        <span class="value down">{{ signedGbp(a.outflow_12m) }}</span>
-        <span class="detail-text">sum of falls between entries</span>
-      </mat-card>
-
-      <mat-card appearance="outlined" class="kpi">
         <span class="label">Last updated</span>
         @if (a.last_entry) {
           <span class="value">{{ date(a.last_entry) }}</span>
@@ -112,18 +115,7 @@
   </app-chart-card>
 
   <div class="pair">
-    <app-chart-card title="Monthly change" [figureResource]="flows" [height]="380">
-      <mat-button-toggle-group
-        controls
-        hideSingleSelectionIndicator
-        aria-label="Monthly change"
-        [value]="split()"
-        (change)="split.set($event.value)"
-      >
-        <mat-button-toggle [value]="false">Net</mat-button-toggle>
-        <mat-button-toggle [value]="true">In &amp; out</mat-button-toggle>
-      </mat-button-toggle-group>
-    </app-chart-card>
+    <app-chart-card title="Monthly money in and out" [figureResource]="flows" [height]="380" />
 
     <app-chart-card title="Entries per month" [figureResource]="activity" [height]="380" />
   </div>
@@ -139,18 +131,3 @@
     }
   </mat-card>
 </section>
-
-<app-chart-card
-  [title]="view() === 'bank' ? 'Month-end balances by bank' : 'Month-end balances by account'"
-  [figureResource]="byBank"
-  [height]="560"
-  [rangeSlider]="true"
->
-  <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
-    <mat-label>View</mat-label>
-    <mat-select [(value)]="view">
-      <mat-option value="bank">By bank</mat-option>
-      <mat-option value="account">By account</mat-option>
-    </mat-select>
-  </mat-form-field>
-</app-chart-card>

@@ -80,7 +80,6 @@ export class AccountsPage {
   );
 
   protected readonly smooth = signal(true);
-  protected readonly split = signal(false);
   protected readonly view = signal<'bank' | 'account'>('bank');
 
   private request(path: string, params: Record<string, string | boolean> = {}) {
@@ -91,9 +90,7 @@ export class AccountsPage {
   protected readonly accountLine = httpResource<PlotlyFigure>(() =>
     this.request('charts/account-line', { smooth: this.smooth() }),
   );
-  protected readonly flows = httpResource<PlotlyFigure>(() =>
-    this.request('charts/account-flows', { split: this.split() }),
-  );
+  protected readonly flows = httpResource<PlotlyFigure>(() => this.request('charts/account-flows'));
   protected readonly activity = httpResource<PlotlyFigure>(() => this.request('charts/account-activity'));
   protected readonly entries = httpResource<EntriesTable>(() => this.request('entries'));
   protected readonly entriesError = computed(() => errorMessage(this.entries.error()));

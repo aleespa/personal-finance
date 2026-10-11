@@ -35,8 +35,6 @@ function account(id: string, overrides: Partial<AccountStats> = {}): AccountStat
     change_12m: 10,
     change_ytd: -5,
     average_12m: 90,
-    inflow_12m: 300,
-    outflow_12m: -200,
     lowest: { value: 10, date: '2025-01-02' },
     highest: { value: 200, date: '2025-02-02' },
     largest_increase: { value: 50, date: '2025-01-15' },
@@ -126,7 +124,7 @@ describe('AccountsPage', () => {
   it('shows the clicked account in every detail panel', async () => {
     const fixture = await render({
       stale_after_days: 60,
-      accounts: [account('Small', { balance: 10, inflow_12m: 1234 }), account('Big', { balance: 900 })],
+      accounts: [account('Small', { balance: 1234 }), account('Big', { balance: 9000 })],
     });
     detailRequests(); // discard the initial requests for 'Big'
     const table = fixture.debugElement.query(By.directive(AccountsTableComponent));
@@ -136,7 +134,7 @@ describe('AccountsPage', () => {
 
     expect(Object.values(detailRequests())).toEqual(['Small', 'Small', 'Small', 'Small']);
     const cards = (fixture.nativeElement as HTMLElement).querySelector('.kpis')?.textContent;
-    expect(cards).toContain('+£1,234');
+    expect(cards).toContain('£1,234');
   });
 });
 

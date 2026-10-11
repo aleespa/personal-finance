@@ -62,9 +62,6 @@ export interface AccountStats {
   change_12m: number;
   change_ytd: number;
   average_12m: number;
-  /** Sum of rises / falls between entries over the last year (outflow is negative). */
-  inflow_12m: number;
-  outflow_12m: number;
   lowest: DatedValue | null;
   highest: DatedValue | null;
   largest_increase: DatedValue | null;

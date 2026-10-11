@@ -163,9 +163,9 @@ def account_line_chart(workbook: Workbook, account: str = "total", smooth: bool 
 
 
 @router.get("/workbooks/{workbook_id}/charts/account-flows")
-def account_flows_chart(workbook: Workbook, account: str, split: bool = False) -> Response:
+def account_flows_chart(workbook: Workbook, account: str) -> Response:
     _check_account(workbook, account)
-    return figure_response(plot_account_flows(workbook.accounts, account, split=split))
+    return figure_response(plot_account_flows(workbook.accounts, account))
 
 
 @router.get("/workbooks/{workbook_id}/charts/account-activity")

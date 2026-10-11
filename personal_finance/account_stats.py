@@ -88,7 +88,6 @@ def _stats(acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: flo
     )
 
     steps = entries["change"]
-    recent = steps[entries["date"] > end - pd.Timedelta(days=365)]
     lowest = entries.loc[entries["balance"].idxmin()] if len(entries) else None
     highest = entries.loc[entries["balance"].idxmax()] if len(entries) else None
     up = steps.idxmax() if steps.notna().any() else None
@@ -115,9 +114,6 @@ def _stats(acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: flo
         "change_12m": balance - value_at(end - pd.DateOffset(years=1)),
         "change_ytd": balance - value_at(pd.Timestamp(year=end.year - 1, month=12, day=31)),
         "average_12m": float(year.mean()),
-        # Sum of rises / falls between entries over the last year.
-        "inflow_12m": float(recent[recent > 0].sum()),
-        "outflow_12m": float(recent[recent < 0].sum()),
         "lowest": _point(lowest),
         "highest": _point(highest),
         "largest_increase": _step(entries, steps, up),

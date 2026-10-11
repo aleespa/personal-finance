@@ -33,10 +33,10 @@ def monthly_flows(accounts, account_id: str) -> pd.DataFrame:
     return flows
 
 
-def plot_account_flows(accounts, account_id: str, split: bool = False) -> go.Figure:
+def plot_account_flows(accounts, account_id: str) -> go.Figure:
     """
-    Monthly net flow as diverging bars (rises green, falls red), or with
-    ``split`` the month's inflows up and outflows down plus a net marker.
+    Per month: inflows as green bars up, outflows as red bars down, and the
+    net as a diamond.
 
     Balances are snapshots, so a flow is a change between entries: a transfer
     between two of your accounts is an outflow in one and an inflow in the other.
@@ -45,30 +45,22 @@ def plot_account_flows(accounts, account_id: str, split: bool = False) -> go.Fig
     x = flows.index.to_timestamp() + pd.Timedelta(days=14)  # centre bars mid-month
 
     fig = go.Figure()
-    if split:
-        fig.add_trace(go.Bar(
-            x=x, y=flows["inflow"], name="In", marker_color=POSITIVE,
-            hovertemplate="In · %{x|%b %Y}: £%{y:,.0f}<extra></extra>",
-        ))
-        fig.add_trace(go.Bar(
-            x=x, y=flows["outflow"], name="Out", marker_color=NEGATIVE,
-            hovertemplate="Out · %{x|%b %Y}: £%{y:,.0f}<extra></extra>",
-        ))
-        fig.add_trace(go.Scatter(
-            x=x, y=flows["net"], name="Net", mode="markers",
-            marker=dict(color=INK, size=8, symbol="diamond"),
-            hovertemplate="Net · %{x|%b %Y}: £%{y:+,.0f}<extra></extra>",
-        ))
-    else:
-        fig.add_trace(go.Bar(
-            x=x, y=flows["net"], name="Net flow",
-            marker_color=[POSITIVE if v >= 0 else NEGATIVE for v in flows["net"]],
-            hovertemplate="%{x|%b %Y}: £%{y:+,.0f}<extra></extra>",
-        ))
+    fig.add_trace(go.Bar(
+        x=x, y=flows["inflow"], name="In", marker_color=POSITIVE,
+        hovertemplate="In · %{x|%b %Y}: £%{y:,.0f}<extra></extra>",
+    ))
+    fig.add_trace(go.Bar(
+        x=x, y=flows["outflow"], name="Out", marker_color=NEGATIVE,
+        hovertemplate="Out · %{x|%b %Y}: £%{y:,.0f}<extra></extra>",
+    ))
+    fig.add_trace(go.Scatter(
+        x=x, y=flows["net"], name="Net", mode="markers",
+        marker=dict(color=INK, size=8, symbol="diamond"),
+        hovertemplate="Net · %{x|%b %Y}: £%{y:+,.0f}<extra></extra>",
+    ))
 
     fig.update_layout(
         barmode="relative",
-        showlegend=split,
         xaxis=dict(title="Month", tickformat="%b\n%Y"),
         yaxis=dict(title="Change (£)", tickprefix="£", zeroline=True),
         hovermode="closest",

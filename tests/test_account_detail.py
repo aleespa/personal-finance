@@ -53,17 +53,14 @@ class MonthlyFlowTests(unittest.TestCase):
         self.assertEqual(flows.loc[pd.Period("2025-01"), "outflow"], -50.0)
         self.assertEqual(flows["net"].tolist(), [150.0, 0.0, -200.0, 0.0, 0.0, 350.0, 0.0])
 
-    def test_net_bars_are_coloured_by_sign(self):
+    def test_shows_in_out_and_net(self):
         fig = plot_account_flows(accounts(), "Main")
-        self.assertEqual(len(fig.data), 1)
-        colors = list(fig.data[0].marker.color)
-        self.assertEqual(colors[0], POSITIVE)
-        self.assertEqual(colors[2], NEGATIVE)
-
-    def test_split_shows_in_out_and_net(self):
-        fig = plot_account_flows(accounts(), "Main", split=True)
         self.assertEqual([t.name for t in fig.data], ["In", "Out", "Net"])
-        self.assertTrue(fig.layout.showlegend)
+        inflow, outflow, net = fig.data
+        self.assertEqual((inflow.marker.color, outflow.marker.color), (POSITIVE, NEGATIVE))
+        self.assertEqual(list(inflow.y)[:3], [200.0, 0.0, 0.0])
+        self.assertEqual(list(outflow.y)[:3], [-50.0, 0.0, -200.0])
+        self.assertEqual(list(net.y)[:3], [150.0, 0.0, -200.0])
 
 
 class ActivityTests(unittest.TestCase):
