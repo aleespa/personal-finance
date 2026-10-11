@@ -8,6 +8,7 @@ import type { ICellRendererParams } from 'ag-grid-community';
 import { AccountStats, AccountsTable, WorkbookMeta } from '../../core/models';
 import { WorkbookService } from '../../core/workbook.service';
 import { AccountsTableComponent, updatedCell } from './accounts-table.component';
+import { entryColumn } from './entries-table.component';
 import { AccountsPage } from './accounts.page';
 
 const META: WorkbookMeta = {
@@ -34,6 +35,8 @@ function account(id: string, overrides: Partial<AccountStats> = {}): AccountStat
     change_12m: 10,
     change_ytd: -5,
     average_12m: 90,
+    inflow_12m: 300,
+    outflow_12m: -200,
     lowest: { value: 10, date: '2025-01-02' },
     highest: { value: 200, date: '2025-02-02' },
     largest_increase: { value: 50, date: '2025-01-15' },
@@ -94,16 +97,46 @@ describe('AccountsPage', () => {
     expect(text).toContain('All active accounts updated in the last 60 days');
   });
 
-  it('shows the clicked account in the balance chart', async () => {
-    const fixture = await render({ stale_after_days: 60, accounts: [account('Barclays')] });
-    const table = fixture.debugElement.query(By.directive(AccountsTableComponent));
-    (table.componentInstance as AccountsTableComponent).selectedChange.emit('Barclays');
-    TestBed.tick();
-
-    http.expectOne(
-      (r) => r.url === '/api/workbooks/abc/charts/account-line' && r.params.get('account') === 'Barclays',
+  /** The account each detail request asks for, by path. */
+  function detailRequests() {
+    const paths = ['charts/account-line', 'charts/account-flows', 'charts/account-activity', 'entries'];
+    return Object.fromEntries(
+      paths.map((path) => {
+        const pending = http.match((r) => r.url === `/api/workbooks/abc/${path}`);
+        return [path, pending.at(-1)?.request.params.get('account')];
+      }),
     );
-    expect(table.componentInstance.selected()).toBe('Barclays');
+  }
+
+  it('opens on the account with the largest balance', async () => {
+    const fixture = await render({
+      stale_after_days: 60,
+      accounts: [account('Small', { balance: 10 }), account('Big', { balance: 900 })],
+    });
+    expect(detailRequests()).toEqual({
+      'charts/account-line': 'Big',
+      'charts/account-flows': 'Big',
+      'charts/account-activity': 'Big',
+      entries: 'Big',
+    });
+    const table = fixture.debugElement.query(By.directive(AccountsTableComponent));
+    expect(table.componentInstance.selected()).toBe('Big');
+  });
+
+  it('shows the clicked account in every detail panel', async () => {
+    const fixture = await render({
+      stale_after_days: 60,
+      accounts: [account('Small', { balance: 10, inflow_12m: 1234 }), account('Big', { balance: 900 })],
+    });
+    detailRequests(); // discard the initial requests for 'Big'
+    const table = fixture.debugElement.query(By.directive(AccountsTableComponent));
+    (table.componentInstance as AccountsTableComponent).selectedChange.emit('Small');
+    TestBed.tick();
+    fixture.detectChanges();
+
+    expect(Object.values(detailRequests())).toEqual(['Small', 'Small', 'Small', 'Small']);
+    const cards = (fixture.nativeElement as HTMLElement).querySelector('.kpis')?.textContent;
+    expect(cards).toContain('+£1,234');
   });
 });
 
@@ -125,5 +158,28 @@ describe('updatedCell', () => {
 
   it('shows a dash when there is nothing to update (Holdings)', () => {
     expect(cell(account('Holdings', { days_since_update: null }))).toBe('—');
+  });
+});
+
+describe('entryColumn', () => {
+  const format = (kind: Parameters<typeof entryColumn>[0]['kind'], value: unknown) => {
+    const column = entryColumn({ field: 'f', header: 'F', kind });
+    const formatter = column.valueFormatter as (p: { value: unknown }) => string;
+    return formatter({ value });
+  };
+
+  it('formats each kind', () => {
+    expect(format('date', '2025-08-08')).toBe('8 Aug 2025');
+    expect(format('money', 1234.5)).toBe('£1,234.50');
+    expect(format('signed_money', -20)).toBe('-£20.00');
+    expect(format('signed_money', 350)).toBe('+£350.00');
+    expect(format('number', 3)).toBe('3');
+    expect(format('text', 'Buy')).toBe('Buy');
+    expect(format('money', null)).toBe('—');
+  });
+
+  it('right-aligns numbers', () => {
+    expect(entryColumn({ field: 'f', header: 'F', kind: 'money' }).type).toBe('rightAligned');
+    expect(entryColumn({ field: 'f', header: 'F', kind: 'text' }).type).toBeUndefined();
   });
 });

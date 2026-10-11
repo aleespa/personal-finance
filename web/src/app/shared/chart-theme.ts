@@ -16,6 +16,8 @@ const TOKENS = {
     baseline: '#c3c2b7',
     surface: '#faf9fd',
     divergingMid: '#f0efec',
+    // One-hue sequential ends (low, high); must match SEQUENTIAL in colors.py.
+    sequential: ['#cde2fb', '#184f95'],
     colorway: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'],
   },
   dark: {
@@ -26,6 +28,8 @@ const TOKENS = {
     baseline: '#383835',
     surface: '#121316',
     divergingMid: '#383835',
+    // On the dark surface, low recedes towards the background and high is brightest.
+    sequential: ['#184f95', '#86b6ef'],
     colorway: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
   },
 } as const;
@@ -53,7 +57,7 @@ const DARK_SLOT = new Map<string, string>([
  * reach 3:1 contrast on the surface: lighter for near-black brands in dark
  * mode, darker for pale ones in light mode. Bars and treemap tiles get a thin
  * surface-coloured outline, so stacked segments and same-coloured tiles stay
- * apart.
+ * apart. Heatmaps marked `meta: 'sequential'` get the theme's one-hue scale.
  */
 export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
   const surface = TOKENS[mode].surface;
@@ -81,6 +85,13 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
         copy['line'] = { ...(marker['line'] as Record<string, unknown> | undefined), color: surface, width };
       }
       themed['marker'] = copy;
+    }
+    if (trace['meta'] === 'sequential') {
+      const [low, high] = TOKENS[mode].sequential;
+      themed['colorscale'] = [
+        [0, low],
+        [1, high],
+      ];
     }
     const line = trace['line'] as Record<string, unknown> | undefined;
     if (line && 'color' in line) {

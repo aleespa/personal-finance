@@ -62,6 +62,9 @@ export interface AccountStats {
   change_12m: number;
   change_ytd: number;
   average_12m: number;
+  /** Sum of rises / falls between entries over the last year (outflow is negative). */
+  inflow_12m: number;
+  outflow_12m: number;
   lowest: DatedValue | null;
   highest: DatedValue | null;
   largest_increase: DatedValue | null;
@@ -81,4 +84,16 @@ export interface AccountStats {
 export interface AccountsTable {
   stale_after_days: number;
   accounts: AccountStats[];
+}
+
+export interface EntryColumn {
+  field: string;
+  header: string;
+  kind: 'date' | 'text' | 'number' | 'money' | 'signed_money';
+}
+
+/** An account's entries (or Holdings' trades), newest first. */
+export interface EntriesTable {
+  columns: EntryColumn[];
+  rows: Record<string, number | string | null>[];
 }

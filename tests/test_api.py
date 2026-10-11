@@ -94,6 +94,23 @@ class DemoWorkbookTests(unittest.TestCase):
         self.assertEqual(barclays["account_number"], "5678")
         self.assertRegex(barclays["highest"]["date"], r"^\d{4}-\d{2}-\d{2}$")
 
+    def test_account_detail_endpoints(self):
+        for account in ["Barclays", "Holdings"]:
+            with self.subTest(account=account):
+                entries = self.client.get(f"{self.base}/entries", params={"account": account})
+                self.assertEqual(entries.status_code, 200, entries.text)
+                self.assertGreater(len(entries.json()["rows"]), 0)
+                self.assert_figure("account-flows", account=account)
+                self.assert_figure("account-flows", account=account, split="true")
+                self.assert_figure("account-activity", account=account)
+        self.assert_figure("account-line", account="Barclays", smooth="false")
+
+    def test_account_detail_needs_a_real_account(self):
+        for path in ["entries", "charts/account-flows", "charts/account-activity"]:
+            with self.subTest(path=path):
+                response = self.client.get(f"{self.base}/{path}", params={"account": "total"})
+                self.assertEqual(response.status_code, 422)
+
     def test_balances_default_to_active_accounts(self):
         table = self.client.get(f"{self.base}/balances").json()
         active = [a["id"] for a in self.meta["accounts"] if a["status"] == "Active"]

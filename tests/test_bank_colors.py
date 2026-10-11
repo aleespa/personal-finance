@@ -9,7 +9,7 @@ import pandas as pd
 from personal_finance.data import create_accounts
 from personal_finance.figures import bank_colors as bc
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
-from personal_finance.figures.colors import CATEGORICAL, OTHER
+from personal_finance.figures.colors import CATEGORICAL, OTHER, SEQUENTIAL
 from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by_bank
 
 
@@ -87,6 +87,8 @@ class BankGroupTests(unittest.TestCase):
         theme = Path("web/src/app/shared/chart-theme.ts").read_text(encoding="utf-8")
         light = re.search(r"light: \{.*?colorway: \[(.*?)\]", theme, re.S).group(1)
         self.assertEqual(re.findall(r"'(#[0-9a-f]{6})'", light), CATEGORICAL)
+        sequential = re.search(r"light: \{.*?sequential: \[(.*?)\]", theme, re.S).group(1)
+        self.assertEqual(re.findall(r"'(#[0-9a-f]{6})'", sequential), SEQUENTIAL)
 
 
 class ChartColourTests(unittest.TestCase):

@@ -88,6 +88,14 @@ describe('themedData', () => {
     expect(dark['line']['color']).toBe('#f0efec');
   });
 
+  it('gives sequential heatmaps the theme scale', () => {
+    const heatmap = [{ type: 'heatmap', meta: 'sequential', colorscale: [[0, '#cde2fb'], [1, '#184f95']] }];
+    const [light] = themedData(heatmap, 'light');
+    const [dark] = themedData(heatmap, 'dark');
+    expect(light['colorscale']).toEqual([[0, '#cde2fb'], [1, '#184f95']]);
+    expect(dark['colorscale']).toEqual([[0, '#184f95'], [1, '#86b6ef']]);
+  });
+
   it('separates bars and treemap tiles with a surface-coloured outline', () => {
     const [bar, treemap, line] = themedData(data, 'dark') as Themed[];
     expect(bar['marker']['line']).toEqual({ color: '#121316', width: 1 });

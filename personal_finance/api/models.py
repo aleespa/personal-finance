@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel
 
@@ -75,3 +75,14 @@ class AccountStats(BaseModel):
 class AccountsTable(BaseModel):
     stale_after_days: int
     accounts: list[AccountStats]
+
+
+class EntryColumn(BaseModel):
+    field: str
+    header: str
+    kind: Literal["date", "text", "number", "money", "signed_money"]
+
+
+class EntriesTable(BaseModel):
+    columns: list[EntryColumn]
+    rows: list[dict[str, float | str | None]]

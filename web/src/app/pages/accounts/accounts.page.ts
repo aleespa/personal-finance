@@ -1,16 +1,19 @@
 import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 
-import { AccountsTable, PlotlyFigure } from '../../core/models';
+import { AccountStats, AccountsTable, EntriesTable, PlotlyFigure } from '../../core/models';
 import { WorkbookService } from '../../core/workbook.service';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 import { errorMessage } from '../../shared/errors';
+import { formatGbp, formatIsoDate, formatSignedGbp } from '../../shared/format';
 import { AccountsTableComponent } from './accounts-table.component';
+import { EntriesTableComponent } from './entries-table.component';
 
 /** How many stale account names to list before "and N more". */
 const STALE_NAMES_SHOWN = 3;
@@ -20,6 +23,8 @@ const STALE_NAMES_SHOWN = 3;
   imports: [
     AccountsTableComponent,
     ChartCardComponent,
+    EntriesTableComponent,
+    MatButtonToggleModule,
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
@@ -55,18 +60,49 @@ export class AccountsPage {
   protected readonly accountIds = computed(() =>
     (this.workbook.meta()?.accounts ?? []).map((a) => a.id).sort((a, b) => a.localeCompare(b)),
   );
-  /** Account shown in the balance chart; set from the picker or by clicking a table row. */
-  protected readonly account = signal('total');
-  protected readonly lineTitle = computed(() => {
-    const account = this.account() === 'total' ? 'All accounts' : this.account();
-    return `${account}: balance (7-day average)`;
+
+  /**
+   * The account the detail section shows; set by clicking a table row or with
+   * the picker. Starts on the largest balance, and keeps the user's choice
+   * while it still exists.
+   */
+  protected readonly account = linkedSignal<AccountStats[] | undefined, string | undefined>({
+    source: () => this.table.value()?.accounts,
+    computation: (rows, previous) => {
+      if (previous?.value && rows?.some((r) => r.id === previous.value)) {
+        return previous.value;
+      }
+      return rows?.reduce<AccountStats | undefined>((best, r) => (!best || r.balance > best.balance ? r : best), undefined)?.id;
+    },
   });
+  protected readonly selected = computed(() =>
+    this.table.value()?.accounts.find((a) => a.id === this.account()),
+  );
+
+  protected readonly smooth = signal(true);
+  protected readonly split = signal(false);
+  protected readonly view = signal<'bank' | 'account'>('bank');
+
+  private request(path: string, params: Record<string, string | boolean> = {}) {
+    const account = this.account();
+    return account === undefined ? undefined : this.workbook.request(path, { account, ...params });
+  }
 
   protected readonly accountLine = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/account-line', { account: this.account() }),
+    this.request('charts/account-line', { smooth: this.smooth() }),
   );
-  protected readonly view = signal<'bank' | 'account'>('bank');
+  protected readonly flows = httpResource<PlotlyFigure>(() =>
+    this.request('charts/account-flows', { split: this.split() }),
+  );
+  protected readonly activity = httpResource<PlotlyFigure>(() => this.request('charts/account-activity'));
+  protected readonly entries = httpResource<EntriesTable>(() => this.request('entries'));
+  protected readonly entriesError = computed(() => errorMessage(this.entries.error()));
+
   protected readonly byBank = httpResource<PlotlyFigure>(() =>
     this.workbook.request('charts/balances-by-bank', { view: this.view() }),
   );
+
+  protected readonly gbp = formatGbp;
+  protected readonly signedGbp = formatSignedGbp;
+  protected readonly date = formatIsoDate;
 }

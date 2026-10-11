@@ -42,24 +42,35 @@ def account_stats(
         if acc.account_id == HOLDINGS:
             entries = _holdings_entries(holdings, daily)
         else:
-            entries = _entries(acc.transactions)
+            entries = recorded_entries(acc.transactions)
         rows.append(_stats(acc, entries, daily, end, today, assets))
     return rows
 
 
-def _entries(transactions: pd.DataFrame) -> pd.DataFrame:
-    """Recorded balances in order; within a day, by transaction number."""
+def recorded_entries(transactions: pd.DataFrame) -> pd.DataFrame:
+    """Recorded balances in order (within a day, by transaction number).
+
+    Columns: ``date``, ``transaction_number``, ``balance`` and ``change`` (the
+    difference from the previous entry; blank for the first, which is the
+    opening balance rather than a flow).
+    """
     t = transactions.assign(date=pd.to_datetime(transactions["date"]))
     t = t.sort_values(["date", "transaction_number"], kind="stable", na_position="first")
-    return t[["date", "balance"]].reset_index(drop=True)
+    t = t[["date", "transaction_number", "balance"]].reset_index(drop=True)
+    return t.assign(change=t["balance"].diff())
 
 
 def _holdings_entries(holdings: Optional[pd.DataFrame], daily: pd.Series) -> pd.DataFrame:
     """One entry per trade, with the invested amount at the end of that day."""
     if holdings is None or holdings.empty:
-        return pd.DataFrame({"date": pd.Series(dtype="datetime64[ns]"), "balance": pd.Series(dtype=float)})
+        return pd.DataFrame({
+            "date": pd.Series(dtype="datetime64[ns]"),
+            "balance": pd.Series(dtype=float),
+            "change": pd.Series(dtype=float),
+        })
     dates = pd.to_datetime(holdings["date"]).sort_values().reset_index(drop=True)
-    return pd.DataFrame({"date": dates, "balance": daily.reindex(dates).to_numpy()})
+    balance = pd.Series(daily.reindex(dates).to_numpy())
+    return pd.DataFrame({"date": dates, "balance": balance, "change": balance.diff()})
 
 
 def _stats(acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: float) -> dict:
@@ -76,7 +87,8 @@ def _stats(acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: flo
         and days_since_update > STALE_AFTER_DAYS
     )
 
-    steps = entries["balance"].diff()
+    steps = entries["change"]
+    recent = steps[entries["date"] > end - pd.Timedelta(days=365)]
     lowest = entries.loc[entries["balance"].idxmin()] if len(entries) else None
     highest = entries.loc[entries["balance"].idxmax()] if len(entries) else None
     up = steps.idxmax() if steps.notna().any() else None
@@ -103,6 +115,9 @@ def _stats(acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: flo
         "change_12m": balance - value_at(end - pd.DateOffset(years=1)),
         "change_ytd": balance - value_at(pd.Timestamp(year=end.year - 1, month=12, day=31)),
         "average_12m": float(year.mean()),
+        # Sum of rises / falls between entries over the last year.
+        "inflow_12m": float(recent[recent > 0].sum()),
+        "outflow_12m": float(recent[recent < 0].sum()),
         "lowest": _point(lowest),
         "highest": _point(highest),
         "largest_increase": _step(entries, steps, up),
@@ -144,3 +159,58 @@ def _last4(number) -> Optional[str]:
         number = int(number)
     digits = "".join(ch for ch in str(number) if ch.isdigit())
     return digits[-4:] or None
+
+
+# Columns of the entries table: (field, header, kind). The frontend formats by
+# kind: "date", "text", "number", "money" or "signed_money".
+_ACCOUNT_COLUMNS = [
+    ("date", "Date", "date"),
+    ("transaction_number", "Transaction", "number"),
+    ("balance", "Balance", "money"),
+    ("change", "Change", "signed_money"),
+]
+_HOLDINGS_COLUMNS = [
+    ("date", "Date", "date"),
+    ("full_name", "Holding", "text"),
+    ("transaction_type", "Type", "text"),
+    ("shares", "Shares", "number"),
+    ("price", "Price", "money"),
+    ("amount", "Amount", "money"),
+]
+
+
+def account_entries(
+    accounts: AccountList, account_id: str, holdings: Optional[pd.DataFrame] = None
+) -> dict:
+    """The account's entries, newest first, as ``{"columns": [...], "rows": [...]}``.
+
+    Bank accounts list their recorded balances with the change from the
+    previous entry; Holdings lists the trades from the Holdings sheet.
+    """
+    if account_id == HOLDINGS:
+        frame = holdings if holdings is not None else pd.DataFrame(columns=["date"])
+        columns = [c for c in _HOLDINGS_COLUMNS if c[0] in frame.columns]
+        frame = frame.assign(date=pd.to_datetime(frame["date"]))
+    else:
+        columns = _ACCOUNT_COLUMNS
+        frame = recorded_entries(accounts[account_id].transactions)
+
+    frame = frame.iloc[::-1]  # newest first, keeping same-day order reversed too
+    rows = [
+        {field: _cell(row[field], kind) for field, _, kind in columns}
+        for _, row in frame.iterrows()
+    ]
+    return {
+        "columns": [{"field": f, "header": h, "kind": k} for f, h, k in columns],
+        "rows": rows,
+    }
+
+
+def _cell(value, kind: str):
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return None
+    if kind == "date":
+        return pd.Timestamp(value).date().isoformat()
+    if kind == "text":
+        return str(value)
+    return float(value)

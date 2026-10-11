@@ -1,0 +1,121 @@
+import math
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+from personal_finance.account_stats import account_entries
+from personal_finance.data import create_accounts, create_holdings, read_workbook
+from personal_finance.figures.account_detail import (
+    monthly_flows,
+    plot_account_activity,
+    plot_account_flows,
+)
+from personal_finance.figures.account_line import plot_line_chart_account_plotly
+from personal_finance.figures.colors import NEGATIVE, POSITIVE
+
+
+def accounts():
+    """'Main' has five entries in 2025; 'Old' closed on 1 April. Data ends 2025-07-01."""
+    sheets = {
+        "Accounts": pd.DataFrame([
+            {"Account id": "Main", "Bank": "Barclays", "Type": "Current", "Currency": "GBP", "Closed date": None},
+            {"Account id": "Old", "Bank": "Barclays", "Type": "Savings", "Currency": "GBP", "Closed date": "01/04/2025"},
+            {"Account id": "Card", "Bank": "AMEX", "Type": "Credit Card", "Currency": "GBP", "Closed date": None},
+        ]),
+        # Steps: +200 and -50 on 15 Jan, -200 on 1 Mar, +350 on 1 Jun.
+        "Main": pd.DataFrame({
+            "Date": ["01/01/2025", "15/01/2025", "15/01/2025", "01/03/2025", "01/06/2025"],
+            "Balance": [100.0, 300.0, 250.0, 50.0, 400.0],
+            "Transaction number": [1, 2, 3, 4, 5],
+        }),
+        "Old": pd.DataFrame({
+            "Date": ["01/01/2025", "01/03/2025"],
+            "Balance": [1000.0, 0.0],
+            "Transaction number": [1, 2],
+        }),
+        "Card": pd.DataFrame({
+            "Date": ["01/01/2025", "01/07/2025"],
+            "Balance": [0.0, -100.0],
+            "Transaction number": [1, 2],
+        }),
+    }
+    result = create_accounts(sheets)
+    result.calculate_balances()
+    return result
+
+
+class MonthlyFlowTests(unittest.TestCase):
+    def test_flows_per_month(self):
+        flows = monthly_flows(accounts(), "Main")
+        self.assertEqual([str(p) for p in flows.index], [f"2025-0{m}" for m in range(1, 8)])
+        self.assertEqual(flows.loc[pd.Period("2025-01"), "inflow"], 200.0)
+        self.assertEqual(flows.loc[pd.Period("2025-01"), "outflow"], -50.0)
+        self.assertEqual(flows["net"].tolist(), [150.0, 0.0, -200.0, 0.0, 0.0, 350.0, 0.0])
+
+    def test_net_bars_are_coloured_by_sign(self):
+        fig = plot_account_flows(accounts(), "Main")
+        self.assertEqual(len(fig.data), 1)
+        colors = list(fig.data[0].marker.color)
+        self.assertEqual(colors[0], POSITIVE)
+        self.assertEqual(colors[2], NEGATIVE)
+
+    def test_split_shows_in_out_and_net(self):
+        fig = plot_account_flows(accounts(), "Main", split=True)
+        self.assertEqual([t.name for t in fig.data], ["In", "Out", "Net"])
+        self.assertTrue(fig.layout.showlegend)
+
+
+class ActivityTests(unittest.TestCase):
+    def grid(self, account_id):
+        trace = plot_account_activity(accounts(), account_id).data[0]
+        return list(trace.y), [None if math.isnan(v) else v for v in trace.z[0]]
+
+    def test_counts_per_month_with_gaps_as_zero(self):
+        years, row = self.grid("Main")
+        self.assertEqual(years, ["2025"])
+        # Jan has three entries; months after the data ends are blank.
+        self.assertEqual(row, [3, 0, 1, 0, 0, 1, 0, None, None, None, None, None])
+
+    def test_closed_account_stops_at_closing(self):
+        _, row = self.grid("Old")
+        self.assertEqual(row[:4], [1, 0, 1, 0])
+        self.assertTrue(all(v is None for v in row[4:]))
+
+    def test_marked_for_sequential_theming(self):
+        self.assertEqual(plot_account_activity(accounts(), "Main").data[0].meta, "sequential")
+
+
+class AccountLineTests(unittest.TestCase):
+    def test_daily_balance_with_extremes_labelled(self):
+        fig = plot_line_chart_account_plotly(accounts(), "Main", smooth=False)
+        markers = fig.data[-1]
+        self.assertEqual(list(markers.text), ["Highest £400", "Lowest £50"])
+        self.assertEqual(list(markers.y), [400.0, 50.0])
+
+    def test_smoothed_by_default(self):
+        smooth = plot_line_chart_account_plotly(accounts(), "Main")
+        daily = plot_line_chart_account_plotly(accounts(), "Main", smooth=False)
+        self.assertNotEqual(list(smooth.data[0].y), list(daily.data[0].y))
+
+
+class EntriesTests(unittest.TestCase):
+    def test_bank_account_entries_newest_first(self):
+        table = account_entries(accounts(), "Main")
+        self.assertEqual([c["kind"] for c in table["columns"]], ["date", "number", "money", "signed_money"])
+        self.assertEqual(table["rows"][0], {"date": "2025-06-01", "transaction_number": 5.0, "balance": 400.0, "change": 350.0})
+        self.assertIsNone(table["rows"][-1]["change"])  # opening balance
+        self.assertEqual(len(table["rows"]), 5)
+
+    def test_holdings_entries_are_trades(self):
+        workbook = read_workbook(Path("data/demo_data.xlsx"))
+        demo = create_accounts(workbook)
+        holdings = create_holdings(workbook)
+        demo.calculate_balances()
+        table = account_entries(demo, "Holdings", holdings)
+        self.assertIn("full_name", [c["field"] for c in table["columns"]])
+        self.assertEqual(len(table["rows"]), len(holdings))
+
+
+if __name__ == "__main__":
+    unittest.main()

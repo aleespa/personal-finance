@@ -25,3 +25,8 @@ OTHER = "#898781"
 # Primary text colour, for a series that should read as "the total". The
 # frontend swaps it for the dark-mode text colour.
 INK = "#0b0b0b"
+
+# One-hue sequential ramp (light-mode ends: low, high) for magnitudes such as
+# counts. The frontend swaps in the dark-mode ends for traces marked
+# meta="sequential".
+SEQUENTIAL = ["#cde2fb", "#184f95"]

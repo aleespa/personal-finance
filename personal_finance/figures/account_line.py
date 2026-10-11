@@ -1,9 +1,10 @@
 import plotly.graph_objects as go
 import pandas as pd
 
-from personal_finance.figures.colors import NEGATIVE, POSITIVE
+from personal_finance.figures.colors import INK, NEGATIVE, POSITIVE
 
-def plot_line_chart_account_plotly(accounts, account_id: str):
+
+def plot_line_chart_account_plotly(accounts, account_id: str, smooth: bool = True):
     """
     Create an interactive Plotly line chart for a single account.
 
@@ -13,57 +14,33 @@ def plot_line_chart_account_plotly(accounts, account_id: str):
         Object containing merged_balances (DataFrame with date index)
     account_id : str
         The account to plot
+    smooth : bool
+        Plot the 7-day rolling average (default) instead of the daily balance.
 
     Returns
     -------
     plotly.graph_objects.Figure
     """
-    rolling_avg = accounts.merged_balances.rolling(window=7, min_periods=1).mean()
-    df = rolling_avg[[account_id]].fillna(0)
-
-    x = df.index
-    y = df[account_id]
-
-    # Split positive and negative
-    y_pos = y.clip(lower=0)
-    y_neg = y.clip(upper=0)
+    balances = accounts.merged_balances
+    if smooth:
+        balances = balances.rolling(window=7, min_periods=1).mean()
+    y = balances[account_id].fillna(0)
+    x = y.index
 
     fig = go.Figure()
-
-    # Positive area
-    fig.add_trace(
-        go.Scatter(
-            x=x,
-            y=y_pos,
-            fill='tozeroy',
-            mode='lines',
-            line=dict(color=POSITIVE),
-            name='Positive'
+    # Positive and negative areas
+    for values, color in [(y.clip(lower=0), POSITIVE), (y.clip(upper=0), NEGATIVE)]:
+        fig.add_trace(
+            go.Scatter(
+                x=x,
+                y=values,
+                fill='tozeroy',
+                mode='lines',
+                line=dict(color=color),
+                showlegend=False,
+                hovertemplate="%{x|%d %b %Y}: £%{y:,.0f}<extra></extra>",
+            )
         )
-    )
-
-    # Negative area
-    fig.add_trace(
-        go.Scatter(
-            x=x,
-            y=y_neg,
-            fill='tozeroy',
-            mode='lines',
-            line=dict(color=NEGATIVE),
-            name='Negative'
-        )
-    )
-
-    # Add zero line
-    fig.add_hline(y=0, line_dash='dash', line_color='#888', opacity=0.4)
-
-    # Layout
-    fig.update_layout(
-        title=f"{account_id} - Rolling 7-day Average Balance",
-        xaxis_title="Date",
-        yaxis_title="Balance (£)",
-        height=500,
-    )
 
     end_date = x.max()
     five_years_ago = end_date - pd.DateOffset(years=5)
@@ -71,7 +48,29 @@ def plot_line_chart_account_plotly(accounts, account_id: str):
     first_active_date = non_zero_dates.min() if not non_zero_dates.empty else x.min()
     start_date = max(five_years_ago, first_active_date)
 
-    fig.update_yaxes(tickprefix="£")
+    # Label the extremes of the visible window.
+    visible = y.loc[start_date:end_date]
+    if visible.max() != visible.min():
+        high, low = visible.idxmax(), visible.idxmin()
+        fig.add_trace(
+            go.Scatter(
+                x=[high, low],
+                y=[visible[high], visible[low]],
+                mode='markers+text',
+                marker=dict(color=INK, size=8),
+                text=[f"Highest £{visible[high]:,.0f}", f"Lowest £{visible[low]:,.0f}"],
+                textposition=["top center", "bottom center"],
+                showlegend=False,
+                hovertemplate="%{text} · %{x|%d %b %Y}<extra></extra>",
+            )
+        )
+
+    fig.update_layout(
+        xaxis_title="Date",
+        yaxis_title="Balance (£)",
+        hovermode="closest",
+    )
+    fig.update_yaxes(tickprefix="£", zeroline=True)
     fig.update_xaxes(showgrid=True, range=[start_date, end_date])
 
     return fig

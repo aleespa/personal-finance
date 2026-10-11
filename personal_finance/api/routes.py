@@ -7,16 +7,18 @@ import plotly.graph_objects as go
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
 from python_calamine import CalamineError
 
-from personal_finance.account_stats import STALE_AFTER_DAYS, account_stats
+from personal_finance.account_stats import STALE_AFTER_DAYS, account_entries, account_stats
 from personal_finance.api.models import (
     AccountInfo,
     AccountsTable,
     BalancesTable,
+    EntriesTable,
     Summary,
     WorkbookMeta,
 )
 from personal_finance.api.store import LoadedWorkbook
 from personal_finance.data import create_accounts, create_holdings, read_workbook
+from personal_finance.figures.account_detail import plot_account_activity, plot_account_flows
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
 from personal_finance.figures.holdings_analysis import (
@@ -98,6 +100,18 @@ def accounts_table(workbook: Workbook) -> AccountsTable:
     )
 
 
+@router.get("/workbooks/{workbook_id}/entries")
+def entries_table(workbook: Workbook, account: str) -> EntriesTable:
+    _check_account(workbook, account)
+    return EntriesTable(**account_entries(workbook.accounts, account, workbook.holdings))
+
+
+def _check_account(workbook: LoadedWorkbook, account: str) -> None:
+    """422 unless ``account`` is one of the workbook's accounts ("total" isn't)."""
+    if account not in workbook.accounts:
+        raise HTTPException(422, f"Unknown account: {account}")
+
+
 @router.get("/workbooks/{workbook_id}/balances")
 def balances(
     workbook: Workbook,
@@ -142,10 +156,22 @@ def monthly_diff_chart(workbook: Workbook, year: int) -> Response:
 
 
 @router.get("/workbooks/{workbook_id}/charts/account-line")
-def account_line_chart(workbook: Workbook, account: str = "total") -> Response:
+def account_line_chart(workbook: Workbook, account: str = "total", smooth: bool = True) -> Response:
     if account not in workbook.accounts.merged_balances.columns:
         raise HTTPException(422, f"Unknown account: {account}")
-    return figure_response(plot_line_chart_account_plotly(workbook.accounts, account))
+    return figure_response(plot_line_chart_account_plotly(workbook.accounts, account, smooth=smooth))
+
+
+@router.get("/workbooks/{workbook_id}/charts/account-flows")
+def account_flows_chart(workbook: Workbook, account: str, split: bool = False) -> Response:
+    _check_account(workbook, account)
+    return figure_response(plot_account_flows(workbook.accounts, account, split=split))
+
+
+@router.get("/workbooks/{workbook_id}/charts/account-activity")
+def account_activity_chart(workbook: Workbook, account: str) -> Response:
+    _check_account(workbook, account)
+    return figure_response(plot_account_activity(workbook.accounts, account, workbook.holdings))
 
 
 @router.get("/workbooks/{workbook_id}/charts/balance-treemap")

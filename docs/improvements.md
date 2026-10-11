@@ -181,15 +181,34 @@ snapshots, so "inflows"/"outflows" mean balance changes between entries.
 
 ### B. Account detail
 
-- [ ] **B5. Summary cards for the selected account** (S): balance, 12-month
-  change, average monthly net flow, last updated, entries.
-- [ ] **B6. Balance line with raw/7-day toggle and min/max markers** (S);
-  overlaps with #7.
-- [ ] **B7. Monthly net flow bars** (S–M): diverging bars per month,
-  optionally inflows vs outflows.
-- [ ] **B8. Entries table for the account** (S): raw rows with a change
-  column; overlaps with #12.
-- [ ] **B9. Activity calendar** (M): entries per week, GitHub-style.
+The Accounts tab now shows one account at a time below the table: it opens on
+the largest balance, and clicking a row or using the "Account details" picker
+switches every panel. The "All accounts (total)" option moved out (the
+Overview tab has the total line).
+
+- [x] **B5. Summary cards for the selected account** (S)
+  - *Decision / notes:* Done: balance with 12-month change, in and out over
+    the last 12 months (sums of rises and falls between entries), last
+    updated (with the stale warning), entries and entries per month.
+- [x] **B6. Balance line with raw/7-day toggle and min/max markers** (S)
+  - *Decision / notes:* Done: a "7-day average | Daily" toggle (`smooth`
+    parameter) and labelled markers on the highest and lowest points in view.
+    The dashed zero line and the "Positive/Negative" legend are gone. Covers
+    #7 for this chart.
+- [x] **B7. Monthly net flow bars** (S–M)
+  - *Decision / notes:* Done (`figures/account_detail.py`): "Net" shows one
+    bar per month, green up and red down; "In & out" shows inflows up,
+    outflows down and a diamond for the net.
+- [x] **B8. Entries table for the account** (S)
+  - *Decision / notes:* Done (`GET /entries?account=`): date, transaction
+    number, balance and change, newest first; for Holdings, the trades.
+    Covers #12 per account.
+- [x] **B9. Activity calendar** (M)
+  - *Decision / notes:* Done as a years x months grid of entries per month
+    instead of a week x weekday calendar (which would be 300+ columns for six
+    years). Months in the account's life with no entries show 0, so gaps
+    stand out; months outside it are blank. One-hue blue scale, themed for
+    dark mode.
 
 ### C. Across accounts
 

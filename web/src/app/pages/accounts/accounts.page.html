@@ -1,6 +1,6 @@
 <mat-card appearance="outlined" class="table-card">
   <div class="header">
-    <h2>Accounts</h2>
+    <h2>All accounts</h2>
     @if (freshness(); as f) {
       @if (f.count > 0) {
         <p class="freshness stale" role="status">
@@ -22,24 +22,123 @@
   @if (tableError(); as message) {
     <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
   } @else if (table.value(); as t) {
-    <app-accounts-table [rows]="t.accounts" [selected]="account()" (selectedChange)="account.set($event)" />
-    <p class="hint">Click a row to show that account’s balance below.</p>
+    <app-accounts-table [rows]="t.accounts" [selected]="account() ?? null" (selectedChange)="account.set($event)" />
+    <p class="hint">Click a row to show that account’s details below.</p>
   } @else {
     <div class="loading"><mat-spinner diameter="32" /></div>
   }
 </mat-card>
 
-<app-chart-card [title]="lineTitle()" [figureResource]="accountLine">
-  <mat-form-field controls class="compact-field wide-field" appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Account</mat-label>
-    <mat-select [(value)]="account">
-      <mat-option value="total">All accounts (total)</mat-option>
-      @for (id of accountIds(); track id) {
-        <mat-option [value]="id">{{ id }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-</app-chart-card>
+<section class="detail" aria-labelledby="detail-heading">
+  <div class="detail-header">
+    <h2 id="detail-heading">Account details</h2>
+    <mat-form-field class="compact-field account-field" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Account</mat-label>
+      <mat-select [value]="account()" (valueChange)="account.set($event)">
+        @for (id of accountIds(); track id) {
+          <mat-option [value]="id">{{ id }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  @if (selected(); as a) {
+    <div class="kpis" aria-label="Account summary">
+      <mat-card appearance="outlined" class="kpi">
+        <span class="label">Balance</span>
+        <span class="value">{{ gbp(a.balance) }}</span>
+        <span class="delta" [class.up]="a.change_12m >= 0.5" [class.down]="a.change_12m <= -0.5">
+          @if (a.change_12m >= 0.5) {
+            <mat-icon>arrow_upward</mat-icon>
+          } @else if (a.change_12m <= -0.5) {
+            <mat-icon>arrow_downward</mat-icon>
+          }
+          {{ signedGbp(a.change_12m) }} over 12 months
+        </span>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi">
+        <span class="label">In, last 12 months</span>
+        <span class="value up">{{ signedGbp(a.inflow_12m) }}</span>
+        <span class="detail-text">sum of rises between entries</span>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi">
+        <span class="label">Out, last 12 months</span>
+        <span class="value down">{{ signedGbp(a.outflow_12m) }}</span>
+        <span class="detail-text">sum of falls between entries</span>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi">
+        <span class="label">Last updated</span>
+        @if (a.last_entry) {
+          <span class="value">{{ date(a.last_entry) }}</span>
+        } @else {
+          <span class="value">—</span>
+        }
+        @if (a.stale) {
+          <span class="delta stale"><mat-icon>warning</mat-icon>Stale · {{ a.days_since_update }} days ago</span>
+        } @else if (a.days_since_update !== null) {
+          <span class="detail-text">{{ a.days_since_update }} days ago</span>
+        } @else {
+          <span class="detail-text">prices update automatically</span>
+        }
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi">
+        <span class="label">Entries</span>
+        <span class="value">{{ a.entries }}</span>
+        @if (a.entries_per_month !== null) {
+          <span class="detail-text">{{ a.entries_per_month.toFixed(1) }} a month on average</span>
+        }
+      </mat-card>
+    </div>
+  }
+
+  <app-chart-card
+    [title]="(account() ?? '') + ': balance' + (smooth() ? ' (7-day average)' : ' (daily)')"
+    [figureResource]="accountLine"
+  >
+    <mat-button-toggle-group
+      controls
+      hideSingleSelectionIndicator
+      aria-label="Balance line"
+      [value]="smooth()"
+      (change)="smooth.set($event.value)"
+    >
+      <mat-button-toggle [value]="true">7-day average</mat-button-toggle>
+      <mat-button-toggle [value]="false">Daily</mat-button-toggle>
+    </mat-button-toggle-group>
+  </app-chart-card>
+
+  <div class="pair">
+    <app-chart-card title="Monthly change" [figureResource]="flows" [height]="380">
+      <mat-button-toggle-group
+        controls
+        hideSingleSelectionIndicator
+        aria-label="Monthly change"
+        [value]="split()"
+        (change)="split.set($event.value)"
+      >
+        <mat-button-toggle [value]="false">Net</mat-button-toggle>
+        <mat-button-toggle [value]="true">In &amp; out</mat-button-toggle>
+      </mat-button-toggle-group>
+    </app-chart-card>
+
+    <app-chart-card title="Entries per month" [figureResource]="activity" [height]="380" />
+  </div>
+
+  <mat-card appearance="outlined" class="entries-card">
+    <h3>{{ account() === 'Holdings' ? 'Trades' : 'Entries' }}</h3>
+    @if (entriesError(); as message) {
+      <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
+    } @else if (entries.value(); as e) {
+      <app-entries-table [table]="e" />
+    } @else {
+      <div class="loading"><mat-spinner diameter="32" /></div>
+    }
+  </mat-card>
+</section>
 
 <app-chart-card
   [title]="view() === 'bank' ? 'Month-end balances by bank' : 'Month-end balances by account'"
