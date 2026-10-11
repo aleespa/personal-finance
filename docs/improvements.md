@@ -8,22 +8,22 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
 
 ## Charts and numbers
 
-- [x] **1. Bank colours everywhere** (S)
-  - *Why:* the treemap uses brand colours from `bank_colors.json`, the stacked
-    by-bank chart uses Plotly's default palette, so a bank changes colour between
-    charts. Near-black brands (Revolut, Trading212) disappear on the dark theme.
-  - *Proposal:* one shared bank palette for both charts; the frontend lightens
-    explicit colours that fall below 3:1 contrast on the dark surface.
-  - *Decision / notes:* Done. `personal_finance/figures/bank_colors.py` builds one
-    palette from all accounts; the treemap and the by-bank chart both use it, so
-    an account has the same colour everywhere and colours no longer change with
-    the month or between server restarts. A bank with a single account now gets
-    its exact brand colour (it used to be 15% darker). In the browser,
-    `themedData()` nudges any explicit colour below 3:1 contrast towards the
-    surface's opposite: lighter in dark mode (Revolut, Trading212, Starling),
-    darker in light mode (pale brands such as Moneybox). Brand colours that
-    share a hue (e.g. Santander and HSBC reds) are still told apart by the
-    legend and hover labels.
+- [x] **1. Consistent, distinguishable bank colours** (S)
+  - *Why:* the treemap and the by-bank chart coloured banks differently, and
+    the colours could change between months and server restarts.
+  - *First attempt (rejected):* one palette from the brand colours in
+    `bank_colors.json`, with dark-mode contrast lifting. With 19 accounts it
+    failed: Revolut's black brand made all three Revolut accounts the same
+    grey (also matching Holdings and Trading212), Santander UK and Santander
+    Mexico share a red, and Chase/AMEX/FUNED blues were indistinguishable.
+  - *Decision / notes:* Done. Stack by **bank** instead of by account. Banks are
+    ranked by peak month-end size; up to eight get a slot of the validated
+    colour-blind-safe palette in rank order, beyond that the top seven keep a
+    slot and the rest fold into a grey "Other banks". Hovering a segment lists
+    its accounts. The treemap uses the same groups and colours. Brand colours
+    and `bank_colors.json` are gone. Positive and negative balances are split
+    per account before grouping, so a card doesn't cancel out its bank's
+    current account.
 
 - [ ] **2. Holdings P&L chart doesn't stack gains with losses** (S)
   - *Why:* gains and losses stacked in one pile make the stacked top meaningless.

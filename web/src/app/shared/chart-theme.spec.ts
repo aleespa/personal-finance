@@ -1,4 +1,4 @@
-import { themedLayout } from './chart-theme';
+import { themedData, themedLayout } from './chart-theme';
 
 describe('themedLayout', () => {
   const layout = {
@@ -45,5 +45,41 @@ describe('themedLayout', () => {
     const copy = structuredClone(layout);
     themedLayout(layout, 'dark', { rangeSlider: true });
     expect(layout).toEqual(copy);
+  });
+});
+
+describe('themedData', () => {
+  const data = [
+    { type: 'bar', marker: { color: '#2a78d6' }, name: 'Barclays' },
+    { type: 'treemap', marker: { colors: ['#eb6834', '#0ca30c', '#898781'] } },
+    { type: 'scatter', line: { color: '#e34948', width: 2 } },
+  ];
+
+  type Themed = Record<string, Record<string, unknown>>;
+
+  it('keeps the light steps in light mode', () => {
+    const [bar, treemap] = themedData(data, 'light') as Themed[];
+    expect(bar['marker']['color']).toBe('#2a78d6');
+    expect(treemap['marker']['colors']).toEqual(['#eb6834', '#0ca30c', '#898781']);
+  });
+
+  it('swaps palette slots for their dark steps and leaves other colours alone', () => {
+    const [bar, treemap, line] = themedData(data, 'dark') as Themed[];
+    expect(bar['marker']['color']).toBe('#3987e5');
+    expect(treemap['marker']['colors']).toEqual(['#d95926', '#0ca30c', '#898781']);
+    expect(line['line']).toEqual({ color: '#e66767', width: 2 });
+  });
+
+  it('separates bars and treemap tiles with a surface-coloured outline', () => {
+    const [bar, treemap, line] = themedData(data, 'dark') as Themed[];
+    expect(bar['marker']['line']).toEqual({ color: '#121316', width: 1 });
+    expect(treemap['marker']['line']).toEqual({ color: '#121316', width: 2 });
+    expect(line['marker']).toBeUndefined();
+  });
+
+  it('leaves the input untouched', () => {
+    const copy = structuredClone(data);
+    themedData(data, 'dark');
+    expect(data).toEqual(copy);
   });
 });

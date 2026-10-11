@@ -1,13 +1,16 @@
 import pandas as pd
 import plotly.graph_objects as go
 
-from personal_finance.figures.bank_colors import account_colors, bank_of
+from personal_finance.figures.bank_colors import bank_groups, bank_of
 
 
 def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date):
     """
-    Interactive Plotly version of the diverging stacked monthly balance chart.
-    Positive balances stack upward, negative downward. Colored by bank.
+    Diverging stacked month-end balances, one colour per bank group.
+
+    Positive balances stack upward and negative ones downward, split per
+    account before grouping, so a bank's credit card doesn't cancel out its
+    current account. Hovering a segment lists the accounts behind it.
 
     Parameters
     ----------
@@ -20,65 +23,61 @@ def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date):
     -------
     fig : plotly.graph_objects.Figure
     """
-    # Copy relevant data
-    df = accounts.merged_balances.copy().loc[start_date:end_date]
+    groups = bank_groups(accounts)
 
-    # Exclude total column
-    if "total" in df.columns:
-        df = df.drop(columns="total")
+    monthly = (
+        accounts.merged_balances.loc[start_date:end_date]
+        .drop(columns="total")
+        .resample("ME")
+        .last()
+        .fillna(0)
+    )
+    positive = monthly.clip(lower=0)
+    negative = monthly.clip(upper=0)
 
-    # Month-end resampling
-    monthly = df.resample("ME").last()
-
-    # Map account_id → bank, and use the same per-account colours as the treemap
-    account_to_bank = {acc.account_id: bank_of(acc) for acc in accounts.values()}
-    colors = account_colors(accounts)
-
-    # Initialize figure
     fig = go.Figure()
-
-    bottom_pos = pd.Series(0, index=monthly.index)
-    bottom_neg = pd.Series(0, index=monthly.index)
-
-    for col in monthly.columns:
-        values = monthly[col].fillna(0)
-        color = colors.get(col, "gray")
-
-        pos_values = values.clip(lower=0)
-        neg_values = values.clip(upper=0)
-
-        # Positive stack
-        fig.add_trace(
-            go.Bar(
-                x=monthly.index,
-                y=pos_values,
-                base=bottom_pos,
-                name=col if col == "Holdings" else f"{col} ({account_to_bank.get(col, 'Unknown')})",
-                marker_color=color,
+    for group, color in groups.colors.items():
+        columns = [aid for aid in monthly.columns if groups.group_of.get(aid) == group]
+        for values, show_legend in [(positive, True), (negative, False)]:
+            part = values[columns]
+            fig.add_trace(
+                go.Bar(
+                    x=monthly.index,
+                    y=part.sum(axis=1),
+                    name=group,
+                    legendgroup=group,
+                    showlegend=show_legend,
+                    marker_color=color,
+                    customdata=_breakdown(part, accounts, group),
+                    hovertemplate=(
+                        "<b>%{fullData.name}</b> · %{x|%b %Y}<br>"
+                        "£%{y:,.0f}%{customdata}<extra></extra>"
+                    ),
+                )
             )
-        )
-        bottom_pos += pos_values
 
-        # Negative stack
-        fig.add_trace(
-            go.Bar(
-                x=monthly.index,
-                y=neg_values,
-                base=bottom_neg,
-                marker_color=color,
-                showlegend=False,  # hide duplicate legend entries
-            )
-        )
-        bottom_neg += neg_values
-
-    # Layout
     fig.update_layout(
-        title="Monthly Balances by Account (Positive/Negative Stacked by Bank)",
         barmode="relative",  # diverging stacked bars
         xaxis=dict(title="Month", tickformat="%b\n%Y"),
         yaxis=dict(title="Balance (£)", tickprefix="£"),
-        height=600,
-        legend=dict(title="Account (Bank)", x=1.05, y=1),
+        legend=dict(title="Bank"),
+        hovermode="closest",
     )
-
     return fig
+
+
+def _breakdown(part: pd.DataFrame, accounts, group: str) -> list[str]:
+    """Per month, the accounts making up one stacked segment, for the hover label."""
+    def label(account_id):
+        # In the folded group, also name each account's bank.
+        bank = bank_of(accounts[account_id])
+        return account_id if bank == group else f"{account_id} ({bank})"
+
+    rows = []
+    for _, month in part.iterrows():
+        items = [(aid, value) for aid, value in month.items() if round(value) != 0]
+        if len(items) == 1 and items[0][0] == group:
+            rows.append("")  # e.g. Holdings: the account is the group
+            continue
+        rows.append("".join(f"<br>  {label(aid)}: £{value:,.0f}" for aid, value in items))
+    return rows

@@ -3,3 +3,21 @@
 # frontend can theme the chart without recolouring them.
 POSITIVE = "#0ca30c"
 NEGATIVE = "#d03b3b"
+
+# Categorical palette (light-mode steps), validated for colour-blind safety in
+# this order: keep the order, and never add a ninth colour. The frontend maps
+# each slot to its dark-mode step (web/src/app/shared/chart-theme.ts), so the
+# two lists must stay in sync.
+CATEGORICAL = [
+    "#2a78d6",  # blue
+    "#eb6834",  # orange
+    "#1baf7a",  # aqua
+    "#eda100",  # yellow
+    "#e87ba4",  # magenta
+    "#008300",  # green
+    "#6250d6",  # violet
+    "#e34948",  # red
+]
+
+# Neutral for a folded "Other" group; reads on both themes.
+OTHER = "#898781"

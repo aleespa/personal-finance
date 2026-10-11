@@ -1,10 +1,10 @@
 import { ThemeMode } from '../core/theme.service';
-import { ensureContrast } from './contrast';
 
 /**
  * Chart chrome and colours per theme. Categorical slots come from the
  * dataviz reference palette (validated against Material's azure surfaces);
- * the order is part of its colour-blind safety, so keep it.
+ * the order is part of its colour-blind safety, so keep it. The light list
+ * must match CATEGORICAL in personal_finance/figures/colors.py.
  */
 const TOKENS = {
   light: {
@@ -36,36 +36,44 @@ const FONT_FAMILY = 'Roboto, system-ui, "Segoe UI", sans-serif';
 
 type Trace = Record<string, unknown>;
 
+/** Light categorical step -> the same slot's dark step. */
+const DARK_SLOT = new Map<string, string>(
+  TOKENS.light.colorway.map((light, i) => [light, TOKENS.dark.colorway[i]]),
+);
+
 /**
- * Returns `data` with explicit trace colours (bank brand colours, gain/loss)
- * adjusted to reach 3:1 contrast on the theme's surface, so near-black brands
- * stay visible in dark mode. Colours that already pass are left as they are.
+ * Returns `data` themed for `mode`. The server colours traces with the light
+ * categorical steps; in dark mode each becomes its validated dark step. Bars
+ * and treemap tiles get a thin surface-coloured outline, so stacked segments
+ * and same-coloured tiles stay apart.
  */
 export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
-  const fix = (value: unknown): unknown => {
+  const surface = TOKENS[mode].surface;
+  const recolor = (value: unknown): unknown => {
     if (typeof value === 'string') {
-      return ensureContrast(value, TOKENS[mode].surface);
+      return mode === 'dark' ? (DARK_SLOT.get(value.toLowerCase()) ?? value) : value;
     }
-    return Array.isArray(value) ? value.map(fix) : value;
-  };
-  const fixKeys = (part: unknown, keys: string[]): unknown => {
-    if (!part || typeof part !== 'object') {
-      return part;
-    }
-    const copy: Record<string, unknown> = { ...(part as Record<string, unknown>) };
-    for (const key of keys) {
-      if (key in copy) {
-        copy[key] = fix(copy[key]);
-      }
-    }
-    return copy;
+    return Array.isArray(value) ? value.map(recolor) : value;
   };
 
   return data.map((trace) => {
     const themed: Trace = { ...trace };
-    if ('marker' in trace) themed['marker'] = fixKeys(trace['marker'], ['color', 'colors']);
-    if ('line' in trace) themed['line'] = fixKeys(trace['line'], ['color']);
-    if ('fillcolor' in trace) themed['fillcolor'] = fix(trace['fillcolor']);
+    const marker = trace['marker'] as Record<string, unknown> | undefined;
+    if (marker) {
+      const copy: Record<string, unknown> = { ...marker };
+      for (const key of ['color', 'colors']) {
+        if (key in copy) copy[key] = recolor(copy[key]);
+      }
+      if (trace['type'] === 'bar' || trace['type'] === 'treemap') {
+        const width = trace['type'] === 'treemap' ? 2 : 1;
+        copy['line'] = { ...(marker['line'] as Record<string, unknown> | undefined), color: surface, width };
+      }
+      themed['marker'] = copy;
+    }
+    const line = trace['line'] as Record<string, unknown> | undefined;
+    if (line && 'color' in line) {
+      themed['line'] = { ...line, color: recolor(line['color']) };
+    }
     return themed;
   });
 }

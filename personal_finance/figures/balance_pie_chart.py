@@ -1,19 +1,14 @@
 import pandas as pd
 import plotly.graph_objects as go
 
-from personal_finance.figures.bank_colors import (
-    HOLDINGS_COLOR,
-    account_colors,
-    bank_colors,
-    bank_of,
-)
-from personal_finance.figures.colors import NEGATIVE, POSITIVE
+from personal_finance.figures.bank_colors import HOLDINGS, bank_groups, bank_of
+from personal_finance.figures.colors import NEGATIVE, OTHER, POSITIVE
 
 
 def plot_account_balance_pie(accounts, selected_date):
     """
     Plot a treemap chart of account balances for a specific date (month-end),
-    grouped by Bank -> Account, with per-bank color families.
+    grouped by bank -> account, coloured by bank group (see bank_colors.py).
     Holdings are subdivided by ticker and colored green/red.
     """
     mb = accounts.merged_balances
@@ -28,20 +23,9 @@ def plot_account_balance_pie(accounts, selected_date):
     balances = monthly.loc[date]
     positive_balances = balances[balances > 0]
 
-    # Map accounts to banks
-    bank_map = {}
-    unique_banks = set()
-    for acc_id in positive_balances.index:
-        if acc_id == "Holdings":
-            continue
-        bank = bank_of(accounts[acc_id])
-        bank_map[acc_id] = bank
-        unique_banks.add(bank)
-
-    # Built from every account, so colours match the other charts and don't
-    # change with the month.
-    bank_hex = bank_colors(accounts)
-    account_hex = account_colors(accounts)
+    # Same groups and colours as the by-bank chart; built from the whole
+    # history, so they don't change with the month.
+    groups = bank_groups(accounts)
 
     ids = []
     labels = []
@@ -49,23 +33,28 @@ def plot_account_balance_pie(accounts, selected_date):
     values = []
     colors = []
 
-    # 1. Regular Banks and Accounts
-    for bank in sorted(list(unique_banks)):
-        acc_ids = [aid for aid, b in bank_map.items() if b == bank]
-        bank_total = sum(positive_balances[aid] for aid in acc_ids)
-        
-        ids.append(bank)
-        labels.append(bank)
+    # 1. Bank groups and their accounts
+    for group, color in groups.colors.items():
+        if group == HOLDINGS:
+            continue
+        acc_ids = sorted(
+            aid for aid in positive_balances.index if groups.group_of.get(aid) == group
+        )
+        if not acc_ids:
+            continue
+        ids.append(group)
+        labels.append(group)
         parents.append("")
-        values.append(bank_total)
-        colors.append(bank_hex[bank])
+        values.append(sum(positive_balances[aid] for aid in acc_ids))
+        colors.append(color)
 
-        for aid in sorted(acc_ids):
-            ids.append(f"{bank}_{aid}")
-            labels.append(aid)
-            parents.append(bank)
+        for aid in acc_ids:
+            bank = bank_of(accounts[aid])
+            ids.append(f"{group}_{aid}")
+            labels.append(aid if bank == group else f"{aid} ({bank})")
+            parents.append(group)
             values.append(positive_balances[aid])
-            colors.append(account_hex[aid])
+            colors.append(color)
 
     # 2. Holdings
     if "Holdings" in positive_balances.index:
@@ -103,7 +92,7 @@ def plot_account_balance_pie(accounts, selected_date):
             labels.append("Holdings")
             parents.append("")
             values.append(current_holdings_sum)
-            colors.append(HOLDINGS_COLOR)
+            colors.append(groups.colors.get(HOLDINGS, OTHER))
             
             ids.extend(holdings_sub_ids)
             labels.extend(holdings_sub_labels)

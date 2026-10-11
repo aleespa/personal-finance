@@ -1,89 +1,62 @@
-"""Colours that follow a bank (and its accounts) across every chart.
+"""Bank groups and their colours, shared by every chart coloured by bank.
 
-Banks listed in ``bank_colors.json`` get their brand colour; any other bank gets
-a generated hue. Accounts take their bank's colour, varied in lightness when a
-bank has several, so an account keeps the same colour in every chart.
+Colour can only keep about eight series apart, so accounts are grouped by
+bank (Holdings is a group of its own) and the groups are ranked by their peak
+month-end size. With up to eight groups each gets a slot of the validated
+categorical palette, in rank order; with more, the top seven do and the rest
+fold into a grey "Other banks" group.
 
-The palette is built from all accounts, not just the ones being plotted, so
-filtering a chart never repaints the survivors. Colours are theme-agnostic: the
-frontend lightens any that lack contrast on the dark background.
+The ranking uses the whole history, so a group keeps its colour whatever date
+range or month a chart shows. ``calculate_balances`` must have run first.
 """
-import colorsys
-import json
-import logging
+from dataclasses import dataclass
 
-from personal_finance.paths import PROJECT_ROOT
+from personal_finance.figures.colors import CATEGORICAL, OTHER
 
-logger = logging.getLogger(__name__)
+HOLDINGS = "Holdings"
+NO_BANK = "No bank"
+OTHER_BANKS = "Other banks"
 
-HOLDINGS_COLOR = "#555555"
-OTHER_BANK = "Other"
 
-_GOLDEN_RATIO = 0.618033988749895
+@dataclass(frozen=True)
+class BankGroups:
+    # account id -> group name (a bank, "Holdings" or "Other banks")
+    group_of: dict[str, str]
+    # group name -> colour, in rank order (the order to stack and list them)
+    colors: dict[str, str]
 
 
 def bank_of(account) -> str:
-    """The bank an account is grouped under; blank banks become 'Other'."""
-    return account.bank if isinstance(account.bank, str) and account.bank else OTHER_BANK
+    """The bank an account belongs to; Holdings and blank banks get their own names."""
+    if account.account_id == HOLDINGS:
+        return HOLDINGS
+    return account.bank if isinstance(account.bank, str) and account.bank else NO_BANK
 
 
-def bank_colors(accounts) -> dict[str, str]:
-    """Hex colour per bank for every bank in ``accounts`` (Holdings excluded)."""
-    return {bank: _hsl_to_hex(*hsl) for bank, hsl in _bank_hsl(accounts).items()}
+def bank_groups(accounts) -> BankGroups:
+    banks = {acc.account_id: bank_of(acc) for acc in accounts.values()}
+    ranked = _rank_banks(accounts, banks)
+
+    if len(ranked) <= len(CATEGORICAL):
+        kept, folded = ranked, []
+    else:
+        kept, folded = ranked[: len(CATEGORICAL) - 1], ranked[len(CATEGORICAL) - 1 :]
+
+    colors = {bank: CATEGORICAL[i] for i, bank in enumerate(kept)}
+    if folded:
+        colors[OTHER_BANKS] = OTHER
+    group_of = {
+        account_id: bank if bank in colors else OTHER_BANKS
+        for account_id, bank in banks.items()
+    }
+    return BankGroups(group_of=group_of, colors=colors)
 
 
-def account_colors(accounts) -> dict[str, str]:
-    """Hex colour per account id: its bank's colour, varied within a bank."""
-    bank_hsl = _bank_hsl(accounts)
-    colors = {}
-    for bank, (h, s, l) in bank_hsl.items():
-        ids = sorted(
-            acc.account_id
-            for acc in accounts.values()
-            if acc.account_id != "Holdings" and bank_of(acc) == bank
-        )
-        # Spread the accounts of one bank across +/-0.15 lightness around it.
-        step = 0.30 / (len(ids) - 1) if len(ids) > 1 else 0
-        for idx, account_id in enumerate(ids):
-            lightness = l if len(ids) == 1 else max(0.25, min(0.75, l - 0.15 + idx * step))
-            colors[account_id] = _hsl_to_hex(h, s, lightness)
-    if "Holdings" in accounts:
-        colors["Holdings"] = HOLDINGS_COLOR
-    return colors
-
-
-def _bank_hsl(accounts) -> dict[str, tuple[float, float, float]]:
-    config = _load_brand_colors()
-    banks = sorted({bank_of(acc) for acc in accounts.values() if acc.account_id != "Holdings"})
-    palette = {}
-    hue = 0.0
-    for bank in banks:
-        if bank in config:
-            palette[bank] = _hex_to_hsl(config[bank])
-        else:
-            palette[bank] = (hue % 1.0, 0.70, 0.45)
-            hue += _GOLDEN_RATIO
-    return palette
-
-
-def _load_brand_colors() -> dict[str, str]:
-    path = PROJECT_ROOT / "bank_colors.json"
-    if not path.exists():
-        return {}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        logger.warning(f"Ignoring {path}: {error}")
-        return {}
-
-
-def _hsl_to_hex(h: float, s: float, l: float) -> str:
-    r, g, b = colorsys.hls_to_rgb(h, l, s)
-    return f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
-
-
-def _hex_to_hsl(hex_str: str) -> tuple[float, float, float]:
-    hex_str = hex_str.lstrip("#")
-    r, g, b = (int(hex_str[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
-    h, l, s = colorsys.rgb_to_hls(r, g, b)
-    return h, s, l
+def _rank_banks(accounts, banks: dict[str, str]) -> list[str]:
+    """Banks by peak month-end size (positive plus negative balances), largest first."""
+    monthly = accounts.merged_balances.drop(columns="total").resample("ME").last().abs()
+    size = {}
+    for bank in set(banks.values()):
+        columns = [aid for aid, b in banks.items() if b == bank and aid in monthly.columns]
+        size[bank] = float(monthly[columns].sum(axis=1).max()) if columns else 0.0
+    return sorted(size, key=lambda bank: (-size[bank], bank))

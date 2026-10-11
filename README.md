@@ -16,7 +16,7 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) process
 * Light and dark themes (follows your OS, with a toggle)
 * Workbook problems listed on upload with the sheet, column and Excel row
 * Historical prices for holdings fetched automatically and cached locally
-* Bank brand colors configurable in `bank_colors.json`
+* Colour-blind-safe chart colours: up to eight banks get their own colour, smaller ones are grouped as "Other banks"
 
 ## Installation
 
