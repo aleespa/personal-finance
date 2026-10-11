@@ -23,8 +23,8 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     **brand colours**; hovering a segment lists its accounts. A **View**
     dropdown switches to **by account**, where each account takes its bank
     group's **palette colour** and the legend is grouped by bank. The treemap
-    uses the brand colours, with Holdings in amber (`#ffc107`, set in
-    `bank_colors.json`). Brand fallbacks: banks without one use their palette
+    uses the brand colours, with Holdings in dark yellow (`#b8860b`, set in
+    `bank_colors.json`; passes 3:1 on both themes, so it isn't adjusted). Brand fallbacks: banks without one use their palette
     colour, and so does a bank whose brand duplicates a larger
     bank's (Santander Mexico vs Santander UK). In the browser, brand colours
     below 3:1 contrast are lifted (Revolut, Trading212 in dark mode); palette
