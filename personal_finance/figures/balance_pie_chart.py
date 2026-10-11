@@ -1,49 +1,14 @@
-import colorsys
-import json
-import os
 import pandas as pd
 import plotly.graph_objects as go
 
+from personal_finance.figures.bank_colors import (
+    HOLDINGS_COLOR,
+    account_colors,
+    bank_colors,
+    bank_of,
+)
 from personal_finance.figures.colors import NEGATIVE, POSITIVE
-from personal_finance.paths import PROJECT_ROOT
 
-def _hsl_to_hex(h: float, s: float, l: float) -> str:
-    """Convert HSL (0-1 range) to hex color string."""
-    r, g, b = colorsys.hls_to_rgb(h, l, s)
-    return f"#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}"
-
-def _hex_to_hsl(hex_str: str) -> tuple:
-    """Convert hex color string to HSL (0-1 range)."""
-    hex_str = hex_str.lstrip('#')
-    r, g, b = tuple(int(hex_str[i:i+2], 16)/255.0 for i in (0, 2, 4))
-    h, l, s = colorsys.rgb_to_hls(r, g, b)
-    return (h, s, l)
-
-def _generate_bank_palette(banks: list) -> dict:
-    """Assign colors to banks, using bank_colors.json as override."""
-    palette = {}
-    
-    config_path = PROJECT_ROOT / "bank_colors.json"
-    config = {}
-    if os.path.exists(config_path):
-        try:
-            with open(config_path, "r") as f:
-                config = json.load(f)
-        except Exception:
-            pass
-
-    golden_ratio = 0.618033988749895
-    hue = 0.0
-    
-    # Sort banks to keep order consistent
-    for bank in sorted(banks):
-        if bank in config:
-            palette[bank] = _hex_to_hsl(config[bank])
-        else:
-            palette[bank] = (hue % 1.0, 0.70, 0.45)
-            hue += golden_ratio
-            
-    return palette
 
 def plot_account_balance_pie(accounts, selected_date):
     """
@@ -69,12 +34,14 @@ def plot_account_balance_pie(accounts, selected_date):
     for acc_id in positive_balances.index:
         if acc_id == "Holdings":
             continue
-        acc = accounts[acc_id]
-        bank = acc.bank if acc.bank else "Other"
+        bank = bank_of(accounts[acc_id])
         bank_map[acc_id] = bank
         unique_banks.add(bank)
 
-    bank_hsl = _generate_bank_palette(list(unique_banks))
+    # Built from every account, so colours match the other charts and don't
+    # change with the month.
+    bank_hex = bank_colors(accounts)
+    account_hex = account_colors(accounts)
 
     ids = []
     labels = []
@@ -91,19 +58,14 @@ def plot_account_balance_pie(accounts, selected_date):
         labels.append(bank)
         parents.append("")
         values.append(bank_total)
-        colors.append(_hsl_to_hex(*bank_hsl[bank]))
+        colors.append(bank_hex[bank])
 
-        hsl = bank_hsl[bank]
-        for idx, aid in enumerate(sorted(acc_ids)):
+        for aid in sorted(acc_ids):
             ids.append(f"{bank}_{aid}")
             labels.append(aid)
             parents.append(bank)
             values.append(positive_balances[aid])
-            
-            # For variations, we slightly vary the lightness around the primary color
-            step = 0.30 / (len(acc_ids) - 1) if len(acc_ids) > 1 else 0
-            l_var = max(0.25, min(0.75, hsl[2] - 0.15 + (idx * step)))
-            colors.append(_hsl_to_hex(hsl[0], hsl[1], l_var))
+            colors.append(account_hex[aid])
 
     # 2. Holdings
     if "Holdings" in positive_balances.index:
@@ -141,7 +103,7 @@ def plot_account_balance_pie(accounts, selected_date):
             labels.append("Holdings")
             parents.append("")
             values.append(current_holdings_sum)
-            colors.append("#555555")
+            colors.append(HOLDINGS_COLOR)
             
             ids.extend(holdings_sub_ids)
             labels.extend(holdings_sub_labels)

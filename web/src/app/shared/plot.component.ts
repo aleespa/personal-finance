@@ -12,7 +12,7 @@ import {
 
 import { PlotlyFigure } from '../core/models';
 import { ThemeService } from '../core/theme.service';
-import { themedLayout } from './chart-theme';
+import { themedData, themedLayout } from './chart-theme';
 
 type Plotly = typeof import('plotly.js-dist-min').default;
 
@@ -47,11 +47,11 @@ export class PlotComponent {
     effect(() => {
       const element = this.host().nativeElement;
       const figure = this.figure();
-      const layout = themedLayout(figure.layout, this.theme.mode(), {
-        rangeSlider: this.rangeSlider(),
-      });
+      const mode = this.theme.mode();
+      const data = themedData(figure.data, mode);
+      const layout = themedLayout(figure.layout, mode, { rangeSlider: this.rangeSlider() });
       void loadPlotly().then(async (plotly) => {
-        await plotly.react(element, figure.data, layout, CONFIG);
+        await plotly.react(element, data, layout, CONFIG);
         this.plotted = true;
       });
     });

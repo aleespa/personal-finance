@@ -1,6 +1,7 @@
 import pandas as pd
 import plotly.graph_objects as go
-import plotly.express as px
+
+from personal_finance.figures.bank_colors import account_colors, bank_of
 
 
 def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date):
@@ -29,16 +30,9 @@ def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date):
     # Month-end resampling
     monthly = df.resample("ME").last()
 
-    # Map account_id → bank
-    account_to_bank = {acc.account_id: acc.bank for acc in accounts.values()}
-
-    # Assign colors per bank
-    unique_banks = list({acc.bank for acc in accounts.values() if acc.bank})
-    cmap = px.colors.qualitative.Plotly
-    bank_colors = {bank: cmap[i % len(cmap)] for i, bank in enumerate(unique_banks)}
-    account_colors = {
-        acc.account_id: bank_colors.get(acc.bank, "gray") for acc in accounts.values()
-    }
+    # Map account_id → bank, and use the same per-account colours as the treemap
+    account_to_bank = {acc.account_id: bank_of(acc) for acc in accounts.values()}
+    colors = account_colors(accounts)
 
     # Initialize figure
     fig = go.Figure()
@@ -48,7 +42,7 @@ def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date):
 
     for col in monthly.columns:
         values = monthly[col].fillna(0)
-        color = account_colors.get(col, "gray")
+        color = colors.get(col, "gray")
 
         pos_values = values.clip(lower=0)
         neg_values = values.clip(upper=0)
@@ -59,7 +53,7 @@ def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date):
                 x=monthly.index,
                 y=pos_values,
                 base=bottom_pos,
-                name=f"{col} ({account_to_bank.get(col,'Unknown')})",
+                name=col if col == "Holdings" else f"{col} ({account_to_bank.get(col, 'Unknown')})",
                 marker_color=color,
             )
         )

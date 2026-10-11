@@ -68,4 +68,4 @@ All monetary values are effectively treated as GBP; there is no FX conversion fo
 
 ### Styling
 
-`bank_colors.json` maps bank names to brand hex colors; `figures/balance_pie_chart.py` reads it from the repo root as an override for chart colors.
+`bank_colors.json` (repo root) maps bank names to brand hex colors. `figures/bank_colors.py` turns it into one palette built from all accounts (unlisted banks get generated hues; accounts of one bank vary in lightness), used by every chart coloured by bank so an account keeps its colour everywhere. Builders stay theme-agnostic: the frontend's `themedData()` (`web/src/app/shared/chart-theme.ts`) adjusts any explicit trace colour below 3:1 contrast on the current surface. Follow-up ideas live in `docs/improvements.md`.

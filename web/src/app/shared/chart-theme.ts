@@ -1,4 +1,5 @@
 import { ThemeMode } from '../core/theme.service';
+import { ensureContrast } from './contrast';
 
 /**
  * Chart chrome and colours per theme. Categorical slots come from the
@@ -32,6 +33,42 @@ type Tokens = (typeof TOKENS)[ThemeMode];
 type Layout = Record<string, unknown>;
 
 const FONT_FAMILY = 'Roboto, system-ui, "Segoe UI", sans-serif';
+
+type Trace = Record<string, unknown>;
+
+/**
+ * Returns `data` with explicit trace colours (bank brand colours, gain/loss)
+ * adjusted to reach 3:1 contrast on the theme's surface, so near-black brands
+ * stay visible in dark mode. Colours that already pass are left as they are.
+ */
+export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
+  const fix = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      return ensureContrast(value, TOKENS[mode].surface);
+    }
+    return Array.isArray(value) ? value.map(fix) : value;
+  };
+  const fixKeys = (part: unknown, keys: string[]): unknown => {
+    if (!part || typeof part !== 'object') {
+      return part;
+    }
+    const copy: Record<string, unknown> = { ...(part as Record<string, unknown>) };
+    for (const key of keys) {
+      if (key in copy) {
+        copy[key] = fix(copy[key]);
+      }
+    }
+    return copy;
+  };
+
+  return data.map((trace) => {
+    const themed: Trace = { ...trace };
+    if ('marker' in trace) themed['marker'] = fixKeys(trace['marker'], ['color', 'colors']);
+    if ('line' in trace) themed['line'] = fixKeys(trace['line'], ['color']);
+    if ('fillcolor' in trace) themed['fillcolor'] = fix(trace['fillcolor']);
+    return themed;
+  });
+}
 
 export interface ThemeOptions {
   /** Add Plotly's range slider under the x axis. */
