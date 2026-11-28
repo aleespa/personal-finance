@@ -12,7 +12,7 @@ from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.books.version import build_version
 from personal_finance.data import create_accounts, create_holdings, read_workbook
-from personal_finance.summary import compute_summary
+from personal_finance.summary import active_tickers, compute_summary
 from tests.book_fixtures import simple_sheets
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
@@ -41,6 +41,19 @@ class TestBookSheets(unittest.TestCase):
         original = create_holdings(sheets)
         cols = ["date", "full_name", "isin", "yf_name", "shares", "price"]
         assert_frame_equal(_sorted(original[cols]), _sorted(rebuilt[cols]), check_dtype=False)
+
+    def test_missing_ticker_stays_blank(self):
+        sheets = read_workbook(DEMO)
+        holdings = sheets["Holdings"].copy()
+        holdings.loc[holdings["ISIN"] == holdings["ISIN"].iloc[0], "YF name"] = float("nan")
+        sheets["Holdings"] = holdings
+        original = create_holdings(sheets)
+        rebuilt = create_holdings(content_to_sheets(content_from_workbook(sheets).content))
+        self.assertTrue(rebuilt["yf_name"].isna().any())
+        self.assertNotIn("", rebuilt["yf_name"].tolist())
+        # The held asset has no ticker, so neither frame lists one ("" would).
+        self.assertEqual([], active_tickers(original)[0])
+        self.assertEqual([], active_tickers(rebuilt)[0])
 
     def test_version_ends_on_as_of(self):
         content = content_from_workbook(simple_sheets()).content

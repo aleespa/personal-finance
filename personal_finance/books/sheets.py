@@ -51,7 +51,9 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
                 "Date": pd.to_datetime([e.date for e in trades]),
                 "Full name": [e.trade.name for e in trades],
                 "ISIN": [e.trade.isin for e in trades],
-                "YF name": [content.tickers.get(e.trade.isin, "") for e in trades],
+                # NaN, like a blank cell read from Excel, so a missing ticker
+                # is dropped by groupby rather than becoming "".
+                "YF name": [content.tickers.get(e.trade.isin, float("nan")) for e in trades],
                 "Transaction type": [e.trade.type for e in trades],
                 "Shares": [e.trade.shares for e in trades],
                 "Price": [e.trade.price for e in trades],
