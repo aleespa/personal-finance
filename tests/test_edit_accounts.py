@@ -35,7 +35,7 @@ class TestEditAccounts(unittest.TestCase):
         self.assertEqual(change.add.accounts[0].position, 0)
 
     def test_duplicate_reserved_and_invalid_fields(self):
-        for bad_id in ["Bank A", "Holdings", "total", "  "]:
+        for bad_id in ["Bank A", "Holdings", "total", "Accounts", "  "]:
             with self.subTest(bad_id=bad_id):
                 with self.assertRaises(EditInvalid) as ctx:
                     add_account(self.rows, AccountInput(bad_id, None, None, "Savings", "GBP", False, None))

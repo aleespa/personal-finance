@@ -9,7 +9,8 @@ from personal_finance.books.repository import BookRows, Closures
 from personal_finance.schemas import ACCOUNT_TYPES, CURRENCIES
 
 KIND = "account change"
-RESERVED_IDS = {"Holdings", "total"}
+# "Accounts" would replace the Accounts sheet when the Book is turned back into sheets.
+RESERVED_IDS = {"Holdings", "total", "Accounts"}
 
 
 @dataclass(frozen=True)
