@@ -27,6 +27,7 @@ const TABLE: CoverageTable = {
       covered_from: '2025-01-01',
       covered_through: '2025-03-01',
       assumed: false,
+      behind: false,
       blocks: [
         { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01', assumed: false },
         { start: '2025-02-10', end: '2025-03-01', update: 2, vintage: '2025-03-01', assumed: false },
@@ -39,6 +40,7 @@ const TABLE: CoverageTable = {
       covered_from: null,
       covered_through: null,
       assumed: true,
+      behind: false,
       blocks: [],
       gaps: [],
     },
@@ -100,5 +102,22 @@ describe('CoveragePage', () => {
     const element = await render();
     const items = Array.from(element.querySelectorAll('.legend-item')).map((i) => i.textContent?.trim());
     expect(items).toEqual(['01/03/2025', '01/02/2025', 'Gap']);
+  });
+
+  it('shows Behind only when an account is behind, not for a closed one', async () => {
+    const withBehind = (behind: boolean) => ({
+      ...TABLE,
+      accounts: [{ ...TABLE.accounts[0], covered_through: '2025-02-15', behind }],
+    });
+    for (const [behind, expected] of [[false, false], [true, true]] as const) {
+      const fixture = TestBed.createComponent(CoveragePage);
+      TestBed.tick();
+      http.expectOne('/api/books/abc/versions/2/coverage').flush(withBehind(behind));
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      const items = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.legend-item')).map((i) => i.textContent?.trim());
+      expect(items.includes('Behind')).toBe(expected);
+      http.match('/api/books/abc/versions/2/charts/coverage');
+    }
   });
 });

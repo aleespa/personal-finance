@@ -108,6 +108,7 @@ def accounts_table(workbook: Version) -> AccountsTable:
 
 @router.get("/books/{book_id}/versions/{seq}/coverage")
 def coverage_table(workbook: Version) -> CoverageTable:
+    closed = _closed_dates(workbook)
     return CoverageTable(
         end_date=workbook.end_date,
         accounts=[
@@ -117,6 +118,8 @@ def coverage_table(workbook: Version) -> CoverageTable:
                 covered_from=first_covered(blocks),
                 covered_through=covered_through(blocks),
                 assumed=any(b.assumed for b in blocks),
+                behind=closed.get(account_id) is None
+                and (covered_through(blocks) or workbook.end_date) < workbook.end_date,
                 blocks=[
                     CoverageBlock(
                         start=b.start, end=b.end, update=b.update, vintage=b.vintage,

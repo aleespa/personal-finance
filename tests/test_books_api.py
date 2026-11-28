@@ -56,6 +56,7 @@ class CoverageApiTests(unittest.TestCase):
         self.assertEqual(bank["gaps"], [{"start": "2025-03-02", "end": "2025-03-10", "days": 9}])
         self.assertEqual(empty["uid"], str(self.empty_uid))
         self.assertEqual((empty["blocks"], empty["gaps"], empty["covered_through"]), ([], [], None))
+        self.assertEqual((bank["behind"], empty["behind"]), (True, False))
 
     def test_summary_coverage_counts(self):
         summary = self.client.get(f"{self.base}/summary").json()
@@ -87,6 +88,7 @@ class CoverageApiTests(unittest.TestCase):
         base = f"/api/books/{book}/versions/1"
         fig = self.client.get(f"{base}/charts/account-coverage", params={"account": "Bank A"}).json()
         self.assertNotIn("behind", [t["name"] for t in fig["data"]])
+        self.assertFalse(self.client.get(f"{base}/coverage").json()["accounts"][0]["behind"])
         line = self.client.get(f"{base}/charts/account-line", params={"account": "Bank A"}).json()
         self.assertEqual(
             [(s["x0"][:10], s["x1"][:10]) for s in line["layout"].get("shapes", [])],

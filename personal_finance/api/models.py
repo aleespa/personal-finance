@@ -148,6 +148,7 @@ class AccountCoverage(BaseModel):
     covered_from: Optional[date]
     covered_through: Optional[date]
     assumed: bool
+    behind: bool  # active and covered only up to before the version's date
     blocks: list[CoverageBlock]
     gaps: list[CoverageGap]
 

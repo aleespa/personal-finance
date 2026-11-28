@@ -102,7 +102,7 @@
   @if (hasCoverage()) {
     <app-chart-card title="Coverage" [figureResource]="accountCoverage" [height]="200" />
     @if (selectedCoverage(); as accounts) {
-      <app-coverage-legend [accounts]="accounts" [endDate]="coverage.value()!.end_date" />
+      <app-coverage-legend [accounts]="accounts" />
     }
   }
 

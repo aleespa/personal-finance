@@ -132,6 +132,8 @@ export interface AccountCoverage {
   covered_from: string | null;
   covered_through: string | null;
   assumed: boolean;
+  /** Active and covered only up to before the version's date. */
+  behind: boolean;
   blocks: CoverageBlock[];
   gaps: CoverageGap[];
 }

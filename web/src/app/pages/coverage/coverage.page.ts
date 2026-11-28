@@ -18,7 +18,7 @@ import { formatDmy } from '../../shared/format';
     <h1>Coverage</h1>
     <app-chart-card title="Coverage" [figureResource]="chart" [height]="chartHeight()" />
     @if (table.value(); as t) {
-      <app-coverage-legend [accounts]="t.accounts" [endDate]="t.end_date" />
+      <app-coverage-legend [accounts]="t.accounts" />
     }
 
     <mat-card appearance="outlined" class="table-card">

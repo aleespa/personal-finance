@@ -44,7 +44,6 @@ interface LegendItem {
 })
 export class CoverageLegendComponent {
   readonly accounts = input.required<AccountCoverage[]>();
-  readonly endDate = input.required<string>();
 
   private readonly theme = inject(ThemeService);
 
@@ -65,7 +64,7 @@ export class CoverageLegendComponent {
     if (accounts.some((a) => a.gaps.length > 0)) {
       items.push({ label: 'Gap', color: status.gap });
     }
-    if (accounts.some((a) => a.covered_through !== null && a.covered_through < this.endDate())) {
+    if (accounts.some((a) => a.behind)) {
       items.push({ label: 'Behind', color: status.behind });
     }
     if (blocks.some((b) => b.assumed)) {
