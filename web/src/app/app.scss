@@ -28,13 +28,27 @@
   color: var(--mat-sys-on-tertiary-container);
 }
 
-.tabs {
-  align-self: stretch;
-  border-bottom: none;
-  // Let the tab bar shrink so Material's tab pagination kicks in on narrow
-  // screens instead of the page scrolling sideways.
-  min-width: 0;
-  flex: 0 1 auto;
+.shell {
+  // The toolbar is sticky; the container fills the rest of the viewport.
+  min-height: calc(100vh - 64px);
+}
+
+.sidenav {
+  width: 260px;
+}
+
+.book-name {
+  margin: 16px 16px 4px;
+  font: var(--mat-sys-title-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.child {
+  padding-left: 16px;
+}
+
+a.active {
+  background: var(--mat-sys-secondary-container);
 }
 
 .spacer {

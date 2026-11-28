@@ -1,14 +1,30 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatListModule } from '@angular/material/list';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
+import { filter, map } from 'rxjs';
 
 import { BookService } from './core/book.service';
 import { ThemeService } from './core/theme.service';
@@ -20,9 +36,9 @@ import { errorMessage } from './shared/errors';
     DatePipe,
     MatButtonModule,
     MatIconModule,
-    MatMenuModule,
+    MatListModule,
     MatSelectModule,
-    MatTabsModule,
+    MatSidenavModule,
     MatToolbarModule,
     MatTooltipModule,
     RouterLink,
@@ -39,13 +55,24 @@ export class App {
   private readonly snackBar = inject(MatSnackBar);
   protected readonly theme = inject(ThemeService);
 
-  protected readonly tabs = [
+  protected readonly dashboardPages = [
     { path: 'overview', label: 'Overview' },
     { path: 'accounts', label: 'Accounts' },
     { path: 'investments', label: 'Investments', holdingsOnly: true },
     { path: 'transactions', label: 'Transactions' },
-    { path: 'history', label: 'History' },
   ];
+
+  /** Narrow screens: the side menu is an overlay behind the toolbar's menu button. */
+  protected readonly narrow = toSignal(
+    inject(BreakpointObserver)
+      .observe('(max-width: 899px)')
+      .pipe(map((state) => state.matches)),
+    { initialValue: false },
+  );
+  protected readonly navOpen = linkedSignal(() => !this.narrow());
+
+  protected readonly dashboardOpen = signal(false);
+  protected readonly manageOpen = signal(false);
 
   /** Editing applies to the latest version, so the menu is hidden on a past one. */
   protected readonly canManage = computed(
@@ -86,7 +113,35 @@ export class App {
     }
   }
 
+  /** Choosing a page closes the overlay menu. */
+  protected closeIfOver(): void {
+    if (this.narrow()) {
+      this.navOpen.set(false);
+    }
+  }
+
+  /** Expands the group holding the page being shown; other groups keep their state. */
+  private expandActiveGroup(url: string): void {
+    const segments = this.router.parseUrl(url).root.children['primary']?.segments ?? [];
+    if (segments[0]?.path !== 'books' || segments.length < 3) {
+      return;
+    }
+    const section = segments[2].path;
+    if (section === 'manage') {
+      this.manageOpen.set(true);
+    } else if (['overview', 'accounts', 'investments', 'transactions'].includes(section)) {
+      this.dashboardOpen.set(true);
+    }
+  }
+
   constructor() {
+    this.expandActiveGroup(this.router.url);
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => this.expandActiveGroup(event.urlAfterRedirects));
     // index.html loads the Material Symbols font.
     inject(MatIconRegistry).setDefaultFontSetClass('material-symbols-outlined');
   }

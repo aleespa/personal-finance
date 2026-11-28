@@ -55,6 +55,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/accounts/accounts.page').then((m) => m.AccountsPage),
       },
       {
+        path: 'coverage',
+        title: 'Coverage · Personal Finance',
+        ...needsVersion,
+        loadComponent: () => import('./pages/coverage/coverage.page').then((m) => m.CoveragePage),
+      },
+      {
         path: 'investments',
         title: 'Investments · Personal Finance',
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',

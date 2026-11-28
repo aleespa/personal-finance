@@ -1,36 +1,17 @@
 <mat-toolbar class="toolbar">
+  @if (narrow()) {
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Open navigation"
+      (click)="navOpen.set(!navOpen())"
+    >
+      <mat-icon>menu</mat-icon>
+    </button>
+  }
   <a class="brand" routerLink="/books">Personal Finance</a>
 
-  @if (books.book(); as book) {
-    <nav mat-tab-nav-bar [tabPanel]="panel" mat-stretch-tabs="false" class="tabs">
-      @for (tab of tabs; track tab.path) {
-        @if (!tab.holdingsOnly || books.meta()?.has_holdings) {
-          <a
-            mat-tab-link
-            [routerLink]="['/books', book.id, tab.path]"
-            queryParamsHandling="preserve"
-            routerLinkActive
-            #link="routerLinkActive"
-            [active]="link.isActive"
-          >
-            {{ tab.label }}
-          </a>
-        }
-      }
-    </nav>
-  }
-
   <span class="spacer"></span>
-
-  @if (canManage() && books.book(); as book) {
-    <button mat-button type="button" class="manage" [matMenuTriggerFor]="manageMenu">
-      Manage<mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
-    </button>
-    <mat-menu #manageMenu="matMenu">
-      <a mat-menu-item [routerLink]="['/books', book.id, 'manage', 'accounts']">Accounts</a>
-      <a mat-menu-item [routerLink]="['/books', book.id, 'manage', 'tickers']">Tickers</a>
-    </mat-menu>
-  }
 
   @if (books.meta(); as meta) {
     <mat-form-field class="version-picker" subscriptSizing="dynamic" appearance="outline">
@@ -55,22 +36,128 @@
   </button>
 </mat-toolbar>
 
-@if (books.meta(); as meta) {
-  @if (!books.isLatest()) {
-    <div class="banner" role="status">
-      <span>
-        Viewing this Book as of {{ meta.as_of | date: 'dd/MM/yyyy' }} (update #{{ meta.update }}).
-        Read-only.
-      </span>
-      <button mat-button type="button" class="go-latest" (click)="goToLatest()">
-        Go to latest
-      </button>
-    </div>
-  }
-}
+<mat-sidenav-container class="shell">
+  <mat-sidenav class="sidenav" [mode]="narrow() ? 'over' : 'side'" [(opened)]="navOpen">
+    <mat-nav-list aria-label="Navigation">
+      <a
+        mat-list-item
+        routerLink="/books"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [routerLinkActiveOptions]="{ exact: true }"
+        (click)="closeIfOver()"
+      >
+        Books
+      </a>
 
-<mat-tab-nav-panel #panel>
-  <main>
-    <router-outlet />
-  </main>
-</mat-tab-nav-panel>
+      @if (books.book(); as book) {
+        <h2 class="book-name">{{ book.name }}</h2>
+
+        <button
+          mat-list-item
+          type="button"
+          class="group"
+          [attr.aria-expanded]="dashboardOpen()"
+          (click)="dashboardOpen.set(!dashboardOpen())"
+        >
+          <span matListItemTitle>Dashboard</span>
+          <mat-icon matListItemMeta>{{ dashboardOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </button>
+        @if (dashboardOpen()) {
+          @for (page of dashboardPages; track page.path) {
+            @if (!page.holdingsOnly || books.meta()?.has_holdings) {
+              <a
+                mat-list-item
+                class="child"
+                [routerLink]="['/books', book.id, page.path]"
+                queryParamsHandling="preserve"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+                (click)="closeIfOver()"
+              >
+                {{ page.label }}
+              </a>
+            }
+          }
+        }
+
+        <a
+          mat-list-item
+          [routerLink]="['/books', book.id, 'coverage']"
+          queryParamsHandling="preserve"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="closeIfOver()"
+        >
+          Coverage
+        </a>
+        <a
+          mat-list-item
+          [routerLink]="['/books', book.id, 'history']"
+          queryParamsHandling="preserve"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="closeIfOver()"
+        >
+          History
+        </a>
+
+        @if (canManage()) {
+          <button
+            mat-list-item
+            type="button"
+            class="group"
+            [attr.aria-expanded]="manageOpen()"
+            (click)="manageOpen.set(!manageOpen())"
+          >
+            <span matListItemTitle>Manage</span>
+            <mat-icon matListItemMeta>{{ manageOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          @if (manageOpen()) {
+            <a
+              mat-list-item
+              class="child"
+              [routerLink]="['/books', book.id, 'manage', 'accounts']"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              (click)="closeIfOver()"
+            >
+              Accounts
+            </a>
+            <a
+              mat-list-item
+              class="child"
+              [routerLink]="['/books', book.id, 'manage', 'tickers']"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              (click)="closeIfOver()"
+            >
+              Tickers
+            </a>
+          }
+        }
+      }
+    </mat-nav-list>
+  </mat-sidenav>
+
+  <mat-sidenav-content>
+    @if (books.meta(); as meta) {
+      @if (!books.isLatest()) {
+        <div class="banner" role="status">
+          <span>
+            Viewing this Book as of {{ meta.as_of | date: 'dd/MM/yyyy' }} (update #{{
+              meta.update
+            }}). Read-only.
+          </span>
+          <button mat-button type="button" class="go-latest" (click)="goToLatest()">
+            Go to latest
+          </button>
+        </div>
+      }
+    }
+
+    <main>
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

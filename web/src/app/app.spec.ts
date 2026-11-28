@@ -1,7 +1,9 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 
 import { App } from './app';
 import { leaveBookGuard } from './core/book.guard';
@@ -28,13 +30,21 @@ const META: VersionMeta = {
 };
 
 describe('App', () => {
+  let narrow: BehaviorSubject<{ matches: boolean }>;
+
   beforeEach(() => {
+    narrow = new BehaviorSubject<{ matches: boolean }>({ matches: false });
     TestBed.configureTestingModule({
       imports: [App],
       providers: [
-        provideRouter([{ path: 'books', canActivate: [leaveBookGuard], children: [] }]),
+        provideRouter([
+          { path: 'books', canActivate: [leaveBookGuard], children: [] },
+          { path: 'books/:id/manage/:page', children: [] },
+          { path: 'books/:id/:section', children: [] },
+        ]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: BreakpointObserver, useValue: { observe: () => narrow } },
       ],
     });
   });
@@ -55,29 +65,135 @@ describe('App', () => {
     books.meta.set(meta);
   }
 
-  const tabLabels = (element: HTMLElement) =>
-    Array.from(element.querySelectorAll('[mat-tab-link]')).map((a) => a.textContent?.trim());
+  const text = (el: Element) =>
+    (el.querySelector('[matListItemTitle]') ?? el).textContent?.trim();
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+  const labels = (element: HTMLElement) =>
+    Array.from(
+      element.querySelectorAll('mat-nav-list a, mat-nav-list button, mat-nav-list h2'),
+    ).map((a) => text(a));
+  const groupButton = (element: HTMLElement, label: string) =>
+    Array.from(element.querySelectorAll<HTMLButtonElement>('mat-nav-list button')).find(
+      (b) => text(b) === label,
+    );
+  const link = (element: HTMLElement, label: string) =>
+    Array.from(element.querySelectorAll<HTMLAnchorElement>('mat-nav-list a')).find(
+      (a) => text(a) === label,
+    );
+  const drawer = (element: HTMLElement) => element.querySelector('mat-sidenav') as HTMLElement;
 
-  it('shows no tabs before a Book is open', async () => {
+  it('shows only Books and the app name before a Book is open', async () => {
     const element = await render();
     expect(element.querySelector('.brand')?.textContent).toContain('Personal Finance');
-    expect(tabLabels(element)).toEqual([]);
+    expect(labels(element)).toEqual(['Books']);
   });
 
-  it('hides the investments tab when there are no holdings', async () => {
+  it('shows the Book tree with groups collapsed until opened', async () => {
     load(META);
-    expect(tabLabels(await render())).toEqual(['Overview', 'Accounts', 'Transactions', 'History']);
+    const element = await render();
+    expect(labels(element)).toEqual(['Books', 'Demo', 'Dashboard', 'Coverage', 'History', 'Manage']);
+
+    groupButton(element, 'Dashboard')!.click();
+    groupButton(element, 'Manage')!.click();
+    await settle();
+    expect(labels(element)).toEqual([
+      'Books',
+      'Demo',
+      'Dashboard',
+      'Overview',
+      'Accounts',
+      'Transactions',
+      'Coverage',
+      'History',
+      'Manage',
+      'Accounts',
+      'Tickers',
+    ]);
   });
 
-  it('shows the investments tab with holdings', async () => {
+  it('shows Investments with holdings', async () => {
     load({ ...META, has_holdings: true });
-    expect(tabLabels(await render())).toEqual([
+    const element = await render();
+    groupButton(element, 'Dashboard')!.click();
+    await settle();
+    expect(labels(element).slice(3, 7)).toEqual([
       'Overview',
       'Accounts',
       'Investments',
       'Transactions',
-      'History',
     ]);
+  });
+
+  it('hides Manage on a past version', async () => {
+    load({ ...META, update: 1 });
+    expect(groupButton(await render(), 'Manage')).toBeUndefined();
+  });
+
+  it('hides Manage without a Book', async () => {
+    expect(groupButton(await render(), 'Manage')).toBeUndefined();
+  });
+
+  it('shows Manage on a Book with no version yet', async () => {
+    TestBed.inject(BookService).book.set({ ...BOOK, latest_update: null, updates: 0 });
+    expect(groupButton(await render(), 'Manage')).toBeDefined();
+  });
+
+  it('marks the active page and expands its group', async () => {
+    load(META);
+    const element = await render();
+    await TestBed.inject(Router).navigateByUrl('/books/abc/transactions?v=2');
+    await settle();
+    expect(groupButton(element, 'Dashboard')!.getAttribute('aria-expanded')).toBe('true');
+    expect(groupButton(element, 'Manage')!.getAttribute('aria-expanded')).toBe('false');
+    const active = link(element, 'Transactions')!;
+    expect(active.getAttribute('aria-current')).toBe('page');
+    expect(active.classList).toContain('active');
+    expect(link(element, 'Overview')!.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('expands Manage when a Manage page is active', async () => {
+    load(META);
+    const element = await render();
+    await TestBed.inject(Router).navigateByUrl('/books/abc/manage/tickers');
+    await settle();
+    expect(groupButton(element, 'Manage')!.getAttribute('aria-expanded')).toBe('true');
+    expect(link(element, 'Tickers')!.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps ?v= on Book links but not on Manage links', async () => {
+    load(META);
+    const element = await render();
+    await TestBed.inject(Router).navigateByUrl('/books/abc/overview?v=1');
+    groupButton(element, 'Manage')!.click();
+    await settle();
+    expect(link(element, 'Overview')!.getAttribute('href')).toBe('/books/abc/overview?v=1');
+    expect(link(element, 'History')!.getAttribute('href')).toBe('/books/abc/history?v=1');
+    expect(link(element, 'Coverage')!.getAttribute('href')).toBe('/books/abc/coverage?v=1');
+    expect(link(element, 'Tickers')!.getAttribute('href')).toBe('/books/abc/manage/tickers');
+  });
+
+  it('keeps the sidenav open beside the content on wide screens', async () => {
+    load(META);
+    const element = await render();
+    expect(drawer(element).classList).toContain('mat-drawer-side');
+    expect(drawer(element).classList).toContain('mat-drawer-opened');
+    expect(element.querySelector('button[aria-label="Open navigation"]')).toBeNull();
+  });
+
+  it('opens from the menu button on narrow screens and closes on choosing a page', async () => {
+    narrow.next({ matches: true });
+    load(META);
+    const element = await render();
+    expect(drawer(element).classList).toContain('mat-drawer-over');
+    expect(drawer(element).classList).not.toContain('mat-drawer-opened');
+
+    element.querySelector<HTMLButtonElement>('button[aria-label="Open navigation"]')!.click();
+    await settle();
+    expect(drawer(element).classList).toContain('mat-drawer-opened');
+
+    link(element, 'History')!.click();
+    await settle();
+    expect(drawer(element).classList).not.toContain('mat-drawer-opened');
   });
 
   it('shows no banner on the latest version', async () => {
@@ -94,51 +210,16 @@ describe('App', () => {
     expect(banner?.textContent).toContain('Go to latest');
   });
 
-  it('drops the tabs, picker and banner on the Books list', async () => {
+  it('drops the Book tree, picker and banner on the Books list', async () => {
     load({ ...META, update: 1 });
-    const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-    TestBed.inject(HttpTestingController)
-      .match('/api/books/abc/updates')
-      .forEach((r) => r.flush([]));
-    await fixture.whenStable();
-    const element = fixture.nativeElement as HTMLElement;
+    const element = await render();
     expect(element.querySelector('.banner')).not.toBeNull();
 
     await TestBed.inject(Router).navigateByUrl('/books');
-    await fixture.whenStable();
-    expect(tabLabels(element)).toEqual([]);
+    await settle();
+    expect(labels(element)).toEqual(['Books']);
     expect(element.querySelector('.banner')).toBeNull();
     expect(element.querySelector('.version-picker')).toBeNull();
-  });
-
-  const manageButton = (element: HTMLElement) => element.querySelector('button.manage');
-
-  it('shows the Manage menu on the latest version', async () => {
-    load(META);
-    const element = await render();
-    expect(manageButton(element)?.textContent).toContain('Manage');
-    (manageButton(element) as HTMLButtonElement).click();
-    await Promise.resolve();
-    const items = Array.from(document.querySelectorAll('[mat-menu-item]')).map((a) =>
-      a.textContent?.trim(),
-    );
-    expect(items).toEqual(['Accounts', 'Tickers']);
-  });
-
-  it('shows the Manage menu on a Book with no version yet', async () => {
-    const books = TestBed.inject(BookService);
-    books.book.set({ ...BOOK, latest_update: null, updates: 0 });
-    expect(manageButton(await render())).not.toBeNull();
-  });
-
-  it('hides the Manage menu on a past version', async () => {
-    load({ ...META, update: 1 });
-    expect(manageButton(await render())).toBeNull();
-  });
-
-  it('hides the Manage menu without a Book', async () => {
-    expect(manageButton(await render())).toBeNull();
   });
 
   it('reports why "Go to latest" failed in a snackbar', async () => {
@@ -149,7 +230,9 @@ describe('App', () => {
     http.match('/api/books/abc/updates').forEach((r) => r.flush([]));
     await fixture.whenStable();
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.go-latest')?.click();
-    http.expectOne('/api/books/abc').flush({ detail: 'Gone fishing.' }, { status: 409, statusText: 'Conflict' });
+    http
+      .expectOne('/api/books/abc')
+      .flush({ detail: 'Gone fishing.' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
     expect(document.querySelector('.mat-mdc-snack-bar-container')?.textContent).toContain(
       'Gone fishing.',
