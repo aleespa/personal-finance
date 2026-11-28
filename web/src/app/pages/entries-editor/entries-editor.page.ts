@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
@@ -26,6 +27,7 @@ import {
 } from '../../core/models';
 import { routeParam } from '../../core/route-param';
 import { ThemeService } from '../../core/theme.service';
+import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { parseIsoDate, toNaiveIso } from '../../shared/dates';
 import { errorMessage } from '../../shared/errors';
 import { formatGbpPence, formatIsoDate, formatSignedGbpPence } from '../../shared/format';
@@ -144,6 +146,7 @@ function insertAt(rows: Row[], date: string): number {
 export class EntriesEditorPage {
   private readonly api = inject(ApiService);
   private readonly books = inject(BookService);
+  private readonly dialog = inject(MatDialog);
 
   private readonly route = inject(ActivatedRoute);
   protected readonly bookId = routeParam(this.route, 'bookId');
@@ -589,9 +592,29 @@ export class EntriesEditorPage {
     });
   }
 
-  /** The Reload button of a stale error: show the latest version, then its entries. */
+  /**
+   * The Reload button of a stale error: show the latest version, then its
+   * entries. Reloading drops the edits, so it asks first when there are some.
+   */
   protected reloadStale(): void {
-    this.afterSave();
+    if (!this.hasUnsavedChanges()) {
+      this.afterSave();
+      return;
+    }
+    this.dialog
+      .open(ConfirmDialog, {
+        data: {
+          title: 'Reload and lose your edits?',
+          message: 'The latest entries replace your unsaved changes.',
+          confirmLabel: 'Reload',
+        },
+      })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed === true) {
+          this.afterSave();
+        }
+      });
   }
 
   private afterSave(): void {

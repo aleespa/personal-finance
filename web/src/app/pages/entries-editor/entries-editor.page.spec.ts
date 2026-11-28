@@ -354,11 +354,29 @@ describe('EntriesEditorPage', () => {
     http.expectOne(URL).flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
     await settle(fixture);
     expect(element.querySelector('.form-error')?.textContent).toContain(STALE_MESSAGE);
+    const open = vi.fn().mockReturnValue({ afterClosed: () => of(true) });
+    TestBed.inject(MatDialog).open = open;
     click(element, 'button.reload');
+    expect(open.mock.calls[0][1].data.title).toBe('Reload and lose your edits?');
     await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
     await vi.waitFor(() => http.expectOne(URL).flush(ENTRIES));
     await settle(fixture);
     expect(editor.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('keeps the edits when a stale Reload is cancelled', async () => {
+    const { fixture, editor, element } = await setup();
+    editor.update('e1', 'description', 'Opening');
+    await settle(fixture);
+    click(element, 'button.save');
+    http.expectOne(URL).flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+    const open = vi.fn().mockReturnValue({ afterClosed: () => of(undefined) });
+    TestBed.inject(MatDialog).open = open;
+    click(element, 'button.reload');
+    expect(open).toHaveBeenCalled();
+    expect(afterSave).not.toHaveBeenCalled();
+    expect(editor.hasUnsavedChanges()).toBe(true);
   });
 
   it('cancel drops the edits by reloading', async () => {
