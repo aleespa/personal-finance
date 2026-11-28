@@ -20,16 +20,22 @@ const LIST: TickersList = {
 describe('TickersPage', () => {
   let http: HttpTestingController;
   const afterSave = vi.fn(() => of(undefined));
+  /** Set before the component is created to use the real BookService. */
+  let realBooks = false;
 
   beforeEach(() => {
     afterSave.mockClear();
+    realBooks = false;
     TestBed.configureTestingModule({
       imports: [TickersPage],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: BookService, useValue: { afterSave } },
+        {
+          provide: BookService,
+          useFactory: () => (realBooks ? new BookService() : { afterSave }),
+        },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ bookId: 'a' }), parent: null } },
@@ -126,5 +132,43 @@ describe('TickersPage', () => {
     (el(fixture).querySelector('button.reload') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
     http.expectOne('/api/books/a/tickers').flush(LIST);
+  });
+
+  it('reloads the list when the latest version cannot be built', async () => {
+    realBooks = true;
+    const fixture = await setup();
+    type(input(fixture, 1), 'BETA.L');
+    fixture.detectChanges();
+    saveButton(fixture).click();
+    http.expectOne('/api/books/a/tickers').flush({ seq: 7 });
+    http
+      .expectOne('/api/books/a')
+      .flush({ id: 'a', name: 'B', created_at: '', latest_update: 7, updates: 7 });
+    http
+      .expectOne('/api/books/a/versions/7/meta')
+      .flush({ detail: 'No account has entries yet.' }, { status: 409, statusText: 'Conflict' });
+    await vi.waitFor(() =>
+      http.expectOne('/api/books/a/tickers').flush({ ...LIST, base_update: 7 }),
+    );
+    // The update list reloads too; flush it so the page can settle.
+    TestBed.tick();
+    http.match('/api/books/a/updates').forEach((r) => r.flush([]));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(TestBed.inject(BookService).loadError()).toBe('No account has entries yet.');
+
+    type(input(fixture, 2), 'GAMMA');
+    fixture.detectChanges();
+    saveButton(fixture).click();
+    const next = http.expectOne('/api/books/a/tickers');
+    expect(next.request.body.base_update).toBe(7);
+    next.flush({ seq: 8 });
+    http
+      .expectOne('/api/books/a')
+      .flush({ id: 'a', name: 'B', created_at: '', latest_update: 8, updates: 8 });
+    http.expectOne('/api/books/a/versions/8/meta').flush({ book_id: 'a', update: 8 });
+    await vi.waitFor(() => http.expectOne('/api/books/a/tickers').flush(LIST));
+    TestBed.tick();
+    http.match('/api/books/a/updates').forEach((r) => r.flush([]));
   });
 });

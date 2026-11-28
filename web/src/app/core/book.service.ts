@@ -1,6 +1,6 @@
 import { HttpResourceRequest, httpResource } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
 
 import { ApiService } from './api.service';
 import { errorMessage } from '../shared/errors';
@@ -57,10 +57,14 @@ export class BookService {
           ? of<VersionMeta | null>(null)
           : this.api.versionMeta(id, book.latest_update)
         ).pipe(
-          tap((meta: VersionMeta | null) => {
-            this.book.set(book);
-            this.meta.set(meta);
-            this.loadError.set(null);
+          tap({
+            next: (meta: VersionMeta | null) => {
+              this.book.set(book);
+              this.meta.set(meta);
+              this.loadError.set(null);
+            },
+            // The Book loaded but its latest version can't: keep the Book, as the resolver does.
+            error: () => this.book.set(book),
           }),
         ),
       ),
@@ -74,9 +78,17 @@ export class BookService {
     );
   }
 
-  /** After a write: show the new latest version and refresh the update list. */
+  /**
+   * After a write: show the new latest version and refresh the update list.
+   * Always completes: a latest version that can't be loaded (e.g. a Book whose
+   * accounts have no entries yet) is recorded in `meta` and `loadError`, so
+   * callers can reload their own data on completion.
+   */
   afterSave(id: string): Observable<void> {
-    return this.showLatest(id).pipe(tap(() => this.updates.reload()));
+    return this.showLatest(id).pipe(
+      catchError(() => of(undefined)),
+      tap(() => this.updates.reload()),
+    );
   }
 
   clear(): void {

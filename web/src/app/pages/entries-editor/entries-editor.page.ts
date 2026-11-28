@@ -588,10 +588,7 @@ export class EntriesEditorPage {
   }
 
   private afterSave(): void {
-    this.books.afterSave(this.bookId).subscribe({
-      complete: () => this.reload(),
-      error: () => this.reload(),
-    });
+    this.books.afterSave(this.bookId).subscribe({ complete: () => this.reload() });
   }
 
   private fail(error: unknown, sent: Row[]): void {

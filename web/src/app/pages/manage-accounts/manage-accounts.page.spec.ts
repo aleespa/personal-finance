@@ -41,16 +41,22 @@ const overlay = () => document.querySelector('.cdk-overlay-container') as HTMLEl
 describe('ManageAccountsPage', () => {
   let http: HttpTestingController;
   const afterSave = vi.fn(() => of(undefined));
+  /** Set before the component is created to use the real BookService. */
+  let realBooks = false;
 
   beforeEach(() => {
     afterSave.mockClear();
+    realBooks = false;
     TestBed.configureTestingModule({
       imports: [ManageAccountsPage],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: BookService, useValue: { afterSave } },
+        {
+          provide: BookService,
+          useFactory: () => (realBooks ? new BookService() : { afterSave }),
+        },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ bookId: 'a' }), parent: null } },
@@ -188,5 +194,35 @@ describe('ManageAccountsPage', () => {
     (element.querySelector('button.reload') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
     http.expectOne('/api/books/a/accounts').flush(LIST);
+  });
+
+  it('reloads the list when the latest version cannot be built', async () => {
+    realBooks = true;
+    const fixture = await setup();
+    (fixture.nativeElement.querySelector('button.down') as HTMLButtonElement).click();
+    http
+      .expectOne('/api/books/a/accounts/order')
+      .flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+    (fixture.nativeElement.querySelector('button.reload') as HTMLButtonElement).click();
+    http
+      .expectOne('/api/books/a')
+      .flush({ id: 'a', name: 'B', created_at: '', latest_update: 7, updates: 7 });
+    http
+      .expectOne('/api/books/a/versions/7/meta')
+      .flush({ detail: 'No account has entries yet.' }, { status: 409, statusText: 'Conflict' });
+    await vi.waitFor(() =>
+      http.expectOne('/api/books/a/accounts').flush({ ...LIST, base_update: 7 }),
+    );
+    // The update list reloads too; flush it so the page can settle.
+    TestBed.tick();
+    http.match('/api/books/a/updates').forEach((r) => r.flush([]));
+    await settle(fixture);
+    expect(TestBed.inject(BookService).loadError()).toBe('No account has entries yet.');
+
+    (fixture.nativeElement.querySelector('button.down') as HTMLButtonElement).click();
+    const next = http.expectOne('/api/books/a/accounts/order');
+    expect(next.request.body.base_update).toBe(7);
+    next.flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
   });
 });
