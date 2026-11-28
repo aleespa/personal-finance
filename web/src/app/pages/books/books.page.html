@@ -1,0 +1,67 @@
+<section class="books">
+  <header class="head">
+    <h1>Books</h1>
+    @if (books()?.length) {
+      <a matButton="filled" routerLink="/books/new">
+        <mat-icon>add</mat-icon>New Book from workbook
+      </a>
+    }
+  </header>
+
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  @if (books(); as list) {
+    @if (list.length === 0) {
+      <div class="empty">
+        <p>No Books yet.</p>
+        <a matButton="filled" routerLink="/books/new">
+          <mat-icon>add</mat-icon>New Book from workbook
+        </a>
+      </div>
+    } @else {
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Created</th>
+            <th class="num">Updates</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (book of list; track book.id) {
+            <tr class="book-row" (click)="open(book)">
+              <td class="name">
+                @if (renaming() === book.id) {
+                  <input
+                    class="rename"
+                    [value]="book.name"
+                    aria-label="Book name"
+                    (click)="$event.stopPropagation()"
+                    (keydown.enter)="rename(book, $any($event.target).value)"
+                    (keydown.escape)="renaming.set(null)"
+                    (blur)="rename(book, $any($event.target).value)"
+                  />
+                } @else {
+                  {{ book.name }}
+                }
+              </td>
+              <td>{{ book.created_at | date: 'mediumDate' }}</td>
+              <td class="num">{{ book.updates }}</td>
+              <td class="actions" (click)="$event.stopPropagation()">
+                <button matIconButton class="rename-button" aria-label="Rename" (click)="startRename(book)">
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button matIconButton class="delete" aria-label="Delete" (click)="remove(book)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</section>

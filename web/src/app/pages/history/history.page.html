@@ -1,0 +1,55 @@
+<section class="history">
+  <h1>History</h1>
+
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  @if (bookService.book(); as book) {
+    @if (bookService.updates.value(); as updates) {
+      @if (updates.length === 0) {
+        <p class="empty">This Book has no data yet.</p>
+      } @else {
+        <table class="table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Date</th>
+              <th>As of</th>
+              <th>Kind</th>
+              <th>Summary</th>
+              <th><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (update of updates; track update.seq) {
+              <tr class="update-row" [class.undone]="update.undone">
+                <td>{{ update.seq }}</td>
+                <td>{{ update.created_at | date: 'medium' }}</td>
+                <td>{{ update.as_of | date: 'mediumDate' }}</td>
+                <td>{{ update.kind }}</td>
+                <td>
+                  {{ update.summary }}
+                  @if (update.undone) {
+                    <mat-chip class="undone-chip" disabled>Undone</mat-chip>
+                  }
+                </td>
+                <td class="actions">
+                  @if (update.has_file) {
+                    <a matButton class="download" [href]="fileUrl(book, update)">Download file</a>
+                  }
+                  @if (!update.undone) {
+                    <a matButton class="view" [routerLink]="['/books', book.id, 'overview']" [queryParams]="{ v: update.seq }">View</a>
+                  }
+                  @if (update.can_undo) {
+                    <button matButton class="undo" (click)="undo(book, update)">Undo</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    }
+  }
+</section>
