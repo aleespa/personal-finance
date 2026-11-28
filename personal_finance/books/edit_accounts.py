@@ -62,6 +62,9 @@ def reorder_accounts(rows: BookRows, account_uids: list[UUID]) -> Change:
     current = {a.account_uid for _, a in rows.accounts}
     if len(account_uids) != len(set(account_uids)) or set(account_uids) != current:
         raise EditInvalid([(("body", "account_uids"), "The order must list every account once.")])
+    ordered = sorted(rows.accounts, key=lambda t: (t[1].position, t[0]))
+    if account_uids == [a.account_uid for _, a in ordered]:
+        raise EditInvalid([(("body",), "Nothing to save.")])
     new_position = {uid: n for n, uid in enumerate(account_uids)}
     moved = [(i, a) for i, a in rows.accounts if a.position != new_position[a.account_uid]]
     if not moved:

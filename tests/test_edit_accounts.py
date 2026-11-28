@@ -117,6 +117,20 @@ class TestEditAccounts(unittest.TestCase):
                 call()
             self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
 
+    def test_reorder_with_gapped_positions(self):
+        rows = self.rows
+        for name in ("B", "C"):
+            rows = rows_of(preview(rows, add_account(rows, account_input(name))))
+        a, b, c = (x.account_uid for _, x in rows.accounts)
+        rows = rows_of(preview(rows, delete_account(rows, b, with_entries=False)))
+        self.assertEqual([x.position for _, x in rows.accounts], [0, 2])
+        with self.assertRaises(EditInvalid) as ctx:
+            reorder_accounts(rows, [a, c])
+        self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
+        change = reorder_accounts(rows, [c, a])
+        self.assertEqual(sorted(change.close.accounts), [1, 2])
+        self.assertEqual({r.account_uid: r.position for r in change.add.accounts}, {c: 0, a: 1})
+
     def test_reorder_must_list_every_account(self):
         with self.assertRaises(EditInvalid):
             reorder_accounts(self.rows, [])
