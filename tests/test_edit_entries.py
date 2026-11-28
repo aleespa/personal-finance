@@ -235,6 +235,27 @@ class TestTrades(unittest.TestCase):
         self.assertEqual(change.close.entries, [])
         self.assertEqual(len(change.add.entries), 1)
 
+    def test_unchanged_trade_on_a_non_investment_account_is_accepted(self):
+        accounts = [replace(self.content.accounts[0], type="Current")]
+        rows = rows_of(BookContent(accounts, self.content.entries, self.content.tickers))
+        items = current_items(rows, self.uid)
+        k = next(i for i, item in enumerate(items) if item.trade is not None)
+        items[k] = replace(items[k], balance=items[k].balance + 1,
+                           trade=replace(items[k].trade, isin=f" {items[k].trade.isin.lower()} "))
+        change = set_entries(rows, self.uid, items, {})
+        self.assertEqual(change.close.entries, [items[k].id])
+        self.assertEqual(change.add.entries[0].trade, self.content.entries[k].trade)
+
+    def test_changed_trade_on_a_non_investment_account_is_invalid(self):
+        accounts = [replace(self.content.accounts[0], type="Current")]
+        rows = rows_of(BookContent(accounts, self.content.entries, self.content.tickers))
+        items = current_items(rows, self.uid)
+        k = next(i for i, item in enumerate(items) if item.trade is not None)
+        items[k] = replace(items[k], trade=replace(items[k].trade, shares=items[k].trade.shares + 1))
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(rows, self.uid, items, {})
+        self.assertEqual(locs_of(ctx), [("body", "entries", k, "trade")])
+
     def test_description_updates_raw(self):
         entries = list(self.content.entries)
         entries[0] = replace(entries[0], description="old", raw={"description": "old", "k": 1})

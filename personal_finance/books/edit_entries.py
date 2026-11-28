@@ -86,7 +86,7 @@ def set_entries(
     stored = {i: e for i, e in rows.entries if e.account_uid == account_uid}
     old = [stored.get(item.id) for item in items]
     same = [o is not None and _unchanged(o, item) for o, item in zip(old, items)]
-    problems = _validate(items, stored, same, account.type, account.closed_date)
+    problems = _validate(items, old, same, stored, account.type, account.closed_date)
     if problems:
         raise EditInvalid(problems)
 
@@ -215,7 +215,10 @@ def _finite(value) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(value)
 
 
-def _validate(items: list[EntryInput], stored: dict[int, EntryRecord], same: list[bool], account_type: str, closed_date) -> Problems:
+def _validate(
+    items: list[EntryInput], old: list[EntryRecord | None], same: list[bool],
+    stored: dict[int, EntryRecord], account_type: str, closed_date,
+) -> Problems:
     problems: Problems = []
     seen: set[int] = set()
     latest = None
@@ -236,7 +239,10 @@ def _validate(items: list[EntryInput], stored: dict[int, EntryRecord], same: lis
             continue  # stored values are only checked once the user changes them
         if not _finite(item.balance):
             problems.append((where + ("balance",), "Balance must be a number."))
-        if item.trade is not None:
+        # A stored trade resent as it is passes whatever the account type: seeding attaches
+        # trades to any account, and an Investment account can change type later.
+        trade_unchanged = old[i] is not None and _display(old[i].trade) == _normal(item.trade)
+        if item.trade is not None and not trade_unchanged:
             problems += _trade_problems(where + ("trade",), item.trade, account_type)
     return problems
 
