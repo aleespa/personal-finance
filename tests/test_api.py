@@ -25,7 +25,7 @@ def simple_sheets() -> dict[str, pd.DataFrame]:
     """One current account and no Holdings sheet."""
     return {
         "Accounts": pd.DataFrame(
-            [{"Account id": "Bank A", "Bank": "Barclays", "Type": "Current", "Currency": "GBP"}]
+            [{"Account id": "Bank A", "Bank": "Northbank", "Type": "Current", "Currency": "GBP"}]
         ),
         "Bank A": pd.DataFrame(
             {
@@ -68,7 +68,7 @@ class DemoWorkbookTests(unittest.TestCase):
         self.assertTrue(self.meta["has_holdings"])
         ids = {a["id"] for a in self.meta["accounts"]}
         self.assertIn("Holdings", ids)
-        self.assertIn("Barclays", ids)
+        self.assertIn("Northbank Current", ids)
         self.assertEqual(self.meta["years"], sorted(self.meta["years"], reverse=True))
         self.assertLessEqual(self.meta["date_min"], self.meta["date_max"])
         self.assertGreater(len(self.meta["months"]), 0)
@@ -90,19 +90,19 @@ class DemoWorkbookTests(unittest.TestCase):
         self.assertEqual(
             [row["id"] for row in table["accounts"]], [a["id"] for a in self.meta["accounts"]]
         )
-        barclays = next(row for row in table["accounts"] if row["id"] == "Barclays")
-        self.assertEqual(barclays["account_number"], "5678")
-        self.assertRegex(barclays["highest"]["date"], r"^\d{4}-\d{2}-\d{2}$")
+        northbank = next(row for row in table["accounts"] if row["id"] == "Northbank Current")
+        self.assertEqual(northbank["account_number"], "5678")
+        self.assertRegex(northbank["highest"]["date"], r"^\d{4}-\d{2}-\d{2}$")
 
     def test_account_detail_endpoints(self):
-        for account in ["Barclays", "Holdings"]:
+        for account in ["Northbank Current", "Holdings"]:
             with self.subTest(account=account):
                 entries = self.client.get(f"{self.base}/entries", params={"account": account})
                 self.assertEqual(entries.status_code, 200, entries.text)
                 self.assertGreater(len(entries.json()["rows"]), 0)
                 self.assert_figure("account-flows", account=account)
                 self.assert_figure("account-activity", account=account)
-        self.assert_figure("account-line", account="Barclays", smooth="false")
+        self.assert_figure("account-line", account="Northbank Current", smooth="false")
 
     def test_account_detail_needs_a_real_account(self):
         for path in ["entries", "charts/account-flows", "charts/account-activity"]:
@@ -120,10 +120,10 @@ class DemoWorkbookTests(unittest.TestCase):
     def test_balances_filtered(self):
         response = self.client.get(
             f"{self.base}/balances",
-            params={"start": "2025-01-01", "end": "2025-01-31", "accounts": ["Barclays"]},
+            params={"start": "2025-01-01", "end": "2025-01-31", "accounts": ["Northbank Current"]},
         )
         table = response.json()
-        self.assertEqual(table["columns"], ["date", "Barclays"])
+        self.assertEqual(table["columns"], ["date", "Northbank Current"])
         self.assertEqual(len(table["rows"]), 31)
         self.assertEqual(table["rows"][0]["date"], "2025-01-31")
 
@@ -145,7 +145,7 @@ class DemoWorkbookTests(unittest.TestCase):
         month = self.meta["months"][0]
         self.assert_figure("monthly-diff", year=year)
         self.assert_figure("account-line")
-        self.assert_figure("account-line", account="Barclays")
+        self.assert_figure("account-line", account="Northbank Current")
         self.assert_figure("balance-treemap")
         self.assert_figure("balance-treemap", month=month)
         self.assert_figure("balances-by-bank")

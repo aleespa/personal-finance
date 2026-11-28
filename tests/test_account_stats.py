@@ -12,11 +12,11 @@ def sheets():
     """Three accounts whose facts can be worked out by hand. Data ends 2025-07-01."""
     return {
         "Accounts": pd.DataFrame([
-            {"Account id": "Main", "Bank": "Barclays", "Account number": 12345678,
+            {"Account id": "Main", "Bank": "Northbank", "Account number": 12345678,
              "Type": "Current", "Currency": "GBP", "Closed date": None},
-            {"Account id": "Card", "Bank": "AMEX", "Account number": None,
+            {"Account id": "Card", "Bank": "Cardco", "Account number": None,
              "Type": "Credit Card", "Currency": "GBP", "Closed date": None},
-            {"Account id": "Old", "Bank": "Barclays", "Account number": "GB-0099",
+            {"Account id": "Old", "Bank": "Northbank", "Account number": "GB-0099",
              "Type": "Savings", "Currency": "GBP", "Closed date": "01/04/2025"},
         ]),
         # 15 Jan has two entries; the later transaction number is the day's close.

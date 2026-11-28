@@ -16,7 +16,7 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) process
 * Light and dark themes (follows your OS, with a toggle)
 * Workbook problems listed on upload with the sheet, column and Excel row
 * Historical prices for holdings fetched automatically and cached locally
-* Bank brand colours (configurable in `bank_colors.json`); with more than eight banks, the smaller ones are grouped as "Other banks". The balances chart can also be split by account, in colour-blind-safe colours
+* Bank brand colours (optional: copy `bank_colors.example.json` to a local, git-ignored `bank_colors.json`; without it every bank uses its palette colour); with more than eight banks, the smaller ones are grouped as "Other banks". The balances chart can also be split by account, in colour-blind-safe colours
 
 ## Installation
 
@@ -58,8 +58,8 @@ The workbook is checked when you upload it. If a sheet has problems, the dashboa
 
 | Account id | Bank     | Account number | Type    | Currency | Closed date |
 | ---------- | -------- | -------------- | ------- | -------- | ----------- |
-| Barclays   | Barclays | 12345678       | Current | GBP      |             |
-| Revolut    | Revolut  | 98765432       | Savings | GBP      | 31/03/2024  |
+| Northbank Current | Northbank | 12345678 | Current | GBP |             |
+| Pocket Savings    | Pocket    | 98765432 | Savings | GBP | 31/03/2024  |
 
 * `Type` must be one of: `Current`, `Savings`, `Credit Card`, `Loan`, `Investment`
 * `Currency` must be `GBP` or `MXN`
@@ -87,7 +87,7 @@ One row per buy or sell of an investment.
 
 | Date       | Full name            | ISIN         | YF name  | Transaction type | Shares | Price  | Amount |
 | ---------- | -------------------- | ------------ | -------- | ---------------- | ------ | ------ | ------ |
-| 15/03/2025 | Vanguard FTSE All-World | IE00BK5BQT80 | VWRP.L   | Buy              | 10     | 110.50 | 1105   |
+| 15/03/2025 | Demo World Fund | XS0000000001 | DEMO1.L  | Buy              | 10     | 110.50 | 1105   |
 
 * `Date`, `Full name`, `ISIN`, `Shares` and `Price` are required. `Price` can't be negative.
 * `Shares` is negative for sells.

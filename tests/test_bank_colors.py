@@ -1,4 +1,5 @@
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,21 +24,21 @@ def fake_accounts(sizes: dict[tuple[str, str], float]):
 
 
 BRANDS = {
-    "Barclays": "#00afe9",
-    "Santander UK": "#ec0000",
-    "Santander Mexico": "#EC0000",
-    "Revolut": "#000000",
+    "Northbank": "#00afe9",
+    "Westgate Bank": "#ec0000",
+    "Westgate Markets": "#EC0000",
+    "Pocket": "#000000",
 }
 
 
 @mock.patch.object(bc, "_load_brand_colors", return_value=BRANDS)
 class BankGroupTests(unittest.TestCase):
     def test_up_to_eight_banks_each_get_a_palette_slot_by_size(self, _):
-        accounts = fake_accounts({("Small", "Monzo"): 10, ("Big", "Barclays"): 500, ("Card", "AMEX"): -200})
+        accounts = fake_accounts({("Small", "Harbor"): 10, ("Big", "Northbank"): 500, ("Card", "Cardco"): -200})
         groups = bc.bank_groups(accounts)
-        self.assertEqual(list(groups.palette), ["Barclays", "AMEX", "Monzo"])
+        self.assertEqual(list(groups.palette), ["Northbank", "Cardco", "Harbor"])
         self.assertEqual(list(groups.palette.values()), CATEGORICAL[:3])
-        self.assertEqual(groups.group_of, {"Small": "Monzo", "Big": "Barclays", "Card": "AMEX"})
+        self.assertEqual(groups.group_of, {"Small": "Harbor", "Big": "Northbank", "Card": "Cardco"})
 
     def test_more_than_eight_banks_fold_into_other(self, _):
         sizes = {(f"Acc{i}", f"Bank{i}"): 100 * (i + 1) for i in range(10)}
@@ -50,33 +51,33 @@ class BankGroupTests(unittest.TestCase):
 
     def test_accounts_of_a_bank_count_together(self, _):
         accounts = fake_accounts({
-            ("R1", "Revolut"): 100, ("R2", "Revolut"): 100, ("R3", "Revolut"): 100,
-            ("B", "Barclays"): 250,
+            ("R1", "Pocket"): 100, ("R2", "Pocket"): 100, ("R3", "Pocket"): 100,
+            ("B", "Northbank"): 250,
         })
-        self.assertEqual(list(bc.bank_groups(accounts).palette), ["Revolut", "Barclays"])
+        self.assertEqual(list(bc.bank_groups(accounts).palette), ["Pocket", "Northbank"])
 
     def test_brand_colours_with_fallbacks(self, _):
         accounts = fake_accounts({
-            ("B", "Barclays"): 500,
+            ("B", "Northbank"): 500,
             ("Holdings", None): 400,
-            ("M", "Monzo"): 300,
+            ("M", "Harbor"): 300,
         })
         groups = bc.bank_groups(accounts)
-        self.assertEqual(groups.brand["Barclays"], "#00afe9")
-        # Without a brand entry, Holdings and banks use their palette slot.
-        self.assertEqual(groups.brand["Holdings"], groups.palette["Holdings"])
-        self.assertEqual(groups.brand["Monzo"], groups.palette["Monzo"])
+        self.assertEqual(groups.brand["Northbank"], "#00afe9")
+        # Holdings has a built-in brand colour; banks without an entry use their palette slot.
+        self.assertEqual(groups.brand["Holdings"], bc.HOLDINGS_BRAND)
+        self.assertEqual(groups.brand["Harbor"], groups.palette["Harbor"])
 
     def test_holdings_can_have_a_brand_colour(self, load):
         load.return_value = {**BRANDS, "Holdings": "#FFC107"}
-        accounts = fake_accounts({("Holdings", None): 400, ("B", "Barclays"): 100})
+        accounts = fake_accounts({("Holdings", None): 400, ("B", "Northbank"): 100})
         self.assertEqual(bc.bank_groups(accounts).brand["Holdings"], "#ffc107")
 
     def test_duplicate_brand_colour_falls_back_for_the_smaller_bank(self, _):
-        accounts = fake_accounts({("UK", "Santander UK"): 500, ("MX", "Santander Mexico"): 200})
+        accounts = fake_accounts({("UK", "Westgate Bank"): 500, ("MX", "Westgate Markets"): 200})
         groups = bc.bank_groups(accounts)
-        self.assertEqual(groups.brand["Santander UK"], "#ec0000")
-        self.assertEqual(groups.brand["Santander Mexico"], groups.palette["Santander Mexico"])
+        self.assertEqual(groups.brand["Westgate Bank"], "#ec0000")
+        self.assertEqual(groups.brand["Westgate Markets"], groups.palette["Westgate Markets"])
 
     def test_holdings_and_blank_banks(self, _):
         accounts = fake_accounts({("Holdings", None): 50, ("Cash", ""): 20})
@@ -89,6 +90,14 @@ class BankGroupTests(unittest.TestCase):
         self.assertEqual(re.findall(r"'(#[0-9a-f]{6})'", light), CATEGORICAL)
         sequential = re.search(r"light: \{.*?sequential: \[(.*?)\]", theme, re.S).group(1)
         self.assertEqual(re.findall(r"'(#[0-9a-f]{6})'", sequential), SEQUENTIAL)
+
+
+class OptionalBrandFileTests(unittest.TestCase):
+    def test_brand_colours_file_is_optional(self):
+        with tempfile.TemporaryDirectory() as empty, mock.patch.object(bc, "PROJECT_ROOT", Path(empty)):
+            groups = bc.bank_groups(fake_accounts({("Holdings", None): 300, ("N", "Northbank"): 200}))
+        self.assertEqual(groups.brand["Holdings"], "#b8860b")
+        self.assertEqual(groups.brand["Northbank"], groups.palette["Northbank"])
 
 
 class ChartColourTests(unittest.TestCase):

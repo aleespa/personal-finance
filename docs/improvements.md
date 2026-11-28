@@ -13,9 +13,9 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     the colours could change between months and server restarts.
   - *First attempt (rejected):* one palette from the brand colours in
     `bank_colors.json`, with dark-mode contrast lifting. With 19 accounts it
-    failed: Revolut's black brand made all three Revolut accounts the same
-    grey (also matching Holdings and Trading212), Santander UK and Santander
-    Mexico share a red, and Chase/AMEX/FUNED blues were indistinguishable.
+    failed: a black brand made three accounts the same grey (also matching
+    Holdings and another dark brand), two banks of the same group shared a red,
+    and several blues were indistinguishable.
   - *Second attempt (revised):* bank groups coloured with the validated palette
     only. The grouping was right, but you wanted the bank colours back.
   - *Decision / notes:* Done. The by-bank view stacks bank groups (top seven by
@@ -24,10 +24,10 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     dropdown switches to **by account**, where each account takes its bank
     group's **palette colour** and the legend is grouped by bank. The treemap
     uses the brand colours, with Holdings in dark yellow (`#b8860b`, set in
-    `bank_colors.json`; passes 3:1 on both themes, so it isn't adjusted). Brand fallbacks: banks without one use their palette
+    `HOLDINGS_BRAND`; passes 3:1 on both themes, so it isn't adjusted). Brand fallbacks: banks without one use their palette
     colour, and so does a bank whose brand duplicates a larger
-    bank's (Santander Mexico vs Santander UK). In the browser, brand colours
-    below 3:1 contrast are lifted (Revolut, Trading212 in dark mode); palette
+    bank's (two banks of the same group). In the browser, brand colours
+    below 3:1 contrast are lifted (black and near-black brands in dark mode); palette
     colours are never altered. Positive and negative balances are split per
     account, so a card doesn't cancel out its bank's current account.
 

@@ -8,10 +8,11 @@ Each group has two colours:
 
 - ``palette``: a slot of the validated colour-blind-safe palette, in rank
   order. Used where accounts are shown individually (the by-account view).
-- ``brand``: the bank's colour from ``bank_colors.json`` (repo root), which
-  also has an entry for Holdings. Banks without one fall back to their palette
-  colour; so does a bank whose brand colour is identical to a larger bank's
-  (e.g. two Santanders).
+- ``brand``: the bank's colour from the optional, git-ignored
+  ``bank_colors.json`` (repo root; copy ``bank_colors.example.json``). Holdings
+  uses ``HOLDINGS_BRAND`` unless the file overrides it. Banks without an entry
+  fall back to their palette colour; so does a bank whose brand colour is
+  identical to a larger bank's (e.g. two banks of the same group).
 
 "Other banks" is grey in both. The ranking uses the whole history, so a group
 keeps its colours whatever date range or month a chart shows.
@@ -27,6 +28,7 @@ from personal_finance.paths import PROJECT_ROOT
 logger = logging.getLogger(__name__)
 
 HOLDINGS = "Holdings"
+HOLDINGS_BRAND = "#b8860b"
 NO_BANK = "No bank"
 OTHER_BANKS = "Other banks"
 
@@ -58,7 +60,7 @@ def bank_groups(accounts) -> BankGroups:
         kept, folded = ranked[: len(CATEGORICAL) - 1], ranked[len(CATEGORICAL) - 1 :]
 
     palette = {bank: CATEGORICAL[i] for i, bank in enumerate(kept)}
-    brands = _load_brand_colors()
+    brands = {HOLDINGS: HOLDINGS_BRAND, **_load_brand_colors()}
     brand, used = {}, set()
     for bank in kept:
         color = brands.get(bank, "").lower()

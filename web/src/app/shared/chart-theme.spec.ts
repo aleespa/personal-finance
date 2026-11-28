@@ -50,7 +50,7 @@ describe('themedLayout', () => {
 
 describe('themedData', () => {
   const data = [
-    { type: 'bar', marker: { color: '#2a78d6' }, name: 'Barclays' },
+    { type: 'bar', marker: { color: '#2a78d6' }, name: 'Northbank' },
     { type: 'treemap', marker: { colors: ['#eb6834', '#0ca30c', '#898781'] } },
     { type: 'scatter', line: { color: '#e34948', width: 2 } },
   ];

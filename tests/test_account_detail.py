@@ -19,9 +19,9 @@ def accounts():
     """'Main' has five entries in 2025; 'Old' closed on 1 April. Data ends 2025-07-01."""
     sheets = {
         "Accounts": pd.DataFrame([
-            {"Account id": "Main", "Bank": "Barclays", "Type": "Current", "Currency": "GBP", "Closed date": None},
-            {"Account id": "Old", "Bank": "Barclays", "Type": "Savings", "Currency": "GBP", "Closed date": "01/04/2025"},
-            {"Account id": "Card", "Bank": "AMEX", "Type": "Credit Card", "Currency": "GBP", "Closed date": None},
+            {"Account id": "Main", "Bank": "Northbank", "Type": "Current", "Currency": "GBP", "Closed date": None},
+            {"Account id": "Old", "Bank": "Northbank", "Type": "Savings", "Currency": "GBP", "Closed date": "01/04/2025"},
+            {"Account id": "Card", "Bank": "Cardco", "Type": "Credit Card", "Currency": "GBP", "Closed date": None},
         ]),
         # Steps: +200 and -50 on 15 Jan, -200 on 1 Mar, +350 on 1 Jun.
         "Main": pd.DataFrame({
@@ -57,7 +57,7 @@ class MonthlyFlowTests(unittest.TestCase):
         workbook = read_workbook(Path("data/demo_data.xlsx"))
         demo = create_accounts(workbook)
         demo.calculate_balances()
-        fig = plot_account_flows(demo, "Barclays")
+        fig = plot_account_flows(demo, "Northbank Current")
         self.assertGreater(len(fig.data[0].x), 24)  # the full history is there to zoom out to
         start, end = (pd.Timestamp(v) for v in fig.layout.xaxis.range)
         last = pd.Timestamp(fig.data[0].x[-1]).to_period("M")

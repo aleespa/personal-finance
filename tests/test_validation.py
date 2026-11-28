@@ -11,7 +11,7 @@ from personal_finance.schemas import WorkbookValidationError
 def accounts_sheet(**overrides):
     row = {
         "Account id": "Bank A",
-        "Bank": "Barclays",
+        "Bank": "Northbank",
         "Account number": 12345678,
         "Type": "Current",
         "Currency": "GBP",
@@ -35,7 +35,7 @@ def holdings_sheet(**overrides):
     row = {
         "Date": "15/03/2025",
         "Full name": "Fund",
-        "ISIN": "GB00BJS8SJ34",
+        "ISIN": "XS0000000001",
         "YF name": "0P000125KV.L",
         "Transaction type": "Buy",
         "Shares": 10,
