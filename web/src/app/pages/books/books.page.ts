@@ -19,6 +19,7 @@ import { ApiService } from '../../core/api.service';
 import { BookInfo } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage } from '../../shared/errors';
+import { NameDialog } from '../../shared/name-dialog.component';
 
 @Component({
   selector: 'app-books-page',
@@ -59,6 +60,24 @@ export class BooksPage {
         this.error.set(errorMessage(error) ?? 'Could not load Books.');
       },
     });
+  }
+
+  protected newEmpty(): void {
+    this.dialog
+      .open<NameDialog, unknown, string>(NameDialog, {
+        data: { title: 'New empty Book', label: 'Book name', confirmLabel: 'Create' },
+      })
+      .afterClosed()
+      .subscribe((name) => {
+        if (!name) {
+          return;
+        }
+        this.error.set(null);
+        this.api.createBook(name).subscribe({
+          next: (book) => void this.router.navigateByUrl(`/books/${book.id}/history`),
+          error: (error: unknown) => this.error.set(errorMessage(error) ?? 'Could not create.'),
+        });
+      });
   }
 
   protected link(book: BookInfo): string {

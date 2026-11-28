@@ -9,3 +9,9 @@ export function toIsoDate(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+/** Formats a local date as a naive ISO datetime (no time zone), as the API requires. */
+export function toNaiveIso(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${toIsoDate(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}

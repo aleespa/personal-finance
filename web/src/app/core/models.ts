@@ -2,6 +2,8 @@
 
 export interface AccountInfo {
   id: string;
+  /** Null for Holdings. */
+  uid: string | null;
   bank: string | null;
   type: string;
   currency: string;
@@ -114,4 +116,87 @@ export interface EntryColumn {
 export interface EntriesTable {
   columns: EntryColumn[];
   rows: Record<string, number | string | null>[];
+}
+
+// Mirrors personal_finance/api/edit_models.py. Dates in requests must be naive
+// ISO strings (see `toNaiveIso`).
+
+export interface AccountIn {
+  account_id: string;
+  bank: string | null;
+  account_number: string | null;
+  type: string;
+  currency: string;
+  closed: boolean;
+  /** YYYY-MM-DD. */
+  closed_date: string | null;
+}
+
+export interface AccountOut extends AccountIn {
+  uid: string;
+}
+
+export interface AccountListItem extends AccountOut {
+  entries: number;
+}
+
+export interface AccountsList {
+  base_update: number | null;
+  accounts: AccountListItem[];
+}
+
+export interface TradeIn {
+  isin: string;
+  name: string;
+  type: string;
+  /** Always positive. */
+  shares: number;
+  price: number;
+  amount: number;
+}
+
+export type TradeOut = TradeIn;
+
+export interface EntryIn {
+  id?: number | null;
+  date: string;
+  balance: number;
+  description?: string | null;
+  trade?: TradeIn | null;
+}
+
+export interface EntryOut {
+  id: number;
+  date: string;
+  balance: number;
+  description: string | null;
+  change: number | null;
+  trade: TradeOut | null;
+}
+
+/** An account's entries, oldest first. */
+export interface AccountEntries {
+  base_update: number | null;
+  account: AccountOut;
+  entries: EntryOut[];
+  /** ISIN to Yahoo Finance name. */
+  tickers: Record<string, string>;
+}
+
+export interface TickerRow {
+  isin: string;
+  name: string | null;
+  yf_name: string | null;
+  held: boolean;
+}
+
+export interface TickersList {
+  base_update: number | null;
+  tickers: TickerRow[];
+}
+
+/** One item of a 422 `detail`. */
+export interface FieldError {
+  loc: (string | number)[];
+  msg: string;
 }

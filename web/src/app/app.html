@@ -22,6 +22,16 @@
 
   <span class="spacer"></span>
 
+  @if (canManage() && books.book(); as book) {
+    <button mat-button type="button" class="manage" [matMenuTriggerFor]="manageMenu">
+      Manage<mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
+    </button>
+    <mat-menu #manageMenu="matMenu">
+      <a mat-menu-item [routerLink]="['/books', book.id, 'manage', 'accounts']">Accounts</a>
+      <a mat-menu-item [routerLink]="['/books', book.id, 'manage', 'tickers']">Tickers</a>
+    </mat-menu>
+  }
+
   @if (books.meta(); as meta) {
     <mat-form-field class="version-picker" subscriptSizing="dynamic" appearance="outline">
       <mat-label>Version</mat-label>

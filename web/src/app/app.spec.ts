@@ -111,4 +111,48 @@ describe('App', () => {
     expect(element.querySelector('.banner')).toBeNull();
     expect(element.querySelector('.version-picker')).toBeNull();
   });
+
+  const manageButton = (element: HTMLElement) => element.querySelector('button.manage');
+
+  it('shows the Manage menu on the latest version', async () => {
+    load(META);
+    const element = await render();
+    expect(manageButton(element)?.textContent).toContain('Manage');
+    (manageButton(element) as HTMLButtonElement).click();
+    await Promise.resolve();
+    const items = Array.from(document.querySelectorAll('[mat-menu-item]')).map((a) =>
+      a.textContent?.trim(),
+    );
+    expect(items).toEqual(['Accounts', 'Tickers']);
+  });
+
+  it('shows the Manage menu on a Book with no version yet', async () => {
+    const books = TestBed.inject(BookService);
+    books.book.set({ ...BOOK, latest_update: null, updates: 0 });
+    expect(manageButton(await render())).not.toBeNull();
+  });
+
+  it('hides the Manage menu on a past version', async () => {
+    load({ ...META, update: 1 });
+    expect(manageButton(await render())).toBeNull();
+  });
+
+  it('hides the Manage menu without a Book', async () => {
+    expect(manageButton(await render())).toBeNull();
+  });
+
+  it('reports why "Go to latest" failed in a snackbar', async () => {
+    load({ ...META, update: 1 });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.match('/api/books/abc/updates').forEach((r) => r.flush([]));
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.go-latest')?.click();
+    http.expectOne('/api/books/abc').flush({ detail: 'Gone fishing.' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    expect(document.querySelector('.mat-mdc-snack-bar-container')?.textContent).toContain(
+      'Gone fishing.',
+    );
+  });
 });

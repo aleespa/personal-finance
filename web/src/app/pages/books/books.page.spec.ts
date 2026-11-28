@@ -5,7 +5,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { BookInfo } from '../../core/models';
 import { BooksPage } from './books.page';
@@ -85,6 +85,30 @@ describe('BooksPage', () => {
     fixture.detectChanges();
 
     expect(element.querySelectorAll('tr.book-row').length).toBe(1);
+  });
+
+  it('creates an empty Book from a name and opens its History', async () => {
+    const fixture = await setup();
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    (
+      (fixture.nativeElement as HTMLElement).querySelector('button.new-empty') as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    const input = document.querySelector('.cdk-overlay-container input') as HTMLInputElement;
+    input.value = '  Savings ';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    (document.querySelector('.cdk-overlay-container button.confirm') as HTMLButtonElement).click();
+    let request!: TestRequest;
+    await vi.waitFor(() => {
+      request = http.expectOne('/api/books');
+    });
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ name: 'Savings' });
+    request.flush({ id: 'new', name: 'Savings', created_at: '', latest_update: null, updates: 0 });
+    await fixture.whenStable();
+    expect(navigate).toHaveBeenCalledWith('/books/new/history');
   });
 
   describe('rename', () => {

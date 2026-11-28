@@ -1,7 +1,14 @@
-import { Routes } from '@angular/router';
+import { Route, Routes } from '@angular/router';
 
-import { guardAsResolver, holdingsGuard, leaveBookGuard, versionLoadedGuard } from './core/book.guard';
+import {
+  dropVersionGuard,
+  guardAsResolver,
+  holdingsGuard,
+  leaveBookGuard,
+  versionLoadedGuard,
+} from './core/book.guard';
 import { bookResolver } from './core/book.resolver';
+import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 
 // Guards run before resolvers, so these checks run as resolvers: they have to
 // see the version that `bookResolver` has just loaded.
@@ -9,6 +16,12 @@ const needsVersion = {
   runGuardsAndResolvers: 'paramsOrQueryParamsChange',
   resolve: { version: guardAsResolver(versionLoadedGuard) },
 } as const;
+
+// The Manage pages edit the latest Book and need no loaded version, so `?v=` is dropped.
+const manage: Route = {
+  canActivate: [dropVersionGuard],
+  runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+};
 
 export const routes: Routes = [
   {
@@ -63,6 +76,27 @@ export const routes: Routes = [
         path: 'history',
         title: 'History Â· Personal Finance',
         loadComponent: () => import('./pages/history/history.page').then((m) => m.HistoryPage),
+      },
+      {
+        path: 'manage/accounts',
+        title: 'Manage accounts · Personal Finance',
+        ...manage,
+        loadComponent: () =>
+          import('./pages/manage-accounts/manage-accounts.page').then((m) => m.ManageAccountsPage),
+      },
+      {
+        path: 'manage/accounts/:uid/entries',
+        title: 'Edit entries · Personal Finance',
+        ...manage,
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () =>
+          import('./pages/entries-editor/entries-editor.page').then((m) => m.EntriesEditorPage),
+      },
+      {
+        path: 'manage/tickers',
+        title: 'Tickers · Personal Finance',
+        ...manage,
+        loadComponent: () => import('./pages/tickers/tickers.page').then((m) => m.TickersPage),
       },
       { path: '', pathMatch: 'full', redirectTo: 'overview' },
     ],

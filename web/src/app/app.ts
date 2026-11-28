@@ -2,7 +2,9 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -18,6 +20,7 @@ import { errorMessage } from './shared/errors';
     DatePipe,
     MatButtonModule,
     MatIconModule,
+    MatMenuModule,
     MatSelectModule,
     MatTabsModule,
     MatToolbarModule,
@@ -33,6 +36,7 @@ import { errorMessage } from './shared/errors';
 export class App {
   protected readonly books = inject(BookService);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
   protected readonly theme = inject(ThemeService);
 
   protected readonly tabs = [
@@ -42,6 +46,11 @@ export class App {
     { path: 'transactions', label: 'Transactions' },
     { path: 'history', label: 'History' },
   ];
+
+  /** Editing applies to the latest version, so the menu is hidden on a past one. */
+  protected readonly canManage = computed(
+    () => this.books.book() !== null && (this.books.meta() === null || this.books.isLatest()),
+  );
 
   /** Versions the picker offers: every update that has not been undone. */
   protected readonly versions = computed(() =>
@@ -71,7 +80,8 @@ export class App {
       void this.router.navigateByUrl(tree);
     } else {
       this.books.showLatest(book.id).subscribe({
-        error: (error: unknown) => this.books.loadError.set(errorMessage(error)),
+        error: (error: unknown) =>
+          this.snackBar.open(errorMessage(error) ?? 'Could not load the latest version.', 'Close'),
       });
     }
   }

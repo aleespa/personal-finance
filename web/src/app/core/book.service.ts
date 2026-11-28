@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, map, of, switchMap, tap } from 'rxjs';
 
 import { ApiService } from './api.service';
+import { errorMessage } from '../shared/errors';
 import { BookInfo, UpdateInfo, VersionMeta } from './models';
 
 /**
@@ -63,8 +64,19 @@ export class BookService {
           }),
         ),
       ),
+      tap({
+        error: (error: unknown) => {
+          this.meta.set(null);
+          this.loadError.set(errorMessage(error));
+        },
+      }),
       map(() => undefined),
     );
+  }
+
+  /** After a write: show the new latest version and refresh the update list. */
+  afterSave(id: string): Observable<void> {
+    return this.showLatest(id).pipe(tap(() => this.updates.reload()));
   }
 
   clear(): void {

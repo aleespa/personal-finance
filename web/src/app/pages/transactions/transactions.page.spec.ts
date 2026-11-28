@@ -12,9 +12,9 @@ const META: VersionMeta = {
   update: 1,
   as_of: '2025-03-01',
   accounts: [
-    { id: 'Bank A', bank: 'A', type: 'Current', currency: 'GBP', status: 'Active' },
-    { id: 'Old', bank: 'B', type: 'Savings', currency: 'GBP', status: 'Closed' },
-    { id: 'Card', bank: 'C', type: 'Credit Card', currency: 'GBP', status: 'Active' },
+    { id: 'Bank A', uid: null, bank: 'A', type: 'Current', currency: 'GBP', status: 'Active' },
+    { id: 'Old', uid: null, bank: 'B', type: 'Savings', currency: 'GBP', status: 'Closed' },
+    { id: 'Card', uid: null, bank: 'C', type: 'Credit Card', currency: 'GBP', status: 'Active' },
   ],
   date_min: '2025-01-01',
   date_max: '2025-03-01',

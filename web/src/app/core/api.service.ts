@@ -2,7 +2,16 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { BookInfo, UpdateInfo, VersionMeta } from './models';
+import {
+  AccountEntries,
+  AccountIn,
+  AccountsList,
+  BookInfo,
+  EntryIn,
+  TickersList,
+  UpdateInfo,
+  VersionMeta,
+} from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -39,5 +48,85 @@ export class ApiService {
 
   undo(id: string, seq: number): Observable<UpdateInfo> {
     return this.http.post<UpdateInfo>(`/api/books/${id}/updates/${seq}/undo`, null);
+  }
+
+  createBook(name: string): Observable<BookInfo> {
+    return this.http.post<BookInfo>('/api/books', { name });
+  }
+
+  listAccounts(id: string): Observable<AccountsList> {
+    return this.http.get<AccountsList>(`/api/books/${id}/accounts`);
+  }
+
+  addAccount(id: string, base: number | null, account: AccountIn): Observable<UpdateInfo> {
+    return this.http.post<UpdateInfo>(`/api/books/${id}/accounts`, {
+      base_update: base,
+      account,
+    });
+  }
+
+  editAccount(
+    id: string,
+    uid: string,
+    base: number | null,
+    account: AccountIn,
+  ): Observable<UpdateInfo> {
+    return this.http.patch<UpdateInfo>(`/api/books/${id}/accounts/${uid}`, {
+      base_update: base,
+      account,
+    });
+  }
+
+  deleteAccount(
+    id: string,
+    uid: string,
+    base: number | null,
+    withEntries: boolean,
+  ): Observable<UpdateInfo> {
+    const params: Record<string, string> = { with_entries: String(withEntries) };
+    if (base !== null) {
+      params['base_update'] = String(base);
+    }
+    return this.http.delete<UpdateInfo>(`/api/books/${id}/accounts/${uid}`, { params });
+  }
+
+  reorderAccounts(id: string, base: number | null, uids: string[]): Observable<UpdateInfo> {
+    return this.http.put<UpdateInfo>(`/api/books/${id}/accounts/order`, {
+      base_update: base,
+      account_uids: uids,
+    });
+  }
+
+  getEntries(id: string, uid: string): Observable<AccountEntries> {
+    return this.http.get<AccountEntries>(`/api/books/${id}/accounts/${uid}/entries`);
+  }
+
+  saveEntries(
+    id: string,
+    uid: string,
+    base: number | null,
+    entries: EntryIn[],
+    newTickers: Record<string, string | null>,
+  ): Observable<UpdateInfo> {
+    return this.http.put<UpdateInfo>(`/api/books/${id}/accounts/${uid}/entries`, {
+      base_update: base,
+      entries,
+      new_tickers: newTickers,
+    });
+  }
+
+  getTickers(id: string): Observable<TickersList> {
+    return this.http.get<TickersList>(`/api/books/${id}/tickers`);
+  }
+
+  saveTickers(
+    id: string,
+    base: number | null,
+    tickers: Record<string, string | null>,
+  ): Observable<UpdateInfo> {
+    return this.http.put<UpdateInfo>(`/api/books/${id}/tickers`, {
+      base_update: base,
+      tickers,
+    });
   }
 }

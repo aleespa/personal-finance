@@ -42,3 +42,13 @@ export const leaveBookGuard: CanActivateFn = () => {
   inject(BookService).clear();
   return true;
 };
+
+/** The Manage pages always edit the latest Book, so a `?v=` is dropped (replacing the entry). */
+export const dropVersionGuard: CanActivateFn = (_route, state) => {
+  const tree = inject(Router).parseUrl(state.url);
+  if (!('v' in tree.queryParams)) {
+    return true;
+  }
+  delete tree.queryParams['v'];
+  return new RedirectCommand(tree, { replaceUrl: true });
+};

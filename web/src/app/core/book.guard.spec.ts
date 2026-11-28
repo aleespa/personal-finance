@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
+import { ActivatedRouteSnapshot, RedirectCommand, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
 
-import { holdingsGuard, versionLoadedGuard } from './book.guard';
+import { dropVersionGuard, holdingsGuard, versionLoadedGuard } from './book.guard';
 import { BookService } from './book.service';
 import { VersionMeta } from './models';
 
@@ -45,5 +45,22 @@ describe('book guards', () => {
   it('opens the investments tab with holdings', () => {
     TestBed.inject(BookService).meta.set({ ...META, has_holdings: true });
     expect(run(holdingsGuard)).toBe(true);
+  });
+
+  it('drops ?v= on the Manage pages, replacing the history entry', () => {
+    const result = TestBed.runInInjectionContext(() =>
+      dropVersionGuard(route, { url: '/books/abc/manage/tickers?v=1&x=2' } as RouterStateSnapshot),
+    ) as RedirectCommand;
+    expect(result).toBeInstanceOf(RedirectCommand);
+    expect(result.redirectTo.toString()).toBe('/books/abc/manage/tickers?x=2');
+    expect(result.navigationBehaviorOptions?.replaceUrl).toBe(true);
+  });
+
+  it('lets a Manage page without ?v= through', () => {
+    expect(
+      TestBed.runInInjectionContext(() =>
+        dropVersionGuard(route, { url: '/books/abc/manage/tickers' } as RouterStateSnapshot),
+      ),
+    ).toBe(true);
   });
 });

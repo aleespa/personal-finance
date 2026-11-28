@@ -90,6 +90,14 @@ describe('HistoryPage', () => {
     );
   });
 
+  it('links the empty state to adding the first account', async () => {
+    TestBed.inject(BookService).book.set({ ...BOOK, latest_update: null, updates: 0 });
+    const fixture = await setup([]);
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a.add-first');
+    expect(link?.textContent).toContain('Add your first account');
+    expect(link?.getAttribute('href')).toBe('/books/abc/manage/accounts');
+  });
+
   it('keeps the undone rows under the empty state', async () => {
     TestBed.inject(BookService).book.set({ ...BOOK, latest_update: null });
     const fixture = await setup([update(1, { undone: true })]);
