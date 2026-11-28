@@ -28,9 +28,14 @@ import {
 import { routeParam } from '../../core/route-param';
 import { ThemeService } from '../../core/theme.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
-import { parseIsoDate, toNaiveIso } from '../../shared/dates';
+import { parseIsoDate, toIsoDate, toNaiveIso } from '../../shared/dates';
 import { errorMessage } from '../../shared/errors';
-import { formatGbpPence, formatIsoDate, formatSignedGbpPence } from '../../shared/format';
+import {
+  formatDmy,
+  formatGbpPence,
+  formatIsoDate,
+  formatSignedGbpPence,
+} from '../../shared/format';
 import { gridTheme } from '../../shared/grid-theme';
 
 /** One editable row. Trade fields are blank (''/null) on a plain balance entry. */
@@ -172,6 +177,35 @@ export class EntriesEditorPage {
   /** The "balance from amount" input. */
   protected readonly amount = signal<number | null>(null);
   private counter = 0;
+  /** YYYY-MM-DD, or '' for "up to the latest entry". */
+  protected readonly coveredTo = signal('');
+  protected readonly coveredFrom = signal('');
+  /** Messages under the coverage inputs, by field. */
+  protected readonly coverageErrors = signal<Record<string, string[]>>({});
+
+  protected readonly coverageLine = computed(() => {
+    const blocks = this.data()?.blocks ?? [];
+    const through = this.data()?.covered_through;
+    if (blocks.length === 0 || !through) {
+      return 'Not covered yet';
+    }
+    const sorted = [...blocks].sort((a, b) => a.start.localeCompare(b.start));
+    let gaps = 0;
+    let end = sorted[0].end;
+    for (const block of sorted.slice(1)) {
+      if (block.start > addDay(end)) {
+        gaps++;
+      }
+      if (block.end > end) {
+        end = block.end;
+      }
+    }
+    const n = sorted.length;
+    return (
+      `Covered ${formatDmy(sorted[0].start)} – ${formatDmy(through)} · ${n} ${n === 1 ? 'block' : 'blocks'}` +
+      (gaps ? ` · ${gaps} ${gaps === 1 ? 'gap' : 'gaps'}` : '')
+    );
+  });
 
   /**
    * Investment accounts take trades; another account shows them too when it
@@ -252,13 +286,20 @@ export class EntriesEditorPage {
   });
 
   hasUnsavedChanges(): boolean {
-    return this.entriesChanged() || Object.keys(this.typedTickers()).length > 0;
+    return (
+      this.entriesChanged() ||
+      this.coveredTo() !== '' ||
+      this.coveredFrom() !== '' ||
+      Object.keys(this.typedTickers()).length > 0
+    );
   }
 
   protected readonly summary = computed(() => {
     const { added, changed, deleted } = this.counts();
     const tickers = Object.keys(this.typedTickers()).length;
+    const coverage = this.coveredTo() !== '' || this.coveredFrom() !== '';
     const parts = [
+      coverage ? 'coverage' : '',
       added ? `${added} added` : '',
       changed ? `${changed} changed` : '',
       deleted ? `${deleted} deleted` : '',
@@ -420,6 +461,9 @@ export class EntriesEditorPage {
         this.stale.set(false);
         this.newTickers.set({});
         this.amount.set(null);
+        this.coveredTo.set('');
+        this.coveredFrom.set('');
+        this.coverageErrors.set({});
       },
       error: (error: unknown) => {
         this.formErrors.set([errorMessage(error) ?? 'Could not load the entries.']);
@@ -480,6 +524,10 @@ export class EntriesEditorPage {
       (r) => r.date < row.date || (r.date === row.date && order.indexOf(r.key) > mine),
     );
     return index === -1 ? rows.length : index;
+  }
+
+  protected dateValue(event: Event): string {
+    return (event.target as HTMLInputElement).value;
   }
 
   protected select(key: string | null): void {
@@ -573,12 +621,27 @@ export class EntriesEditorPage {
       this.unknownIsins().map((isin) => [isin, typed[isin]?.trim() || null]),
     );
     // With only tickers typed, the entries endpoint would have nothing to save.
-    const request = this.entriesChanged()
-      ? this.api.saveEntries(this.bookId, this.uid, data.base_update, sent.map(toEntry), newTickers)
-      : this.api.saveTickers(this.bookId, data.base_update, this.typedTickers());
+    const coverage = {
+      ...(this.coveredFrom() && data.blocks.length === 0
+        ? { covered_from: this.coveredFrom() }
+        : {}),
+      ...(this.coveredTo() ? { covered_to: this.coveredTo() } : {}),
+    };
+    const request =
+      this.entriesChanged() || Object.keys(coverage).length > 0
+        ? this.api.saveEntries(
+            this.bookId,
+            this.uid,
+            data.base_update,
+            sent.map(toEntry),
+            newTickers,
+            coverage,
+          )
+        : this.api.saveTickers(this.bookId, data.base_update, this.typedTickers());
     this.saving.set(true);
     this.fieldErrors.set(new Map());
     this.formErrors.set([]);
+    this.coverageErrors.set({});
     this.stale.set(false);
     request.subscribe({
       next: () => {
@@ -636,7 +699,12 @@ export class EntriesEditorPage {
     }
     const byRow = new Map<string, Record<string, string[]>>();
     const form: string[] = [];
+    const coverage: Record<string, string[]> = {};
     for (const { loc, msg } of detail as FieldError[]) {
+      if (loc[1] === 'covered_to' || loc[1] === 'covered_from') {
+        (coverage[loc[1]] ??= []).push(msg);
+        continue;
+      }
       const row = loc[1] === 'entries' && typeof loc[2] === 'number' ? sent[loc[2]] : undefined;
       if (!row) {
         const ticker = (loc[1] === 'new_tickers' || loc[1] === 'tickers') && loc[2] !== undefined;
@@ -650,6 +718,7 @@ export class EntriesEditorPage {
     }
     this.fieldErrors.set(byRow);
     this.formErrors.set(form);
+    this.coverageErrors.set(coverage);
   }
 
   private clearError(key: string, field: string): void {
@@ -662,6 +731,13 @@ export class EntriesEditorPage {
     next.set(key, rest);
     this.fieldErrors.set(next);
   }
+}
+
+/** The day after an ISO date. */
+function addDay(value: string): string {
+  const date = parseIsoDate(value);
+  date.setDate(date.getDate() + 1);
+  return toIsoDate(date);
 }
 
 /** The column a 422 location (after the row index) points at. */

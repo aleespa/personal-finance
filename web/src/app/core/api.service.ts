@@ -107,11 +107,30 @@ export class ApiService {
     base: number | null,
     entries: EntryIn[],
     newTickers: Record<string, string | null>,
+    coverage: { covered_from?: string; covered_to?: string } = {},
   ): Observable<UpdateInfo> {
     return this.http.put<UpdateInfo>(`/api/books/${id}/accounts/${uid}/entries`, {
       base_update: base,
       entries,
       new_tickers: newTickers,
+      ...coverage,
+    });
+  }
+
+  /** Dates are YYYY-MM-DD. */
+  declareCoverage(
+    id: string,
+    uid: string,
+    base: number | null,
+    start: string,
+    end: string,
+    confirm: boolean,
+  ): Observable<UpdateInfo> {
+    return this.http.post<UpdateInfo>(`/api/books/${id}/accounts/${uid}/coverage`, {
+      base_update: base,
+      start,
+      end,
+      confirm,
     });
   }
 

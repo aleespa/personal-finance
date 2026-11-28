@@ -25,7 +25,37 @@
     </div>
   }
 
-  @if (data()) {
+  @if (data(); as d) {
+    <div class="coverage-bar">
+      <p class="coverage">{{ coverageLine() }}</p>
+      @if (d.blocks.length === 0) {
+        <label class="cover-field">
+          <span>Covered from</span>
+          <input
+            type="date"
+            name="covered_from"
+            [value]="coveredFrom()"
+            (input)="coveredFrom.set(dateValue($event))"
+          />
+        </label>
+        @for (message of coverageErrors()['covered_from'] ?? []; track message) {
+          <span class="field-error covered-from-error">{{ message }}</span>
+        }
+      }
+      <label class="cover-field">
+        <span>Covered to</span>
+        <input
+          type="date"
+          name="covered_to"
+          [value]="coveredTo()"
+          (input)="coveredTo.set(dateValue($event))"
+        />
+      </label>
+      <span class="hint">Leave empty to cover up to the latest entry.</span>
+      @for (message of coverageErrors()['covered_to'] ?? []; track message) {
+        <span class="field-error covered-to-error">{{ message }}</span>
+      }
+    </div>
     <div class="toolbar">
       <button matButton="tonal" type="button" class="add" (click)="add()">
         <mat-icon>add</mat-icon>Add entry

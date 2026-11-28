@@ -23,6 +23,9 @@ function item(over: Partial<AccountListItem>): AccountListItem {
     closed: false,
     closed_date: null,
     entries: 3,
+    covered_through: '2025-03-01',
+    gaps: 0,
+    gap_days: 0,
     ...over,
   };
 }
@@ -31,8 +34,14 @@ const LIST: AccountsList = {
   base_update: 4,
   accounts: [
     item({}),
-    item({ uid: 'u2', account_id: 'Bank B', closed: true, entries: 2 }),
-    item({ uid: 'u3', account_id: 'Bank C', closed: true, closed_date: '2025-06-30' }),
+    item({ uid: 'u2', account_id: 'Bank B', closed: true, entries: 2, gaps: 2, gap_days: 40 }),
+    item({
+      uid: 'u3',
+      account_id: 'Bank C',
+      closed: true,
+      closed_date: '2025-06-30',
+      covered_through: null,
+    }),
   ],
 };
 
@@ -102,6 +111,65 @@ describe('ManageAccountsPage', () => {
     ]);
     expect(rows[0].querySelector('.up')).toBeNull();
     expect(rows[2].querySelector('.down')).toBeNull();
+  });
+
+  it('shows Covered to and Gaps columns', async () => {
+    const fixture = await setup();
+    const rows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row'),
+    );
+    expect(rows.map((r) => r.querySelector('.covered')?.textContent?.trim())).toEqual([
+      '01/03/2025',
+      '01/03/2025',
+      '—',
+    ]);
+    expect(rows.map((r) => r.querySelector('.gaps')?.textContent?.trim())).toEqual([
+      '0',
+      '2 (40 days)',
+      '0',
+    ]);
+  });
+
+  it('declares coverage, confirms a replacement, then resends with confirm and reloads', async () => {
+    const fixture = await setup();
+    (
+      fixture.nativeElement.querySelector('tr.account-row button.declare') as HTMLButtonElement
+    ).click();
+    await settle(fixture);
+    const save = () => overlay().querySelector('button.save') as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+    const type = (name: string, value: string) => {
+      const input = overlay().querySelector(`[name="${name}"]`) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('start', '2025-01-01');
+    type('end', '2025-02-01');
+    await settle(fixture);
+    expect(save().disabled).toBe(false);
+    save().click();
+    const first = http.expectOne('/api/books/a/accounts/u1/coverage');
+    expect(first.request.body).toEqual({
+      base_update: 4,
+      start: '2025-01-01',
+      end: '2025-02-01',
+      confirm: false,
+    });
+    first.flush(
+      {
+        detail:
+          'Bank A: 01/01/2025 to 01/02/2025 is already covered. Declaring it replaces 2 entries.',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle(fixture);
+    expect(overlay().textContent).toContain('Declaring it replaces 2 entries.');
+    (overlay().querySelector('button.confirm') as HTMLButtonElement).click();
+    const second = await vi.waitFor(() => http.expectOne('/api/books/a/accounts/u1/coverage'));
+    expect(second.request.body.confirm).toBe(true);
+    second.flush({ seq: 5 });
+    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
+    http.expectOne('/api/books/a/accounts').flush(LIST);
   });
 
   it('adds an account with the dialog values and base_update', async () => {

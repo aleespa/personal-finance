@@ -12,6 +12,8 @@ import { routeParam } from '../../core/route-param';
 import { AccountIn, AccountListItem, AccountsList, STALE_MESSAGE } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage } from '../../shared/errors';
+import { formatDmy } from '../../shared/format';
+import { DeclareCoverageData, DeclareCoverageDialog } from './declare-coverage.dialog';
 import {
   AccountFormData,
   AccountFormDialog,
@@ -67,6 +69,35 @@ export class ManageAccountsPage {
       return 'Active';
     }
     return account.closed_date ? `Closed ${account.closed_date}` : 'Closed (at last entry)';
+  }
+
+  protected dmy(value: string | null): string {
+    return value ? formatDmy(value) : '—';
+  }
+
+  protected gaps(account: AccountListItem): string {
+    return account.gaps ? `${account.gaps} (${account.gap_days} days)` : '0';
+  }
+
+  protected declare(account: AccountListItem): void {
+    this.dialog
+      .open<DeclareCoverageDialog, DeclareCoverageData, true | 'reload'>(DeclareCoverageDialog, {
+        data: {
+          bookId: this.bookId,
+          base: this.base,
+          uid: account.uid,
+          accountId: account.account_id,
+        },
+        disableClose: true,
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (result === true) {
+          this.saved();
+        } else if (result === 'reload') {
+          this.reloadStale();
+        }
+      });
   }
 
   protected add(): void {

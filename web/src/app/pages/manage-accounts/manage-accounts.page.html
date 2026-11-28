@@ -28,6 +28,8 @@
             <th>Currency</th>
             <th>Status</th>
             <th class="num">Entries</th>
+            <th>Covered to</th>
+            <th>Gaps</th>
             <th><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
@@ -46,6 +48,8 @@
               <td>{{ account.currency }}</td>
               <td class="status">{{ status(account) }}</td>
               <td class="num">{{ account.entries }}</td>
+              <td class="covered">{{ dmy(account.covered_through) }}</td>
+              <td class="gaps">{{ gaps(account) }}</td>
               <td class="actions">
                 @if (!first) {
                   <button matIconButton class="up" aria-label="Move up" (click)="move(i, -1)">
@@ -65,6 +69,14 @@
                 >
                   <mat-icon>list</mat-icon>
                 </a>
+                <button
+                  matIconButton
+                  class="declare"
+                  aria-label="Declare coverage"
+                  (click)="declare(account)"
+                >
+                  <mat-icon>event_available</mat-icon>
+                </button>
                 <button matIconButton class="edit" aria-label="Edit" (click)="edit(account)">
                   <mat-icon>edit</mat-icon>
                 </button>

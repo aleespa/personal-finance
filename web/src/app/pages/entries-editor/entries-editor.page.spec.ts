@@ -57,6 +57,10 @@ const ENTRIES: AccountEntries = {
       trade: null,
     },
   ],
+  blocks: [
+    { start: '2025-01-01', end: '2025-03-01', assumed: false, update: 1, vintage: '2025-03-01' },
+  ],
+  covered_through: '2025-03-01',
   tickers: {},
 };
 
@@ -88,6 +92,10 @@ const BROKER: AccountEntries = {
       },
     },
   ],
+  blocks: [
+    { start: '2025-01-01', end: '2025-03-01', assumed: false, update: 1, vintage: '2025-03-01' },
+  ],
+  covered_through: '2025-03-01',
   tickers: { XX0000000001: 'ONE.L' },
 };
 
@@ -148,6 +156,8 @@ describe('EntriesEditorPage', () => {
     };
   }
 
+  const setup2 = setup;
+
   /** Grid rows in display order. */
   function rows(element: HTMLElement): Element[] {
     return Array.from(element.querySelectorAll('.ag-row[row-id]')).sort(
@@ -179,6 +189,75 @@ describe('EntriesEditorPage', () => {
     ]);
     expect(headers(element)).toEqual(['date', 'balance', 'change', 'description']);
     expect(element.querySelector('h1')?.textContent).toContain('Bank A');
+  });
+
+  it('shows the coverage line, with gaps', async () => {
+    const { element } = await setup();
+    expect(element.querySelector('.coverage')?.textContent?.trim()).toBe(
+      'Covered 01/01/2025 – 01/03/2025 · 1 block',
+    );
+    const gappy = await setup2({
+      ...ENTRIES,
+      blocks: [
+        { start: '2025-01-01', end: '2025-01-31', assumed: false, update: 1, vintage: null },
+        { start: '2025-02-01', end: '2025-02-10', assumed: false, update: 2, vintage: null },
+        { start: '2025-03-01', end: '2025-03-05', assumed: true, update: null, vintage: null },
+      ],
+      covered_through: '2025-03-05',
+    });
+    expect(gappy.element.querySelector('.coverage')?.textContent?.trim()).toBe(
+      'Covered 01/01/2025 – 05/03/2025 · 3 blocks · 1 gap',
+    );
+  });
+
+  it('shows Covered from only when there are no blocks', async () => {
+    const { element } = await setup();
+    expect(element.querySelector('input[name="covered_to"]')).not.toBeNull();
+    expect(element.querySelector('input[name="covered_from"]')).toBeNull();
+    const none = await setup2({ ...ENTRIES, entries: [], blocks: [], covered_through: null });
+    expect(none.element.querySelector('.coverage')?.textContent?.trim()).toBe('Not covered yet');
+    expect(none.element.querySelector('input[name="covered_from"]')).not.toBeNull();
+  });
+
+  it('sends covered_to as a date-only value and counts it as a change', async () => {
+    const { fixture, editor, element } = await setup();
+    expect(editor.hasUnsavedChanges()).toBe(false);
+    const input = element.querySelector('input[name="covered_to"]') as HTMLInputElement;
+    input.value = '2025-04-30';
+    input.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(editor.hasUnsavedChanges()).toBe(true);
+    click(element, 'button.save');
+    const request = http.expectOne(URL);
+    expect(request.request.body.covered_to).toBe('2025-04-30');
+    expect(request.request.body.covered_from).toBeUndefined();
+    request.flush({ seq: 5 });
+    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
+    await vi.waitFor(() => http.expectOne(URL).flush(ENTRIES));
+  });
+
+  it('shows a covered_to 422 under the input', async () => {
+    const { fixture, element } = await setup();
+    const input = element.querySelector('input[name="covered_to"]') as HTMLInputElement;
+    input.value = '2025-01-01';
+    input.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    click(element, 'button.save');
+    http.expectOne(URL).flush(
+      {
+        detail: [
+          {
+            loc: ['body', 'covered_to'],
+            msg: "Covered to can't be before the latest entry (01/03/2025).",
+          },
+        ],
+      },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await settle(fixture);
+    expect(element.querySelector('.covered-to-error')?.textContent).toContain(
+      "Covered to can't be before the latest entry",
+    );
   });
 
   it('shows trade columns on investment accounts', async () => {

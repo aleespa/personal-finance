@@ -176,6 +176,10 @@ export interface AccountOut extends AccountIn {
 
 export interface AccountListItem extends AccountOut {
   entries: number;
+  /** YYYY-MM-DD; null when no block covers the account. */
+  covered_through: string | null;
+  gaps: number;
+  gap_days: number;
 }
 
 export interface AccountsList {
@@ -217,6 +221,9 @@ export interface AccountEntries {
   base_update: number | null;
   account: AccountOut;
   entries: EntryOut[];
+  blocks: CoverageBlock[];
+  /** YYYY-MM-DD; null when no block covers the account. */
+  covered_through: string | null;
   /** ISIN to Yahoo Finance name. */
   tickers: Record<string, string>;
 }

@@ -132,3 +132,31 @@ input.amount {
     }
   }
 }
+
+.coverage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+
+  .coverage {
+    margin: 0;
+    font: var(--mat-sys-body-medium);
+  }
+
+  .cover-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hint {
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  .field-error {
+    color: var(--mat-sys-error);
+    font: var(--mat-sys-body-small);
+  }
+}
