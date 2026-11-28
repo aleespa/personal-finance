@@ -18,22 +18,37 @@ export const bookResolver: ResolveFn<boolean | RedirectCommand> = (route, state)
   const id = route.params['bookId'] as string;
   const requested = route.queryParams['v'] as string | undefined;
 
+  const withoutV = () => {
+    const tree = router.parseUrl(state.url);
+    delete tree.queryParams['v'];
+    return new RedirectCommand(tree);
+  };
+  if (requested !== undefined && !/^[1-9]\d*$/.test(requested)) {
+    return of(withoutV());
+  }
+
+  // Set the Book and its version together, so nothing sees a mix of the two.
   return api.getBook(id).pipe(
-    tap((book) => books.book.set(book)),
     switchMap((book) => {
       const seq = requested === undefined ? book.latest_update : Number(requested);
       if (seq === null) {
+        books.book.set(book);
         books.meta.set(null);
         return of<boolean | RedirectCommand>(true);
       }
       return api.versionMeta(id, seq).pipe(
-        tap((meta) => books.meta.set(meta)),
+        tap((meta) => {
+          books.book.set(book);
+          books.meta.set(meta);
+        }),
         map((): boolean | RedirectCommand => true),
         catchError((error: unknown) => {
-          if (requested !== undefined && error instanceof HttpErrorResponse && error.status === 409) {
-            const tree = router.parseUrl(state.url);
-            delete tree.queryParams['v'];
-            return of(new RedirectCommand(tree));
+          if (
+            requested !== undefined &&
+            error instanceof HttpErrorResponse &&
+            error.status === 409
+          ) {
+            return of(withoutV());
           }
           return throwError(() => error);
         }),

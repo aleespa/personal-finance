@@ -36,3 +36,9 @@ export function guardAsResolver(guard: CanActivateFn): ResolveFn<boolean | Redir
     return result === true || result === false ? result : new RedirectCommand(result);
   };
 }
+
+/** Leaving a Book (the Books list, a new Book) drops its state from the toolbar. */
+export const leaveBookGuard: CanActivateFn = () => {
+  inject(BookService).clear();
+  return true;
+};

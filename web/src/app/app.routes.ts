@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 
-import { guardAsResolver, holdingsGuard, versionLoadedGuard } from './core/book.guard';
+import { guardAsResolver, holdingsGuard, leaveBookGuard, versionLoadedGuard } from './core/book.guard';
 import { bookResolver } from './core/book.resolver';
 
 // Guards run before resolvers, so these checks run as resolvers: they have to
@@ -14,11 +14,13 @@ export const routes: Routes = [
   {
     path: 'books',
     pathMatch: 'full',
+    canActivate: [leaveBookGuard],
     title: 'Books · Personal Finance',
     loadComponent: () => import('./pages/books/books.page').then((m) => m.BooksPage),
   },
   {
     path: 'books/new',
+    canActivate: [leaveBookGuard],
     title: 'New Book · Personal Finance',
     loadComponent: () => import('./pages/new-book/new-book.page').then((m) => m.NewBookPage),
   },

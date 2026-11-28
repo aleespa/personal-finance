@@ -1,9 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { App } from './app';
+import { leaveBookGuard } from './core/book.guard';
 import { BookService } from './core/book.service';
 import { BookInfo, VersionMeta } from './core/models';
 
@@ -30,7 +31,11 @@ describe('App', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([{ path: 'books', canActivate: [leaveBookGuard], children: [] }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
   });
 
@@ -61,12 +66,7 @@ describe('App', () => {
 
   it('hides the investments tab when there are no holdings', async () => {
     load(META);
-    expect(tabLabels(await render())).toEqual([
-      'Overview',
-      'Accounts',
-      'Transactions',
-      'History',
-    ]);
+    expect(tabLabels(await render())).toEqual(['Overview', 'Accounts', 'Transactions', 'History']);
   });
 
   it('shows the investments tab with holdings', async () => {
@@ -92,5 +92,23 @@ describe('App', () => {
       'Viewing this Book as of 01/03/2025 (update #1). Read-only.',
     );
     expect(banner?.textContent).toContain('Go to latest');
+  });
+
+  it('drops the tabs, picker and banner on the Books list', async () => {
+    load({ ...META, update: 1 });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .match('/api/books/abc/updates')
+      .forEach((r) => r.flush([]));
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.banner')).not.toBeNull();
+
+    await TestBed.inject(Router).navigateByUrl('/books');
+    await fixture.whenStable();
+    expect(tabLabels(element)).toEqual([]);
+    expect(element.querySelector('.banner')).toBeNull();
+    expect(element.querySelector('.version-picker')).toBeNull();
   });
 });

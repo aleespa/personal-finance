@@ -97,4 +97,23 @@ describe('bookResolver', () => {
     expect(books.meta()).toBeNull();
     expect(books.book()?.id).toBe('abc');
   });
+
+  it('treats a v that is not a positive integer as absent', () => {
+    const result = resolve('abc');
+    http.expectNone('/api/books/abc');
+    const value = result();
+    expect(value instanceof RedirectCommand).toBe(true);
+    expect(String((value as RedirectCommand).redirectTo)).toBe('/books/abc/overview');
+  });
+
+  it('keeps the previous Book until the new version has loaded', () => {
+    const books = TestBed.inject(BookService);
+    const old = { ...BOOK, id: 'old' };
+    books.book.set(old);
+    resolve();
+    http.expectOne('/api/books/abc').flush(BOOK);
+    expect(books.book()).toEqual(old);
+    http.expectOne('/api/books/abc/versions/3/meta').flush(META);
+    expect(books.book()).toEqual(BOOK);
+  });
 });
