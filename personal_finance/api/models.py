@@ -1,7 +1,9 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from uuid import UUID
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class AccountInfo(BaseModel):
@@ -12,8 +14,41 @@ class AccountInfo(BaseModel):
     status: str
 
 
-class WorkbookMeta(BaseModel):
-    id: str
+class BookCreate(BaseModel):
+    name: str = Field(min_length=1)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name must not be blank.")
+        return value
+
+
+class BookInfo(BaseModel):
+    id: UUID
+    name: str
+    created_at: datetime
+    latest_update: Optional[int]
+    updates: int
+
+
+class UpdateInfo(BaseModel):
+    seq: int
+    kind: str
+    summary: str
+    created_at: datetime
+    as_of: date
+    undone: bool
+    has_file: bool
+    can_undo: bool
+
+
+class VersionMeta(BaseModel):
+    book_id: UUID
+    update: int
+    as_of: date
     accounts: list[AccountInfo]
     date_min: date
     date_max: date

@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.figures import holdings_analysis
+from tests.book_fixtures import simple_sheets
+from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 DEMO = Path("data/demo_data.xlsx")
@@ -22,24 +24,8 @@ def workbook_bytes(sheets: dict[str, pd.DataFrame]) -> bytes:
     return buffer.getvalue()
 
 
-def simple_sheets() -> dict[str, pd.DataFrame]:
-    """One current account and no Holdings sheet."""
-    return {
-        "Accounts": pd.DataFrame(
-            [{"Account id": "Bank A", "Bank": "Northbank", "Type": "Current", "Currency": "GBP"}]
-        ),
-        "Bank A": pd.DataFrame(
-            {
-                "Date": ["01/01/2025", "01/02/2025", "01/03/2025"],
-                "Balance": [100.0, 150.0, 120.0],
-                "Transaction number": [1, 2, 3],
-            }
-        ),
-    }
-
-
 def upload(client: TestClient, content: bytes, name: str = "book.xlsx"):
-    return client.post("/api/workbooks", files={"file": (name, content)})
+    return client.post("/api/books/from-workbook", files={"file": (name, content)})
 
 
 def fake_download(tickers):
@@ -56,11 +42,13 @@ def fake_download(tickers):
 class DemoWorkbookTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.client = TestClient(create_app(frontend_dir=None))
+        reset_database().dispose()
+        cls.client = TestClient(create_app(frontend_dir=None, database_url=test_database_url()))
         response = upload(cls.client, DEMO.read_bytes())
         assert response.status_code == 201, response.text
-        cls.meta = response.json()
-        cls.base = f"/api/workbooks/{cls.meta['id']}"
+        cls.addClassCleanup(cls.client.app.state.books.engine.dispose)
+        cls.base = f"/api/books/{response.json()['id']}/versions/1"
+        cls.meta = cls.client.get(f"{cls.base}/meta").json()
 
     def setUp(self):
         holdings_analysis._PRICE_CACHE.clear()
@@ -178,8 +166,13 @@ class DemoWorkbookTests(unittest.TestCase):
 
 
 class UploadTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        reset_database().dispose()
+
     def setUp(self):
-        self.client = TestClient(create_app(frontend_dir=None))
+        self.client = TestClient(create_app(frontend_dir=None, database_url=test_database_url()))
+        self.addCleanup(self.client.app.state.books.engine.dispose)
 
     def test_validation_error(self):
         sheets = simple_sheets()
@@ -196,22 +189,24 @@ class UploadTests(unittest.TestCase):
     def test_without_holdings(self):
         response = upload(self.client, workbook_bytes(simple_sheets()))
         self.assertEqual(response.status_code, 201)
-        meta = response.json()
-        self.assertFalse(meta["has_holdings"])
-        base = f"/api/workbooks/{meta['id']}"
+        base = f"/api/books/{response.json()['id']}/versions/1"
+        self.assertFalse(self.client.get(f"{base}/meta").json()["has_holdings"])
         self.assertIsNone(self.client.get(f"{base}/summary").json()["unrealized_gains"])
         for chart in ["holdings-pnl", "holdings-correlation", "holdings-evolution"]:
             with self.subTest(chart=chart):
                 self.assertEqual(self.client.get(f"{base}/charts/{chart}").status_code, 409)
 
-    def test_new_upload_replaces_old(self):
+    def test_each_workbook_makes_its_own_book(self):
         first = upload(self.client, workbook_bytes(simple_sheets())).json()["id"]
         second = upload(self.client, workbook_bytes(simple_sheets())).json()["id"]
-        self.assertEqual(self.client.get(f"/api/workbooks/{first}/summary").status_code, 404)
-        self.assertEqual(self.client.get(f"/api/workbooks/{second}/summary").status_code, 200)
+        self.assertNotEqual(first, second)
+        for book in (first, second):
+            self.assertEqual(self.client.get(f"/api/books/{book}/versions/1/summary").status_code, 200)
 
-    def test_unknown_workbook(self):
-        response = self.client.get("/api/workbooks/does-not-exist/charts/account-line")
+    def test_unknown_book_is_404(self):
+        response = self.client.get(
+            "/api/books/00000000-0000-0000-0000-000000000000/versions/1/charts/account-line"
+        )
         self.assertEqual(response.status_code, 404)
 
 

@@ -8,21 +8,43 @@ from typing import Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
+from personal_finance.api.books_routes import router as books_router
 from personal_finance.api.routes import router
-from personal_finance.api.store import WorkbookStore
+from personal_finance.api.versions import VersionCache
+from personal_finance.books.repository import BookNotFound, BookRepository, InvalidClosure
+from personal_finance.db import migrate
+from personal_finance.db.session import database_url, make_engine
 from personal_finance.paths import PROJECT_ROOT
 
 FRONTEND_DIR = PROJECT_ROOT / "web" / "dist" / "web" / "browser"
 
 
-def create_app(frontend_dir: Optional[Path] = FRONTEND_DIR) -> FastAPI:
+def create_app(
+    frontend_dir: Optional[Path] = FRONTEND_DIR, database_url: Optional[str] = None
+) -> FastAPI:
     app = FastAPI(title="Personal Finance")
-    app.state.store = WorkbookStore()
+    # make_engine doesn't connect until the first query.
+    app.state.books = BookRepository(make_engine(database_url or _default_database_url()))
+    app.state.versions = VersionCache(app.state.books)
+
+    @app.exception_handler(BookNotFound)
+    def book_not_found(request, exc):
+        return JSONResponse({"detail": "Book not found."}, status_code=404)
+
+    @app.exception_handler(InvalidClosure)
+    def invalid_closure(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    app.include_router(books_router, prefix="/api")
     app.include_router(router, prefix="/api")
     _mount_frontend(app, frontend_dir)
     return app
+
+
+def _default_database_url() -> str:
+    return database_url()
 
 
 def _mount_frontend(app: FastAPI, frontend_dir: Optional[Path]) -> None:
@@ -61,6 +83,7 @@ def main() -> None:
         threading.Thread(
             target=_open_when_ready, args=(host, args.port), daemon=True
         ).start()
+    migrate.upgrade(database_url())
     uvicorn.run(create_app(), host=host, port=args.port)
 
 

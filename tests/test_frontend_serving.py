@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 
+DUMMY_URL = "postgresql+psycopg://x:x@127.0.0.1:1/x"
+
 
 class FrontendServingTests(unittest.TestCase):
     def setUp(self):
@@ -15,7 +17,7 @@ class FrontendServingTests(unittest.TestCase):
         (self.dist / "index.html").write_text("<app-root>index</app-root>")
         (self.dist / "main.js").write_text("console.log('main')")
         (Path(self._tmp.name) / "secret.txt").write_text("outside")
-        self.client = TestClient(create_app(frontend_dir=self.dist))
+        self.client = TestClient(create_app(frontend_dir=self.dist, database_url=DUMMY_URL))
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -39,7 +41,7 @@ class FrontendServingTests(unittest.TestCase):
         self.assertNotIn("outside", response.text)
 
     def test_missing_build_shows_instructions(self):
-        client = TestClient(create_app(frontend_dir=Path(self._tmp.name) / "missing"))
+        client = TestClient(create_app(frontend_dir=Path(self._tmp.name) / "missing", database_url=DUMMY_URL))
         self.assertIn("npm run build", client.get("/").text)
 
 

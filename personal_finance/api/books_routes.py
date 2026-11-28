@@ -1,0 +1,132 @@
+import io
+from pathlib import PurePath
+from typing import Annotated, Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile
+from python_calamine import CalamineError
+
+from personal_finance.api.models import BookCreate, BookInfo, UpdateInfo
+from personal_finance.books.repository import (
+    BookRepository,
+    BookRow,
+    NotLatestUpdate,
+    UpdateRow,
+    VersionNotFound,
+)
+from personal_finance.books.seed import content_from_workbook
+from personal_finance.data import read_workbook
+from personal_finance.schemas import WorkbookValidationError
+
+# Sync endpoints run in FastAPI's thread pool. BookNotFound is turned into a
+# 404 by an exception handler in main.py.
+router = APIRouter()
+
+
+def _book_info(book: BookRow) -> BookInfo:
+    return BookInfo(
+        id=book.id, name=book.name, created_at=book.created_at,
+        latest_update=book.latest_update, updates=book.updates,
+    )
+
+
+def _update_info(update: UpdateRow, latest: Optional[int]) -> UpdateInfo:
+    return UpdateInfo(
+        seq=update.seq, kind=update.kind, summary=update.summary, created_at=update.created_at,
+        as_of=update.as_of, undone=update.undone, has_file=update.file_name is not None,
+        can_undo=not update.undone and update.seq == latest,
+    )
+
+
+def _repo(request: Request) -> BookRepository:
+    return request.app.state.books
+
+
+@router.get("/books")
+def list_books(request: Request) -> list[BookInfo]:
+    return [_book_info(b) for b in _repo(request).list_books()]
+
+
+@router.post("/books", status_code=201)
+def create_book(request: Request, body: BookCreate) -> BookInfo:
+    return _book_info(_repo(request).create_book(body.name))
+
+
+@router.post("/books/from-workbook", status_code=201)
+def create_book_from_workbook(
+    request: Request, file: UploadFile, name: Annotated[Optional[str], Form()] = None
+) -> BookInfo:
+    data = file.file.read()
+    try:
+        sheets = read_workbook(io.BytesIO(data))
+    except CalamineError:
+        raise HTTPException(422, "Could not read the file as an Excel workbook.")
+    try:
+        seed = content_from_workbook(sheets)
+    except WorkbookValidationError as error:
+        # The messages already name the sheet, column and row.
+        raise HTTPException(422, str(error))
+
+    filename = file.filename or "workbook.xlsx"
+    book_name = (name or "").strip() or PurePath(filename).stem or "Book"
+    repo = _repo(request)
+    book = repo.create_book(book_name)
+    try:
+        repo.apply_update(book.id, "seed", seed.summary, seed.content, file=(filename, data))
+        return _book_info(repo.get_book(book.id))
+    except BaseException:
+        repo.delete_book(book.id)
+        raise
+
+
+@router.get("/books/{book_id}")
+def get_book(request: Request, book_id: UUID) -> BookInfo:
+    return _book_info(_repo(request).get_book(book_id))
+
+
+@router.patch("/books/{book_id}")
+def rename_book(request: Request, book_id: UUID, body: BookCreate) -> BookInfo:
+    return _book_info(_repo(request).rename_book(book_id, body.name))
+
+
+@router.delete("/books/{book_id}", status_code=204)
+def delete_book(request: Request, book_id: UUID) -> Response:
+    _repo(request).delete_book(book_id)
+    request.app.state.versions.forget(book_id)
+    return Response(status_code=204)
+
+
+@router.get("/books/{book_id}/updates")
+def list_updates(request: Request, book_id: UUID) -> list[UpdateInfo]:
+    repo = _repo(request)
+    updates = repo.list_updates(book_id)
+    latest = repo.get_book(book_id).latest_update
+    return [_update_info(u, latest) for u in updates]
+
+
+@router.post("/books/{book_id}/updates/{seq}/undo")
+def undo_update(request: Request, book_id: UUID, seq: int) -> UpdateInfo:
+    repo = _repo(request)
+    try:
+        update = repo.undo(book_id, seq)
+    except NotLatestUpdate:
+        raise HTTPException(409, "Only the latest update can be undone.")
+    except VersionNotFound:
+        raise HTTPException(409, "This version doesn't exist or was undone.")
+    finally:
+        request.app.state.versions.forget(book_id)
+    return _update_info(update, repo.get_book(book_id).latest_update)
+
+
+@router.get("/books/{book_id}/updates/{seq}/file")
+def update_file(request: Request, book_id: UUID, seq: int) -> Response:
+    try:
+        file_name, data = _repo(request).update_file(book_id, seq)
+    except VersionNotFound:
+        raise HTTPException(404, "This update has no file.")
+    safe = file_name.replace('"', "'")
+    return Response(
+        data,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{safe}"'},
+    )

@@ -1,11 +1,10 @@
-import io
 from datetime import date
+from uuid import UUID
 from typing import Annotated, Literal, Optional
 
 import pandas as pd
 import plotly.graph_objects as go
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
-from python_calamine import CalamineError
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from personal_finance.account_stats import STALE_AFTER_DAYS, account_entries, account_stats
 from personal_finance.api.models import (
@@ -14,10 +13,8 @@ from personal_finance.api.models import (
     BalancesTable,
     EntriesTable,
     Summary,
-    WorkbookMeta,
+    VersionMeta,
 )
-from personal_finance.api.store import LoadedWorkbook
-from personal_finance.data import create_accounts, create_holdings, read_workbook
 from personal_finance.figures.account_detail import plot_account_activity, plot_account_flows
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
@@ -26,8 +23,10 @@ from personal_finance.figures.holdings_analysis import (
     plot_tickers_evolution,
 )
 from personal_finance.figures.holdings_pnl import plot_holdings_pnl
-from personal_finance.figures.monthly_bars import plot_monthly_diff_plotly, prepare_monthly_diff
+from personal_finance.figures.monthly_bars import plot_monthly_diff_plotly
 from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by_bank
+from personal_finance.books.repository import BookNotFound, VersionNotFound
+from personal_finance.books.version import LoadedVersion
 from personal_finance.summary import active_tickers, compute_summary
 
 # Endpoints are plain `def` so the blocking pandas and price-fetching work runs
@@ -35,40 +34,26 @@ from personal_finance.summary import active_tickers, compute_summary
 router = APIRouter()
 
 
-def current_workbook(request: Request, workbook_id: str) -> LoadedWorkbook:
-    return request.app.state.store.get(workbook_id)
-
-
-Workbook = Annotated[LoadedWorkbook, Depends(current_workbook)]
-
-
-@router.post("/workbooks", status_code=201)
-def upload_workbook(request: Request, file: UploadFile) -> WorkbookMeta:
+def current_version(request: Request, book_id: UUID, seq: int) -> LoadedVersion:
     try:
-        sheets = read_workbook(io.BytesIO(file.file.read()))
-    except CalamineError:
-        raise HTTPException(422, "Could not read the file as an Excel workbook.")
-
-    try:
-        accounts = create_accounts(sheets)
-        holdings = create_holdings(sheets)
-    except ValueError as error:
-        # WorkbookValidationError messages already name the sheet, column and row.
-        raise HTTPException(422, str(error))
-    if not accounts:
-        raise HTTPException(422, "The workbook has no 'Accounts' or 'Holdings' sheet.")
-
-    accounts.calculate_balances()
-    year_data = prepare_monthly_diff(accounts.merged_balances)
-    workbook = request.app.state.store.put(accounts, holdings, year_data)
-    return _meta(workbook)
+        return request.app.state.versions.get(book_id, seq)
+    except BookNotFound:
+        raise HTTPException(404, "Book not found.")
+    except VersionNotFound:
+        raise HTTPException(409, "This version doesn't exist or was undone.")
 
 
-def _meta(workbook: LoadedWorkbook) -> WorkbookMeta:
+Version = Annotated[LoadedVersion, Depends(current_version)]
+
+
+@router.get("/books/{book_id}/versions/{seq}/meta")
+def version_meta(workbook: Version) -> VersionMeta:
     mb = workbook.accounts.merged_balances
     months = mb.resample("ME").last().index
-    return WorkbookMeta(
-        id=workbook.id,
+    return VersionMeta(
+        book_id=workbook.book_id,
+        update=workbook.seq,
+        as_of=workbook.end_date,
         accounts=[
             AccountInfo(
                 id=acc.account_id,
@@ -87,34 +72,34 @@ def _meta(workbook: LoadedWorkbook) -> WorkbookMeta:
     )
 
 
-@router.get("/workbooks/{workbook_id}/summary")
-def summary(workbook: Workbook) -> Summary:
+@router.get("/books/{book_id}/versions/{seq}/summary")
+def summary(workbook: Version) -> Summary:
     return Summary(**compute_summary(workbook.accounts))
 
 
-@router.get("/workbooks/{workbook_id}/accounts")
-def accounts_table(workbook: Workbook) -> AccountsTable:
+@router.get("/books/{book_id}/versions/{seq}/accounts")
+def accounts_table(workbook: Version) -> AccountsTable:
     return AccountsTable(
         stale_after_days=STALE_AFTER_DAYS,
-        accounts=account_stats(workbook.accounts, workbook.holdings),
+        accounts=account_stats(workbook.accounts, workbook.holdings, today=workbook.end_date),
     )
 
 
-@router.get("/workbooks/{workbook_id}/entries")
-def entries_table(workbook: Workbook, account: str) -> EntriesTable:
+@router.get("/books/{book_id}/versions/{seq}/entries")
+def entries_table(workbook: Version, account: str) -> EntriesTable:
     _check_account(workbook, account)
     return EntriesTable(**account_entries(workbook.accounts, account, workbook.holdings))
 
 
-def _check_account(workbook: LoadedWorkbook, account: str) -> None:
+def _check_account(workbook: LoadedVersion, account: str) -> None:
     """422 unless ``account`` is one of the workbook's accounts ("total" isn't)."""
     if account not in workbook.accounts:
         raise HTTPException(422, f"Unknown account: {account}")
 
 
-@router.get("/workbooks/{workbook_id}/balances")
+@router.get("/books/{book_id}/versions/{seq}/balances")
 def balances(
-    workbook: Workbook,
+    workbook: Version,
     start: Optional[date] = None,
     end: Optional[date] = None,
     accounts: Annotated[Optional[list[str]], Query()] = None,
@@ -148,34 +133,34 @@ def figure_response(fig: go.Figure) -> Response:
     return Response(fig.to_json(), media_type="application/json")
 
 
-@router.get("/workbooks/{workbook_id}/charts/monthly-diff")
-def monthly_diff_chart(workbook: Workbook, year: int) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/monthly-diff")
+def monthly_diff_chart(workbook: Version, year: int) -> Response:
     if year not in workbook.year_data:
         raise HTTPException(422, f"No monthly data for {year}.")
     return figure_response(plot_monthly_diff_plotly(year, workbook.year_data[year]))
 
 
-@router.get("/workbooks/{workbook_id}/charts/account-line")
-def account_line_chart(workbook: Workbook, account: str = "total", smooth: bool = True) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/account-line")
+def account_line_chart(workbook: Version, account: str = "total", smooth: bool = True) -> Response:
     if account not in workbook.accounts.merged_balances.columns:
         raise HTTPException(422, f"Unknown account: {account}")
     return figure_response(plot_line_chart_account_plotly(workbook.accounts, account, smooth=smooth))
 
 
-@router.get("/workbooks/{workbook_id}/charts/account-flows")
-def account_flows_chart(workbook: Workbook, account: str) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/account-flows")
+def account_flows_chart(workbook: Version, account: str) -> Response:
     _check_account(workbook, account)
     return figure_response(plot_account_flows(workbook.accounts, account))
 
 
-@router.get("/workbooks/{workbook_id}/charts/account-activity")
-def account_activity_chart(workbook: Workbook, account: str) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/account-activity")
+def account_activity_chart(workbook: Version, account: str) -> Response:
     _check_account(workbook, account)
     return figure_response(plot_account_activity(workbook.accounts, account, workbook.holdings))
 
 
-@router.get("/workbooks/{workbook_id}/charts/balance-treemap")
-def balance_treemap_chart(workbook: Workbook, month: Optional[date] = None) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/balance-treemap")
+def balance_treemap_chart(workbook: Version, month: Optional[date] = None) -> Response:
     month = month or workbook.accounts.merged_balances.index.max().date()
     try:
         fig = plot_account_balance_pie(workbook.accounts, month)
@@ -184,34 +169,34 @@ def balance_treemap_chart(workbook: Workbook, month: Optional[date] = None) -> R
     return figure_response(fig)
 
 
-@router.get("/workbooks/{workbook_id}/charts/balances-by-bank")
-def balances_by_bank_chart(workbook: Workbook, view: Literal["bank", "account"] = "bank") -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/balances-by-bank")
+def balances_by_bank_chart(workbook: Version, view: Literal["bank", "account"] = "bank") -> Response:
     return figure_response(
         plot_stacked_ts_balance_by_bank(workbook.accounts, None, None, view=view)
     )
 
 
-@router.get("/workbooks/{workbook_id}/charts/holdings-pnl")
-def holdings_pnl_chart(workbook: Workbook) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/holdings-pnl")
+def holdings_pnl_chart(workbook: Version) -> Response:
     if "Holdings" not in workbook.accounts:
-        raise HTTPException(409, "This workbook has no holdings.")
+        raise HTTPException(409, "This version has no holdings.")
     return figure_response(plot_holdings_pnl(workbook.accounts, None, None))
 
 
-@router.get("/workbooks/{workbook_id}/charts/holdings-correlation")
-def holdings_correlation_chart(workbook: Workbook) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/holdings-correlation")
+def holdings_correlation_chart(workbook: Version) -> Response:
     tickers, _ = _tickers_or_409(workbook)
-    return _price_figure(plot_covariance_heatmap(tickers))
+    return _price_figure(plot_covariance_heatmap(tickers, end=workbook.end_date))
 
 
-@router.get("/workbooks/{workbook_id}/charts/holdings-evolution")
-def holdings_evolution_chart(workbook: Workbook) -> Response:
+@router.get("/books/{book_id}/versions/{seq}/charts/holdings-evolution")
+def holdings_evolution_chart(workbook: Version) -> Response:
     tickers, names = _tickers_or_409(workbook)
-    return _price_figure(plot_tickers_evolution(tickers, names))
+    return _price_figure(plot_tickers_evolution(tickers, names, end=workbook.end_date))
 
 
-def _tickers_or_409(workbook: LoadedWorkbook) -> tuple[list[str], dict[str, str]]:
-    # 409 rather than 404: the UI treats 404 as "workbook gone, upload again".
+def _tickers_or_409(workbook: LoadedVersion) -> tuple[list[str], dict[str, str]]:
+    # 409 rather than 404: the UI treats 404 as "Book gone, back to the Books list".
     tickers, names = active_tickers(workbook.holdings)
     if not tickers:
         raise HTTPException(409, "No current holdings to analyse.")
