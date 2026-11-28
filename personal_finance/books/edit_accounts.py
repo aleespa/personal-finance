@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from uuid import UUID, uuid4
 
+from personal_finance.books import coverage
 from personal_finance.books.content import AccountRecord, BookContent
 from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation
 from personal_finance.books.repository import BookRows, Closures
@@ -53,10 +54,11 @@ def delete_account(rows: BookRows, account_uid: UUID, with_entries: bool) -> Cha
     entry_ids = [i for i, e in rows.entries if e.account_uid == account_uid]
     if entry_ids and not with_entries:
         raise NeedsConfirmation(f"Account {old.account_id} has {len(entry_ids)} entries. Delete them too?")
+    block_ids = [i for i, b in rows.blocks if b.account_uid == account_uid]
     summary = f"Deleted account {old.account_id}"
     if entry_ids:
         summary += f" and its {len(entry_ids)} entries"
-    return Change(KIND, summary, BookContent([], [], {}), Closures(accounts=[row_id], entries=entry_ids))
+    return Change(KIND, summary, BookContent([], [], {}), Closures(accounts=[row_id], entries=entry_ids, blocks=block_ids))
 
 
 def reorder_accounts(rows: BookRows, account_uids: list[UUID]) -> Change:
@@ -112,5 +114,11 @@ def _validate(rows: BookRows, data: AccountInput, own: AccountRecord | None) -> 
             last = max((e.date.date() for _, e in rows.entries if e.account_uid == own.account_uid), default=None)
             if last is not None and data.closed_date < last:
                 problems.append((("body", "closed_date"), f"Closed date is before the last entry ({last:%d/%m/%Y})."))
+            through = coverage.covered_through(coverage.account_blocks((b for _, b in rows.blocks), own.account_uid))
+            if through is not None and data.closed_date > through:
+                problems.append((
+                    ("body", "closed_date"),
+                    f"Closed date can't be after the account's coverage ({through:%d/%m/%Y}).",
+                ))
     if problems:
         raise EditInvalid(problems)

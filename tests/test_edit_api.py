@@ -65,7 +65,7 @@ class EditApiTests(unittest.TestCase):
             ("Harbor", None, 0),
         )
         r = self.put_entries(book, listed["accounts"][0]["uid"], 1, [entry("2025-01-31", 100.0)])
-        self.assertEqual(r.json()["summary"], "Edited Harbor Saver: 1 added")
+        self.assertEqual(r.json()["summary"], "Edited Harbor Saver: 1 added, covered to 31 Jan 2025 (+1 block)")
         self.assertEqual(client.get(f"/api/books/{book}/versions/2/meta").status_code, 200)
 
     def test_empty_book_lists_no_accounts(self):
@@ -244,6 +244,47 @@ class EditApiTests(unittest.TestCase):
         self.assertEqual(client.get(f"/api/books/{book}/accounts/{MISSING}/entries").status_code, 422)
         r = self.put_entries(book, MISSING, 1, [entry("2025-01-31", 1.0)])
         self.assertEqual((r.status_code, r.json()["detail"][0]["loc"]), (422, ["path", "account_uid"]))
+
+    def test_coverage_entries_get_and_extend(self):
+        book, uid = self.book_with_entries()
+        got = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
+        self.assertEqual(got["covered_through"], "2025-02-28")
+        (b,) = got["blocks"]
+        self.assertEqual((b["start"], b["end"], b["assumed"], b["update"]), ("2025-01-31", "2025-02-28", False, 2))
+        self.assertIsNotNone(b["vintage"])
+        entries = [entry("2025-01-31", 100.0), entry("2025-02-28", 130.0), entry("2025-03-10", 5.0)]
+        entries[0]["id"], entries[1]["id"] = got["entries"][0]["id"], got["entries"][1]["id"]
+        r = self.client.put(
+            f"/api/books/{book}/accounts/{uid}/entries",
+            json={"base_update": 2, "entries": entries, "covered_to": "2025-03-15"},
+        )
+        self.assertEqual(r.status_code, 201, r.text)
+        got = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
+        self.assertEqual(got["covered_through"], "2025-03-15")
+        listed = self.client.get(f"/api/books/{book}/accounts").json()["accounts"][0]
+        self.assertEqual((listed["covered_through"], listed["gaps"], listed["gap_days"]), ("2025-03-15", 0, 0))
+
+    def test_coverage_declare_409_then_confirm_201_and_gaps(self):
+        book, uid = self.book_with_entries()
+        url = f"/api/books/{book}/accounts/{uid}/coverage"
+        body = {"base_update": 2, "start": "2025-02-01", "end": "2025-02-10", "confirm": False}
+        r = self.client.post(url, json=body)
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("is already covered", r.json()["detail"])
+        r = self.client.post(url, json={**body, "confirm": True})
+        self.assertEqual((r.status_code, r.json()["kind"]), (201, "coverage"), r.text)
+        r = self.client.post(url, json={"base_update": 3, "start": "2025-04-01", "end": "2025-04-05"})
+        self.assertEqual(r.status_code, 201, r.text)
+        listed = self.client.get(f"/api/books/{book}/accounts").json()["accounts"][0]
+        self.assertEqual((listed["covered_through"], listed["gaps"], listed["gap_days"]), ("2025-04-05", 1, 31))
+
+    def test_coverage_stale_is_409_first(self):
+        book, uid = self.book_with_entries()
+        r = self.client.post(
+            f"/api/books/{book}/accounts/{uid}/coverage",
+            json={"base_update": 1, "start": "2025-05-02", "end": "2025-05-01"},
+        )
+        self.assertEqual((r.status_code, r.json()["detail"]), (409, STALE))
 
 
 if __name__ == "__main__":

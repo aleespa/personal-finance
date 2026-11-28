@@ -54,6 +54,9 @@ class AccountOut(BaseModel):
 
 class AccountListItem(AccountOut):
     entries: int
+    covered_through: Optional[date] = None
+    gaps: int = 0
+    gap_days: int = 0
 
 
 class AccountsOut(BaseModel):
@@ -127,12 +130,31 @@ class EntriesBody(BaseModel):
     base_update: Optional[int]
     entries: list[EntryIn]
     new_tickers: dict[str, Optional[str]] = {}
+    covered_from: Optional[date] = None
+    covered_to: Optional[date] = None
+
+
+class BlockOut(BaseModel):
+    start: date
+    end: date
+    assumed: bool
+    update: Optional[int]
+    vintage: Optional[date]
+
+
+class CoverageBody(BaseModel):
+    base_update: Optional[int]
+    start: date
+    end: date
+    confirm: bool = False
 
 
 class EntriesOut(BaseModel):
     base_update: Optional[int]
     account: AccountOut
     entries: list[EntryOut]
+    blocks: list[BlockOut] = []
+    covered_through: Optional[date] = None
     tickers: dict[str, str]
 
 

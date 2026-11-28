@@ -72,7 +72,7 @@ class TestSetEntries(unittest.TestCase):
 
     def test_untouched_rows_never_closed_or_readded(self):
         items = self.items()
-        items.insert(0, EntryInput(None, datetime(2024, 12, 1), 90.0, None, None))
+        items.insert(0, EntryInput(None, datetime(2025, 1, 1), 90.0, None, None))
         items[2] = replace(items[2], balance=151.0)
         del items[3]
         change = set_entries(self.rows, self.uid, items, {})
@@ -99,7 +99,7 @@ class TestSetEntries(unittest.TestCase):
         self.assertEqual([e.transaction_number for e in change.add.entries], [1.0, 1.0])
 
     def rows_with(self, entries):
-        return rows_of(BookContent(self.content.accounts, entries, {}))
+        return rows_of(BookContent(self.content.accounts, entries, {}, self.content.blocks))
 
     def test_per_day_and_repeated_numbers_are_a_noop(self):
         e = self.content.entries
@@ -291,6 +291,62 @@ class TestSetTickers(unittest.TestCase):
         with self.assertRaises(EditInvalid) as ctx:
             set_tickers(self.rows, {"XS0000000001": "A.L", "XS0000000008": None})
         self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
+
+
+class TestCoverageInEntries(unittest.TestCase):
+    def setUp(self):
+        self.content = content_from_workbook(simple_sheets()).content  # covered 2025-01-01 to 2025-03-01
+        self.rows = rows_of(self.content)
+        self.uid = self.content.accounts[0].account_uid
+
+    def items(self):
+        return current_items(self.rows, self.uid)
+
+    def test_new_entries_extend_coverage(self):
+        items = self.items() + [EntryInput(None, datetime(2025, 4, 15), 140.0, None, None)]
+        change = set_entries(self.rows, self.uid, items, {})
+        (b,) = change.add.blocks
+        self.assertEqual((b.start, b.end), (date(2025, 3, 2), date(2025, 4, 15)))
+        self.assertEqual(change.close.blocks, [])
+        self.assertTrue(change.summary.endswith(", covered to 15 Apr 2025 (+1 block)"), change.summary)
+
+    def test_covered_to_extends_without_entries(self):
+        change = set_entries(self.rows, self.uid, self.items(), {}, covered_to=date(2025, 3, 31))
+        (b,) = change.add.blocks
+        self.assertEqual((b.start, b.end), (date(2025, 3, 2), date(2025, 3, 31)))
+        self.assertEqual(change.summary, "Edited Bank A: covered to 31 Mar 2025 (+1 block)")
+
+    def test_entry_before_coverage_and_bad_covered_to(self):
+        items = [EntryInput(None, datetime(2024, 12, 31), 1.0, None, None)] + self.items()
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(self.rows, self.uid, items, {})
+        self.assertEqual(locs_of(ctx), [("body", "entries", 0, "date")])
+        self.assertIn("Declare coverage first", ctx.exception.problems[0][1])
+        items = self.items() + [EntryInput(None, datetime(2025, 4, 15), 140.0, None, None)]
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(self.rows, self.uid, items, {}, covered_to=date(2025, 4, 10))
+        self.assertEqual(locs_of(ctx), [("body", "covered_to")])
+        self.assertEqual(ctx.exception.problems[0][1], "Covered to can't be before the latest entry (15/04/2025).")
+
+    def test_corrections_inside_coverage_add_no_block(self):
+        items = self.items()
+        items[1] = replace(items[1], balance=155.0)
+        change = set_entries(self.rows, self.uid, items, {})
+        self.assertEqual((change.add.blocks, change.close.blocks), ([], []))
+        self.assertNotIn("block", change.summary)
+
+    def test_account_without_blocks_uses_covered_from_and_earliest_entry(self):
+        rows = rows_of(BookContent(self.content.accounts, [], {}))
+        items = [EntryInput(None, datetime(2025, 1, 10), 5.0, None, None),
+                 EntryInput(None, datetime(2025, 1, 20), 6.0, None, None)]
+        (b,) = set_entries(rows, self.uid, items, {}).add.blocks
+        self.assertEqual((b.start, b.end), (date(2025, 1, 10), date(2025, 1, 20)))
+        (b,) = set_entries(
+            rows, self.uid, items, {}, covered_from=date(2025, 1, 1), covered_to=date(2025, 2, 1),
+        ).add.blocks
+        self.assertEqual((b.start, b.end), (date(2025, 1, 1), date(2025, 2, 1)))
+        with self.assertRaises(EditInvalid):
+            set_entries(rows, self.uid, items, {}, covered_from=date(2025, 1, 15))
 
 
 if __name__ == "__main__":

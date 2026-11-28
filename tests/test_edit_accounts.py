@@ -148,5 +148,54 @@ class TestEditAccounts(unittest.TestCase):
         self.assertEqual(preview(rows_of(content), noop), content)
 
 
+class TestCoverageEdits(unittest.TestCase):
+    def setUp(self):
+        self.content = content_from_workbook(simple_sheets()).content  # covered 2025-01-01 to 2025-03-01
+        self.rows = rows_of(self.content)
+        self.uid_a = self.content.accounts[0].account_uid
+
+    def test_declare_coverage_needs_confirmation_then_replaces(self):
+        from personal_finance.books.edit_coverage import declare_coverage
+        with self.assertRaises(NeedsConfirmation) as ctx:
+            declare_coverage(self.rows, self.uid_a, date(2025, 2, 1), date(2025, 2, 28), False)
+        self.assertEqual(
+            ctx.exception.message,
+            "Bank A: 01/02/2025 to 28/02/2025 is already covered (added unknown). Declaring it replaces 1 entries.",
+        )
+        change = declare_coverage(self.rows, self.uid_a, date(2025, 2, 1), date(2025, 2, 28), True)
+        self.assertEqual(change.kind, "coverage")
+        self.assertEqual(len(change.close.entries), 1)
+        self.assertEqual(len(change.close.blocks), 1)
+        self.assertEqual(
+            change.summary, "Declared coverage for Bank A: 01 Feb 2025 to 28 Feb 2025, 1 entries removed",
+        )
+
+    def test_declare_coverage_for_a_gap_needs_no_confirmation(self):
+        from personal_finance.books.edit_coverage import declare_coverage
+        change = declare_coverage(self.rows, self.uid_a, date(2025, 4, 1), date(2025, 4, 30), False)
+        self.assertEqual(
+            (change.close.entries, change.close.blocks, change.summary),
+            ([], [], "Declared coverage for Bank A: 01 Apr 2025 to 30 Apr 2025"),
+        )
+        with self.assertRaises(EditInvalid) as ctx:
+            declare_coverage(self.rows, self.uid_a, date(2025, 4, 30), date(2025, 4, 1), False)
+        self.assertEqual(ctx.exception.problems, [(("body", "end"), "End must be on or after start.")])
+
+    def test_delete_account_closes_blocks(self):
+        change = delete_account(self.rows, self.uid_a, True)
+        self.assertEqual(change.close.blocks, [i for i, _ in self.rows.blocks])
+        self.assertTrue(change.close.blocks)
+
+    def test_closed_date_after_coverage(self):
+        data = AccountInput("Bank A", "Northbank", None, "Current", "GBP", True, date(2025, 3, 2))
+        with self.assertRaises(EditInvalid) as ctx:
+            edit_account(self.rows, self.uid_a, data)
+        self.assertEqual(
+            ctx.exception.problems,
+            [(("body", "closed_date"), "Closed date can't be after the account's coverage (01/03/2025).")],
+        )
+        edit_account(self.rows, self.uid_a, replace(data, closed_date=date(2025, 3, 1)))
+
+
 if __name__ == "__main__":
     unittest.main()

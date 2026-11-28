@@ -4,10 +4,11 @@ An entry the user did not touch keeps its row: it is neither closed nor added ag
 """
 import math
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from personal_finance.books.content import BookContent, EntryRecord, TradeDetails
+from personal_finance.books import coverage
+from personal_finance.books.content import BlockRecord, BookContent, EntryRecord, TradeDetails
 from personal_finance.books.editing import Change, EditInvalid
 from personal_finance.books.repository import BookRows, Closures
 
@@ -79,6 +80,7 @@ def number_entries(existing: list[float | None]) -> list[float]:
 
 def set_entries(
     rows: BookRows, account_uid: UUID, items: list[EntryInput], new_tickers: dict[str, str | None],
+    covered_from: date | None = None, covered_to: date | None = None,
 ) -> Change:
     account = next((a for _, a in rows.accounts if a.account_uid == account_uid), None)
     if account is None:
@@ -87,6 +89,11 @@ def set_entries(
     old = [stored.get(item.id) for item in items]
     same = [o is not None and _unchanged(o, item) for o, item in zip(old, items)]
     problems = _validate(items, old, same, stored, account.type, account.closed_date)
+    new_blocks, close_blocks, block_problems = _plan_coverage(
+        rows, account_uid, items, same,
+        {loc[2] for loc, _ in problems if len(loc) > 3 and loc[3] == "date"}, covered_from, covered_to,
+    )
+    problems += block_problems
     if problems:
         raise EditInvalid(problems)
 
@@ -142,7 +149,7 @@ def set_entries(
     kept_ids = {item.id for item in items if item.id is not None}
     deleted = [i for i in stored if i not in kept_ids]
     parts = [f"{n} {word}" for n, word in [(counts["added"], "added"), (counts["changed"], "changed"), (len(deleted), "deleted")] if n]
-    if not parts:
+    if not parts and not new_blocks:
         raise EditInvalid(NOTHING)
 
     have = {isin for _, isin, _ in rows.tickers}
@@ -151,10 +158,52 @@ def set_entries(
         isin, yf_name = isin.strip().upper(), _text(yf_name)
         if yf_name is not None and isin and isin not in have:
             tickers[isin] = yf_name
+    if new_blocks:
+        parts.append(f"covered to {new_blocks[0].end:%d %b %Y} (+1 block)")
+    summary = f"Edited {account.account_id}: {', '.join(parts)}"
     return Change(
-        ENTRY_KIND, f"Edited {account.account_id}: {', '.join(parts)}",
-        BookContent([], add, tickers), Closures(entries=close + deleted),
+        ENTRY_KIND, summary,
+        BookContent([], add, tickers, new_blocks), Closures(entries=close + deleted, blocks=close_blocks),
     )
+
+
+def _plan_coverage(
+    rows: BookRows, account_uid: UUID, items: list[EntryInput], same: list[bool], dated: set[int],
+    covered_from: date | None, covered_to: date | None,
+) -> tuple[list[BlockRecord], list[int], Problems]:
+    """The block this edit adds (if any), the rows it closes, and coverage problems."""
+    blocks = coverage.account_blocks((b for _, b in rows.blocks), account_uid)
+    through = coverage.covered_through(blocks)
+    days = [item.date.date() for item in items]
+    latest = max(days, default=None)
+    problems: Problems = []
+    if covered_to is not None and latest is not None and covered_to < latest:
+        problems.append((("body", "covered_to"), f"Covered to can't be before the latest entry ({latest:%d/%m/%Y})."))
+    extend = (through is None and bool(days or covered_from or covered_to)) or (
+        through is not None and ((latest is not None and latest > through) or (covered_to is not None and covered_to > through))
+    )
+    add: list[BlockRecord] = []
+    close: list[int] = []
+    if extend and not problems:
+        start = through + timedelta(days=1) if through is not None else (covered_from or min(days, default=covered_to))
+        end = covered_to or latest or start
+        if start is None or end < start:
+            problems.append((("body", "covered_to"), "Covered to can't be before the coverage start."))
+        else:
+            add, close = coverage.place_block(rows, account_uid, start, end)
+    if not problems:
+        all_blocks = [b for i, b in rows.blocks if i not in set(close) and b.account_uid == account_uid] + add
+        first = coverage.first_covered(all_blocks)
+        for i, (item, day) in enumerate(zip(items, days)):
+            if same[i] or i in dated or coverage.covered(all_blocks, day):
+                continue
+            where = ("body", "entries", i, "date")
+            if first is None or day < first:
+                shown = f" ({first:%d/%m/%Y})" if first else ""
+                problems.append((where, f"Before this account's coverage starts{shown}. Declare coverage first."))
+            else:
+                problems.append((where, "Outside this account's coverage. Declare coverage first."))
+    return add, close, problems
 
 
 def set_tickers(rows: BookRows, tickers: dict[str, str | None]) -> Change:

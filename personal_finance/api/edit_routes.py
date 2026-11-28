@@ -7,13 +7,15 @@ from fastapi.responses import JSONResponse
 
 from personal_finance.api.books_routes import _repo, _update_info
 from personal_finance.api.edit_models import (
-    AccountBody, AccountListItem, AccountOut, AccountsOut, EntriesBody, EntriesOut, OrderBody,
+    AccountBody, AccountListItem, AccountOut, AccountsOut, BlockOut, CoverageBody, EntriesBody, EntriesOut, OrderBody,
     TickerOut, TickersBody, TickersOut, entry_out,
 )
 from personal_finance.api.models import UpdateInfo
 from personal_finance.books.edit_accounts import (
     AccountInput, add_account, delete_account, edit_account, reorder_accounts,
 )
+from personal_finance.books import coverage
+from personal_finance.books.edit_coverage import declare_coverage
 from personal_finance.books.edit_entries import EntryInput, TradeInput, set_entries, set_tickers
 from personal_finance.books.editing import Change, EditInvalid, preview
 from personal_finance.books.repository import BookRows, StaleUpdate
@@ -41,6 +43,7 @@ def _save(
             for loc, msg in error.problems
         ])
     content = preview(rows, change)
+    _check_coverage(content)
     if content.entries:
         try:
             build_version(content, date.today(), book_id, 0)
@@ -51,6 +54,22 @@ def _save(
     )
     request.app.state.versions.forget(book_id)
     return _update_info(update, update.seq)
+
+
+def _check_coverage(content) -> None:
+    names = {a.account_uid: a.account_id for a in content.accounts}
+    seen: set = set()
+    problems = []
+    for _, entry in coverage.entries_outside(content):
+        if entry.account_uid in seen:
+            continue
+        seen.add(entry.account_uid)
+        name = names.get(entry.account_uid, "Account")
+        problems.append((
+            ("body",), f"{name}: entry on {entry.date:%d/%m/%Y} is outside the account's coverage.",
+        ))
+    if problems:
+        raise EditInvalid(problems)
 
 
 def _account_input(body: AccountBody) -> AccountInput:
@@ -64,13 +83,15 @@ def list_accounts(request: Request, book_id: UUID) -> AccountsOut:
     for _, entry in rows.entries:
         counts[entry.account_uid] = counts.get(entry.account_uid, 0) + 1
     ordered = sorted(rows.accounts, key=lambda t: (t[1].position, t[0]))
-    return AccountsOut(
-        base_update=rows.seq,
-        accounts=[
-            AccountListItem(**AccountOut.of(a).model_dump(), entries=counts.get(a.account_uid, 0))
-            for _, a in ordered
-        ],
-    )
+    items = []
+    for _, a in ordered:
+        blocks = coverage.account_blocks((b for _, b in rows.blocks), a.account_uid)
+        found = coverage.gaps(blocks)
+        items.append(AccountListItem(
+            **AccountOut.of(a).model_dump(), entries=counts.get(a.account_uid, 0),
+            covered_through=coverage.covered_through(blocks), gaps=len(found), gap_days=sum(g.days for g in found),
+        ))
+    return AccountsOut(base_update=rows.seq, accounts=items)
 
 
 @router.post("/books/{book_id}/accounts", status_code=201)
@@ -110,8 +131,14 @@ def get_entries(request: Request, book_id: UUID, account_uid: UUID) -> EntriesOu
             continue
         entries.append(entry_out(row_id, entry, previous))
         previous = entry.balance
+    blocks = coverage.account_blocks((b for _, b in rows.blocks), account_uid)
     return EntriesOut(
         base_update=rows.seq, account=AccountOut.of(account), entries=entries,
+        blocks=[
+            BlockOut(start=b.start, end=b.end, assumed=b.assumed, update=b.update, vintage=b.vintage)
+            for b in blocks
+        ],
+        covered_through=coverage.covered_through(blocks),
         tickers={isin: yf for _, isin, yf in rows.tickers},
     )
 
@@ -126,7 +153,17 @@ def put_entries(request: Request, book_id: UUID, account_uid: UUID, body: Entrie
         for e in body.entries
     ]
     return _save(
-        request, book_id, body.base_update, lambda rows: set_entries(rows, account_uid, items, body.new_tickers),
+        request, book_id, body.base_update, lambda rows: set_entries(
+            rows, account_uid, items, body.new_tickers, body.covered_from, body.covered_to,
+        ),
+    )
+
+
+@router.post("/books/{book_id}/accounts/{account_uid}/coverage", status_code=201)
+def post_coverage(request: Request, book_id: UUID, account_uid: UUID, body: CoverageBody) -> UpdateInfo:
+    return _save(
+        request, book_id, body.base_update,
+        lambda rows: declare_coverage(rows, account_uid, body.start, body.end, body.confirm),
     )
 
 
