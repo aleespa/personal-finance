@@ -12,10 +12,14 @@ def test_database_url() -> str:
     return os.environ.get("TEST_DATABASE_URL", _DEFAULT)
 
 
-def reset_database() -> sa.Engine:
+def reset_database(url: str | None = None) -> sa.Engine:
     """Recreate an empty, fully migrated test database. Never skips."""
-    url = test_database_url()
+    url = url or test_database_url()
     parsed = sa.engine.make_url(url)
+    if not (parsed.database or "").endswith("_test"):
+        raise RuntimeError(
+            f"Refusing to reset database {parsed.database!r}: its name must end with '_test'"
+        )
     try:
         admin = make_engine(parsed.set(database="postgres").render_as_string(hide_password=False))
         with admin.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
