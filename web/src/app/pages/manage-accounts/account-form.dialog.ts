@@ -1,0 +1,266 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+
+import { ApiService } from '../../core/api.service';
+import {
+  ACCOUNT_TYPES,
+  AccountIn,
+  AccountOut,
+  CURRENCIES,
+  FieldError,
+  STALE_MESSAGE,
+} from '../../core/models';
+import { errorMessage } from '../../shared/errors';
+
+export interface AccountFormData {
+  bookId: string;
+  base: number | null;
+  /** Absent when adding. */
+  account?: AccountOut;
+}
+
+function isAccountField(error: FieldError): boolean {
+  return error.loc.length === 3 && error.loc[0] === 'body' && error.loc[1] === 'account';
+}
+
+/** Closes with `true` after a save, `'reload'` when the Book changed, else undefined. */
+@Component({
+  selector: 'app-account-form-dialog',
+  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>{{ data.account ? 'Edit account' : 'Add account' }}</h2>
+    <mat-dialog-content class="form">
+      @if (stale()) {
+        <p class="error stale" role="alert">
+          {{ stale() }}
+          <button matButton type="button" class="reload" (click)="dialogRef.close('reload')">
+            Reload
+          </button>
+        </p>
+      }
+      @for (message of formErrors(); track message) {
+        <p class="error form-error" role="alert">{{ message }}</p>
+      }
+      <mat-form-field>
+        <mat-label>Account id</mat-label>
+        <input
+          matInput
+          name="account_id"
+          autocomplete="off"
+          [value]="accountId()"
+          (input)="accountId.set(value($event))"
+        />
+      </mat-form-field>
+      @for (message of fieldErrors()['account_id'] ?? []; track message) {
+        <p class="error field-error">{{ message }}</p>
+      }
+
+      <mat-form-field>
+        <mat-label>Bank</mat-label>
+        <input
+          matInput
+          name="bank"
+          autocomplete="off"
+          [value]="bank()"
+          (input)="bank.set(value($event))"
+        />
+      </mat-form-field>
+      @for (message of fieldErrors()['bank'] ?? []; track message) {
+        <p class="error field-error">{{ message }}</p>
+      }
+
+      <mat-form-field>
+        <mat-label>Account number</mat-label>
+        <input
+          matInput
+          name="account_number"
+          autocomplete="off"
+          [value]="accountNumber()"
+          (input)="accountNumber.set(value($event))"
+        />
+      </mat-form-field>
+      @for (message of fieldErrors()['account_number'] ?? []; track message) {
+        <p class="error field-error">{{ message }}</p>
+      }
+
+      <mat-form-field>
+        <mat-label>Type</mat-label>
+        <select matNativeControl name="type" (change)="type.set(value($event))">
+          @for (option of types; track option) {
+            <option [value]="option" [selected]="option === type()">{{ option }}</option>
+          }
+        </select>
+      </mat-form-field>
+      @for (message of fieldErrors()['type'] ?? []; track message) {
+        <p class="error field-error">{{ message }}</p>
+      }
+
+      <mat-form-field>
+        <mat-label>Currency</mat-label>
+        <select matNativeControl name="currency" (change)="currency.set(value($event))">
+          @for (option of currencies; track option) {
+            <option [value]="option" [selected]="option === currency()">{{ option }}</option>
+          }
+        </select>
+      </mat-form-field>
+      @for (message of fieldErrors()['currency'] ?? []; track message) {
+        <p class="error field-error">{{ message }}</p>
+      }
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button matButton type="button" mat-dialog-close>Cancel</button>
+      <button matButton="filled" type="button" class="save" [disabled]="saving()" (click)="save()">
+        Save
+      </button>
+    </mat-dialog-actions>
+  `,
+  styles: `
+    .form {
+      display: flex;
+      flex-direction: column;
+      min-width: 320px;
+    }
+    .error {
+      color: var(--mat-sys-error);
+      margin: 0 0 8px;
+    }
+  `,
+})
+export class AccountFormDialog {
+  protected readonly data = inject<AccountFormData>(MAT_DIALOG_DATA);
+  protected readonly dialogRef =
+    inject<MatDialogRef<AccountFormDialog, true | 'reload'>>(MatDialogRef);
+  private readonly api = inject(ApiService);
+
+  protected readonly types = ACCOUNT_TYPES;
+  protected readonly currencies = CURRENCIES;
+
+  protected readonly accountId = signal(this.data.account?.account_id ?? '');
+  protected readonly bank = signal(this.data.account?.bank ?? '');
+  protected readonly accountNumber = signal(this.data.account?.account_number ?? '');
+  protected readonly type = signal<string>(this.data.account?.type ?? ACCOUNT_TYPES[0]);
+  protected readonly currency = signal<string>(this.data.account?.currency ?? CURRENCIES[0]);
+
+  protected readonly saving = signal(false);
+  protected readonly stale = signal<string | null>(null);
+  private readonly errors = signal<FieldError[]>([]);
+  private readonly otherError = signal<string | null>(null);
+
+  protected readonly fieldErrors = computed(() => {
+    const byField: Record<string, string[]> = {};
+    for (const error of this.errors().filter(isAccountField)) {
+      (byField[String(error.loc[2])] ??= []).push(error.msg);
+    }
+    return byField;
+  });
+
+  protected readonly formErrors = computed(() => {
+    const messages = this.errors()
+      .filter((e) => !isAccountField(e))
+      .map((e) => e.msg);
+    const other = this.otherError();
+    return other ? [...messages, other] : messages;
+  });
+
+  protected value(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected save(): void {
+    const existing = this.data.account;
+    const account: AccountIn = {
+      account_id: this.accountId().trim(),
+      bank: this.bank().trim() || null,
+      account_number: this.accountNumber().trim() || null,
+      type: this.type(),
+      currency: this.currency(),
+      closed: existing?.closed ?? false,
+      closed_date: existing?.closed_date ?? null,
+    };
+    this.errors.set([]);
+    this.otherError.set(null);
+    this.stale.set(null);
+    this.saving.set(true);
+    const request = existing
+      ? this.api.editAccount(this.data.bookId, existing.uid, this.data.base, account)
+      : this.api.addAccount(this.data.bookId, this.data.base, account);
+    request.subscribe({
+      next: () => this.dialogRef.close(true),
+      error: (error: unknown) => {
+        this.saving.set(false);
+        const http = error instanceof HttpErrorResponse ? error : null;
+        const detail = (http?.error as { detail?: unknown } | null)?.detail;
+        if (http?.status === 422 && Array.isArray(detail)) {
+          this.errors.set(detail as FieldError[]);
+        } else if (http?.status === 409 && detail === STALE_MESSAGE) {
+          this.stale.set(STALE_MESSAGE);
+        } else {
+          this.otherError.set(errorMessage(error));
+        }
+      },
+    });
+  }
+}
+
+export interface CloseAccountData {
+  account: AccountOut;
+}
+
+export interface CloseAccountResult {
+  closed: boolean;
+  closed_date: string | null;
+}
+
+/** Closes or reopens an account; closes with the new state, or undefined when cancelled. */
+@Component({
+  selector: 'app-close-account-dialog',
+  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>
+      {{ data.account.closed ? 'Reopen' : 'Close' }} {{ data.account.account_id }}?
+    </h2>
+    <mat-dialog-content>
+      @if (data.account.closed) {
+        <p>The account becomes active again.</p>
+      } @else {
+        <mat-form-field>
+          <mat-label>Closed date (optional)</mat-label>
+          <input
+            matInput
+            type="date"
+            name="closed_date"
+            [value]="date()"
+            (input)="date.set($any($event.target).value)"
+          />
+          <mat-hint>Leave blank to close at the last entry.</mat-hint>
+        </mat-form-field>
+      }
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button matButton type="button" mat-dialog-close>Cancel</button>
+      <button matButton="filled" type="button" class="confirm" (click)="confirm()">
+        {{ data.account.closed ? 'Reopen' : 'Close account' }}
+      </button>
+    </mat-dialog-actions>
+  `,
+})
+export class CloseAccountDialog {
+  protected readonly data = inject<CloseAccountData>(MAT_DIALOG_DATA);
+  private readonly dialogRef =
+    inject<MatDialogRef<CloseAccountDialog, CloseAccountResult>>(MatDialogRef);
+  protected readonly date = signal('');
+
+  protected confirm(): void {
+    if (this.data.account.closed) {
+      this.dialogRef.close({ closed: false, closed_date: null });
+    } else {
+      this.dialogRef.close({ closed: true, closed_date: this.date() || null });
+    }
+  }
+}

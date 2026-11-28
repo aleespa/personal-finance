@@ -1,0 +1,89 @@
+<section class="accounts">
+  <header class="head">
+    <h1>Accounts</h1>
+    <button matButton="filled" type="button" class="add" (click)="add()">
+      <mat-icon>add</mat-icon>Add account
+    </button>
+  </header>
+
+  @if (error(); as message) {
+    <p class="error" role="alert">
+      {{ message }}
+      @if (stale()) {
+        <button matButton type="button" class="reload" (click)="reloadStale()">Reload</button>
+      }
+    </p>
+  }
+
+  @if (list(); as data) {
+    @if (data.accounts.length === 0) {
+      <p class="empty">No accounts yet.</p>
+    } @else {
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Account id</th>
+            <th>Bank</th>
+            <th>Type</th>
+            <th>Currency</th>
+            <th>Status</th>
+            <th class="num">Entries</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (
+            account of data.accounts;
+            track account.uid;
+            let i = $index;
+            let first = $first;
+            let last = $last
+          ) {
+            <tr class="account-row">
+              <td class="id">{{ account.account_id }}</td>
+              <td>{{ account.bank }}</td>
+              <td>{{ account.type }}</td>
+              <td>{{ account.currency }}</td>
+              <td class="status">{{ status(account) }}</td>
+              <td class="num">{{ account.entries }}</td>
+              <td class="actions">
+                @if (!first) {
+                  <button matIconButton class="up" aria-label="Move up" (click)="move(i, -1)">
+                    <mat-icon>arrow_upward</mat-icon>
+                  </button>
+                }
+                @if (!last) {
+                  <button matIconButton class="down" aria-label="Move down" (click)="move(i, 1)">
+                    <mat-icon>arrow_downward</mat-icon>
+                  </button>
+                }
+                <a
+                  matIconButton
+                  class="entries"
+                  aria-label="Edit entries"
+                  [routerLink]="['/books', bookId, 'manage', 'accounts', account.uid, 'entries']"
+                >
+                  <mat-icon>list</mat-icon>
+                </a>
+                <button matIconButton class="edit" aria-label="Edit" (click)="edit(account)">
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button
+                  matIconButton
+                  class="toggle-closed"
+                  [attr.aria-label]="account.closed ? 'Reopen' : 'Close'"
+                  (click)="toggleClosed(account)"
+                >
+                  <mat-icon>{{ account.closed ? 'lock_open' : 'lock' }}</mat-icon>
+                </button>
+                <button matIconButton class="delete" aria-label="Delete" (click)="remove(account)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</section>

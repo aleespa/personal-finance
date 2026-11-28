@@ -1,8 +1,203 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
+
+import { ApiService } from '../../core/api.service';
+import { BookService } from '../../core/book.service';
+import { AccountIn, AccountListItem, AccountsList, STALE_MESSAGE } from '../../core/models';
+import { ConfirmDialog } from '../../shared/confirm-dialog.component';
+import { errorMessage } from '../../shared/errors';
+import {
+  AccountFormData,
+  AccountFormDialog,
+  CloseAccountDialog,
+  CloseAccountResult,
+} from './account-form.dialog';
 
 @Component({
   selector: 'app-manage-accounts-page',
-  template: '<h1>Accounts</h1>',
+  imports: [MatButtonModule, MatIconModule, RouterLink],
+  templateUrl: './manage-accounts.page.html',
+  styleUrl: './manage-accounts.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ManageAccountsPage {}
+export class ManageAccountsPage {
+  private readonly api = inject(ApiService);
+  private readonly books = inject(BookService);
+  private readonly dialog = inject(MatDialog);
+
+  protected readonly bookId = bookIdFromRoute(inject(ActivatedRoute));
+  /** Undefined while loading. */
+  protected readonly list = signal<AccountsList | undefined>(undefined);
+  protected readonly error = signal<string | null>(null);
+  protected readonly stale = signal(false);
+
+  constructor() {
+    this.reload();
+  }
+
+  private get base(): number | null {
+    return this.list()?.base_update ?? null;
+  }
+
+  protected reload(): void {
+    this.api.listAccounts(this.bookId).subscribe({
+      next: (list) => this.list.set(list),
+      error: (error: unknown) => {
+        this.list.set({ base_update: null, accounts: [] });
+        this.error.set(errorMessage(error) ?? 'Could not load accounts.');
+      },
+    });
+  }
+
+  /** The Reload button of a stale error. */
+  protected reloadStale(): void {
+    this.error.set(null);
+    this.stale.set(false);
+    this.saved();
+  }
+
+  protected status(account: AccountListItem): string {
+    if (!account.closed) {
+      return 'Active';
+    }
+    return account.closed_date ? `Closed ${account.closed_date}` : 'Closed (at last entry)';
+  }
+
+  protected add(): void {
+    this.openForm({ bookId: this.bookId, base: this.base });
+  }
+
+  protected edit(account: AccountListItem): void {
+    this.openForm({ bookId: this.bookId, base: this.base, account });
+  }
+
+  private openForm(data: AccountFormData): void {
+    this.dialog
+      .open<AccountFormDialog, AccountFormData, true | 'reload'>(AccountFormDialog, { data })
+      .afterClosed()
+      .subscribe((result) => {
+        if (result) {
+          this.saved();
+        }
+      });
+  }
+
+  /** After a successful write (or a Reload): show the latest version, then refresh the list. */
+  private saved(): void {
+    this.books.afterSave(this.bookId).subscribe({ complete: () => this.reload() });
+  }
+
+  private fail(error: unknown, fallback: string): void {
+    if (error instanceof HttpErrorResponse && error.status === 409 && isStale(error)) {
+      this.error.set(STALE_MESSAGE);
+      this.stale.set(true);
+    } else {
+      this.error.set(errorMessage(error) ?? fallback);
+    }
+  }
+
+  /** Runs a write from the page; failures show above the table. */
+  private write(request: Observable<unknown>, fallback: string): void {
+    this.error.set(null);
+    this.stale.set(false);
+    request.subscribe({
+      next: () => this.saved(),
+      error: (error: unknown) => this.fail(error, fallback),
+    });
+  }
+
+  protected toggleClosed(account: AccountListItem): void {
+    this.dialog
+      .open<CloseAccountDialog, unknown, CloseAccountResult>(CloseAccountDialog, {
+        data: { account },
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (!result) {
+          return;
+        }
+        const body: AccountIn = {
+          account_id: account.account_id,
+          bank: account.bank,
+          account_number: account.account_number,
+          type: account.type,
+          currency: account.currency,
+          closed: result.closed,
+          closed_date: result.closed_date,
+        };
+        this.write(
+          this.api.editAccount(this.bookId, account.uid, this.base, body),
+          'Could not save.',
+        );
+      });
+  }
+
+  protected move(index: number, offset: -1 | 1): void {
+    const uids = (this.list()?.accounts ?? []).map((a) => a.uid);
+    [uids[index], uids[index + offset]] = [uids[index + offset], uids[index]];
+    this.write(this.api.reorderAccounts(this.bookId, this.base, uids), 'Could not reorder.');
+  }
+
+  protected remove(account: AccountListItem): void {
+    this.confirm(`Delete ${account.account_id}?`, 'The account will be removed.', 'Delete', () =>
+      this.deleteAccount(account, false),
+    );
+  }
+
+  private confirm(title: string, message: string, confirmLabel: string, then: () => void): void {
+    this.dialog
+      .open(ConfirmDialog, { data: { title, message, confirmLabel } })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed === true) {
+          then();
+        }
+      });
+  }
+
+  private deleteAccount(account: AccountListItem, withEntries: boolean): void {
+    this.error.set(null);
+    this.stale.set(false);
+    this.api.deleteAccount(this.bookId, account.uid, this.base, withEntries).subscribe({
+      next: () => this.saved(),
+      error: (error: unknown) => {
+        if (
+          error instanceof HttpErrorResponse &&
+          error.status === 409 &&
+          !withEntries &&
+          !isStale(error)
+        ) {
+          this.confirm(
+            `Delete ${account.account_id}?`,
+            `${account.account_id} has ${account.entries} entries.`,
+            `Delete with its ${account.entries} entries`,
+            () => this.deleteAccount(account, true),
+          );
+        } else {
+          this.fail(error, 'Could not delete.');
+        }
+      },
+    });
+  }
+}
+
+function isStale(error: HttpErrorResponse): boolean {
+  return (error.error as { detail?: unknown } | null)?.detail === STALE_MESSAGE;
+}
+
+function bookIdFromRoute(route: ActivatedRoute): string {
+  let snapshot: ActivatedRoute['snapshot'] | null = route.snapshot;
+  while (snapshot) {
+    const id = snapshot.paramMap.get('bookId');
+    if (id) {
+      return id;
+    }
+    snapshot = snapshot.parent;
+  }
+  return '';
+}

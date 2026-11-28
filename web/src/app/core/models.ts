@@ -200,3 +200,11 @@ export interface FieldError {
   loc: (string | number)[];
   msg: string;
 }
+
+/** Mirror personal_finance/schemas.py. */
+export const ACCOUNT_TYPES = ['Current', 'Savings', 'Credit Card', 'Loan', 'Investment'] as const;
+export const CURRENCIES = ['GBP', 'MXN'] as const;
+
+/** The 409 text for a write based on an outdated update. */
+export const STALE_MESSAGE =
+  'This Book changed since you opened it. Reload to see the latest version.';
