@@ -1,11 +1,13 @@
 import argparse
 import socket
+import sys
 import threading
 import time
 import webbrowser
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
 import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -79,11 +81,20 @@ def main() -> None:
     args = parser.parse_args()
 
     host = "127.0.0.1"
+    url = database_url()
+    try:
+        migrate.upgrade(url)
+    except sa.exc.OperationalError:
+        shown = sa.engine.make_url(url).render_as_string(hide_password=True)
+        print(
+            f"Postgres is not reachable at {shown}; start it with: docker compose up -d",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     if not args.no_browser:
         threading.Thread(
             target=_open_when_ready, args=(host, args.port), daemon=True
         ).start()
-    migrate.upgrade(database_url())
     uvicorn.run(create_app(), host=host, port=args.port)
 
 

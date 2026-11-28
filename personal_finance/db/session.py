@@ -15,4 +15,5 @@ def database_url() -> str:
 
 
 def make_engine(url: str) -> sa.Engine:
-    return sa.create_engine(url, pool_pre_ping=True)
+    # Fail fast when Postgres isn't running instead of waiting on the OS timeout.
+    return sa.create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
