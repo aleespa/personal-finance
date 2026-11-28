@@ -74,4 +74,18 @@ describe('NewBookPage', () => {
     expect(element.querySelector('.error-heading')?.textContent).toContain('Something went wrong');
     expect(element.querySelectorAll('li').length).toBe(0);
   });
+
+  it('stops the spinner when the new Book cannot be opened', async () => {
+    vi.mocked(router.navigateByUrl).mockRejectedValue(new Error('resolver failed'));
+    const { fixture, request } = setup();
+    request.flush(BOOK);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('mat-spinner')).toBeNull();
+    expect(element.querySelector('.error-heading')?.textContent).toContain(
+      'The Book was created but could not be opened.',
+    );
+  });
 });

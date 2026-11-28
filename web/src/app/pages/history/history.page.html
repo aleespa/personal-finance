@@ -4,12 +4,16 @@
   @if (error(); as message) {
     <p class="error" role="alert">{{ message }}</p>
   }
+  @if (bookService.loadError(); as message) {
+    <p class="error" role="alert">This version can't be shown: {{ message }}</p>
+  }
 
   @if (bookService.book(); as book) {
     @if (bookService.updates.value(); as updates) {
-      @if (updates.length === 0) {
+      @if (book.latest_update === null) {
         <p class="empty">This Book has no data yet.</p>
-      } @else {
+      }
+      @if (updates.length > 0) {
         <table class="table">
           <thead>
             <tr>

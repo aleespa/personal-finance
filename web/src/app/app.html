@@ -52,14 +52,9 @@
         Viewing this Book as of {{ meta.as_of | date: 'dd/MM/yyyy' }} (update #{{ meta.update }}).
         Read-only.
       </span>
-      <a
-        mat-button
-        [routerLink]="[]"
-        [queryParams]="{ v: null }"
-        queryParamsHandling="merge"
-      >
+      <button mat-button type="button" class="go-latest" (click)="goToLatest()">
         Go to latest
-      </a>
+      </button>
     </div>
   }
 }

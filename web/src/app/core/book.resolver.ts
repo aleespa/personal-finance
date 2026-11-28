@@ -4,12 +4,15 @@ import { RedirectCommand, ResolveFn, Router } from '@angular/router';
 import { catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 
 import { ApiService } from './api.service';
+import { errorMessage } from '../shared/errors';
 import { BookService } from './book.service';
 
 /**
  * Loads the Book and the version named by `?v=` (the latest by default) before
  * the book's pages render. A version that no longer exists (409) falls back to
- * the same page without `v`.
+ * the same page without `v`. Any other failure to load the version (other
+ * than a 404, which means the Book is gone) opens the Book's History with the
+ * reason, so the user is never left on a spinner.
  */
 export const bookResolver: ResolveFn<boolean | RedirectCommand> = (route, state) => {
   const api = inject(ApiService);
@@ -34,12 +37,14 @@ export const bookResolver: ResolveFn<boolean | RedirectCommand> = (route, state)
       if (seq === null) {
         books.book.set(book);
         books.meta.set(null);
+        books.loadError.set(null);
         return of<boolean | RedirectCommand>(true);
       }
       return api.versionMeta(id, seq).pipe(
         tap((meta) => {
           books.book.set(book);
           books.meta.set(meta);
+          books.loadError.set(null);
         }),
         map((): boolean | RedirectCommand => true),
         catchError((error: unknown) => {
@@ -50,7 +55,17 @@ export const bookResolver: ResolveFn<boolean | RedirectCommand> = (route, state)
           ) {
             return of(withoutV());
           }
-          return throwError(() => error);
+          if (error instanceof HttpErrorResponse && error.status === 404) {
+            return throwError(() => error);
+          }
+          books.book.set(book);
+          books.meta.set(null);
+          books.loadError.set(errorMessage(error));
+          const history = `/books/${id}/history`;
+          const onHistory = state.url.split(/[?#]/)[0] === history;
+          return of<boolean | RedirectCommand>(
+            onHistory ? true : new RedirectCommand(router.parseUrl(history)),
+          );
         }),
       );
     }),

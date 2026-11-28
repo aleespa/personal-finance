@@ -10,6 +10,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 
 import { BookService } from './core/book.service';
 import { ThemeService } from './core/theme.service';
+import { errorMessage } from './shared/errors';
 
 @Component({
   selector: 'app-root',
@@ -53,6 +54,26 @@ export class App {
       queryParams: { v: seq === this.books.book()?.latest_update ? null : seq },
       queryParamsHandling: 'merge',
     });
+  }
+
+  /**
+   * Drops `v` when the URL has one (the resolver then loads the latest);
+   * otherwise the URL wouldn't change, so load the latest directly.
+   */
+  protected goToLatest(): void {
+    const book = this.books.book();
+    if (!book) {
+      return;
+    }
+    const tree = this.router.parseUrl(this.router.url);
+    if ('v' in tree.queryParams) {
+      delete tree.queryParams['v'];
+      void this.router.navigateByUrl(tree);
+    } else {
+      this.books.showLatest(book.id).subscribe({
+        error: (error: unknown) => this.books.loadError.set(errorMessage(error)),
+      });
+    }
   }
 
   constructor() {

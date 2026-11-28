@@ -1,6 +1,8 @@
 import { HttpResourceRequest, httpResource } from '@angular/common/http';
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, map, of, switchMap, tap } from 'rxjs';
 
+import { ApiService } from './api.service';
 import { BookInfo, UpdateInfo, VersionMeta } from './models';
 
 /**
@@ -9,9 +11,14 @@ import { BookInfo, UpdateInfo, VersionMeta } from './models';
  */
 @Injectable({ providedIn: 'root' })
 export class BookService {
+  private readonly api = inject(ApiService);
+
   readonly book = signal<BookInfo | null>(null);
   /** Null while no version is loaded, including a Book that has no updates yet. */
   readonly meta = signal<VersionMeta | null>(null);
+
+  /** Why the version could not be loaded, shown on the History page. */
+  readonly loadError = signal<string | null>(null);
 
   readonly isLatest = computed(() => this.meta()?.update === this.book()?.latest_update);
 
@@ -38,8 +45,31 @@ export class BookService {
     return url === undefined ? undefined : { url, params };
   }
 
+  /**
+   * Shows the Book's latest version, setting the Book and its version together.
+   * Unlike a navigation this also works when the URL doesn't change.
+   */
+  showLatest(id: string): Observable<void> {
+    return this.api.getBook(id).pipe(
+      switchMap((book) =>
+        (book.latest_update === null
+          ? of<VersionMeta | null>(null)
+          : this.api.versionMeta(id, book.latest_update)
+        ).pipe(
+          tap((meta: VersionMeta | null) => {
+            this.book.set(book);
+            this.meta.set(meta);
+            this.loadError.set(null);
+          }),
+        ),
+      ),
+      map(() => undefined),
+    );
+  }
+
   clear(): void {
     this.book.set(null);
     this.meta.set(null);
+    this.loadError.set(null);
   }
 }

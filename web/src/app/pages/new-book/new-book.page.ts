@@ -74,7 +74,20 @@ export class NewBookPage {
     const name = this.name().trim() || file.name.replace(/\.[^.]*$/, '');
     this.api.createBookFromWorkbook(file, name).subscribe({
       next: (book) => {
-        void this.router.navigateByUrl(`/books/${book.id}/overview`);
+        this.router.navigateByUrl(`/books/${book.id}/overview`).then(
+          (navigated) => {
+            if (!navigated) {
+              this.uploading.set(false);
+            }
+          },
+          () => {
+            this.uploading.set(false);
+            this.error.set({
+              heading: 'The Book was created but could not be opened. Find it in the Books list.',
+              problems: [],
+            });
+          },
+        );
       },
       error: (error: unknown) => {
         this.uploading.set(false);

@@ -83,13 +83,23 @@ describe('HistoryPage', () => {
   });
 
   it('shows an empty state without updates', async () => {
+    TestBed.inject(BookService).book.set({ ...BOOK, latest_update: null, updates: 0 });
     const fixture = await setup([]);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'This Book has no data yet.',
     );
   });
 
-  it('undoes on confirm, refreshes and navigates to history', async () => {
+  it('keeps the undone rows under the empty state', async () => {
+    TestBed.inject(BookService).book.set({ ...BOOK, latest_update: null });
+    const fixture = await setup([update(1, { undone: true })]);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'This Book has no data yet.',
+    );
+    expect(rowsOf(fixture).length).toBe(1);
+  });
+
+  it('undoes on confirm and shows the new latest version', async () => {
     const dialog = TestBed.inject(MatDialog);
     const open = vi.spyOn(dialog, 'open').mockReturnValue({ afterClosed: () => of(true) } as never);
     const fixture = await setup();
@@ -104,11 +114,15 @@ describe('HistoryPage', () => {
       .expectOne('/api/books/abc/updates/2/undo')
       .flush(update(2, { undone: true }));
     http.expectOne('/api/books/abc').flush({ ...BOOK, latest_update: 1 });
+    http.expectOne('/api/books/abc/versions/1/meta').flush({ book_id: 'abc', update: 1 });
     fixture.detectChanges();
     http.expectOne('/api/books/abc/updates').flush(UPDATES);
     await fixture.whenStable();
 
-    expect(TestBed.inject(BookService).book()?.latest_update).toBe(1);
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/books/abc/history');
+    const books = TestBed.inject(BookService);
+    expect(books.book()?.latest_update).toBe(1);
+    expect(books.meta()?.update).toBe(1);
+    // The URL has no v, so there is nothing to navigate to.
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 });

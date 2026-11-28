@@ -53,12 +53,19 @@ export class HistoryPage {
       });
   }
 
+  /**
+   * After an undo, show the new latest version. Setting it here rather than
+   * navigating matters: the URL is usually unchanged, so no resolver would run.
+   */
   private refresh(id: string): void {
-    this.api.getBook(id).subscribe({
-      next: (book) => {
-        this.bookService.book.set(book);
+    this.bookService.showLatest(id).subscribe({
+      next: () => {
         this.bookService.updates.reload();
-        void this.router.navigateByUrl(`/books/${id}/history`);
+        const tree = this.router.parseUrl(this.router.url);
+        if ('v' in tree.queryParams) {
+          delete tree.queryParams['v'];
+          void this.router.navigateByUrl(tree);
+        }
       },
       error: (error: unknown) => this.error.set(errorMessage(error) ?? 'Could not refresh.'),
     });
