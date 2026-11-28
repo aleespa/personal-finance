@@ -8,18 +8,9 @@ from personal_finance.books.edit_accounts import (
     AccountInput, add_account, delete_account, edit_account, reorder_accounts,
 )
 from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation, preview
-from personal_finance.books.repository import BookRows, Closures
+from personal_finance.books.repository import Closures
 from personal_finance.books.seed import content_from_workbook
-from tests.book_fixtures import broker_sheets, simple_sheets
-
-
-def rows_of(content: BookContent) -> BookRows:
-    return BookRows(
-        seq=1,
-        accounts=list(enumerate(content.accounts, 1)),
-        entries=list(enumerate(content.entries, 1)),
-        tickers=[(n, isin, yf) for n, (isin, yf) in enumerate(content.tickers.items(), 1)],
-    )
+from tests.book_fixtures import broker_sheets, rows_of, simple_sheets
 
 
 def account_input(account_id: str) -> AccountInput:

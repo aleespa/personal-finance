@@ -3,6 +3,9 @@ import datetime
 
 import pandas as pd
 
+from personal_finance.books.content import BookContent
+from personal_finance.books.repository import BookRows
+
 
 def simple_sheets() -> dict[str, pd.DataFrame]:
     """One current account and no Holdings sheet."""
@@ -117,3 +120,13 @@ def quantity_sheets() -> dict[str, pd.DataFrame]:
     cash = sheets["Broker A cash"].rename(columns={"No. of shares": "Quantity"})
     sheets["Broker A cash"] = cash
     return sheets
+
+
+def rows_of(content: BookContent) -> BookRows:
+    """A Book's open rows as the repository would load them: ids 1..n per table."""
+    return BookRows(
+        seq=1,
+        accounts=list(enumerate(content.accounts, 1)),
+        entries=list(enumerate(content.entries, 1)),
+        tickers=[(n, isin, yf) for n, (isin, yf) in enumerate(content.tickers.items(), 1)],
+    )

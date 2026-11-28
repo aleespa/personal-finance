@@ -1,0 +1,224 @@
+import unittest
+from dataclasses import replace
+from datetime import date, datetime
+from uuid import uuid4
+
+from personal_finance.books.content import BookContent
+from personal_finance.books.edit_entries import (
+    EntryInput, TradeInput, number_entries, set_entries, set_tickers,
+)
+from personal_finance.books.editing import EditInvalid, preview
+from personal_finance.books.seed import content_from_workbook
+from tests.book_fixtures import broker_sheets, rows_of, simple_sheets
+
+
+def current_items(rows, uid):
+    items = []
+    for row_id, e in rows.entries:
+        if e.account_uid != uid:
+            continue
+        trade = None
+        if e.trade is not None:
+            t = e.trade
+            trade = TradeInput(t.isin, t.name, t.type, abs(t.shares), t.price, t.amount)
+        items.append(EntryInput(row_id, e.date, e.balance, e.description, trade))
+    return items
+
+
+def locs_of(ctx):
+    return [loc for loc, _ in ctx.exception.problems]
+
+
+class TestNumberEntries(unittest.TestCase):
+    def test_number_entries(self):
+        self.assertEqual(number_entries([1, 2, None, 3]), [1, 2, 2.5, 3])
+        self.assertEqual(number_entries([1, 3, 2]), [1, 3, 4])
+        self.assertEqual(number_entries([None, None]), [1, 2])
+        self.assertEqual(number_entries([None, 5]), [4, 5])
+        self.assertEqual(number_entries([1, None, None, 4]), [1, 2, 3, 4])
+        self.assertEqual(number_entries([3, 3]), [3, 4])
+        self.assertEqual(number_entries([]), [])
+
+
+class TestSetEntries(unittest.TestCase):
+    def setUp(self):
+        self.content = content_from_workbook(simple_sheets()).content
+        self.rows = rows_of(self.content)
+        self.uid = self.content.accounts[0].account_uid
+
+    def items(self):
+        return current_items(self.rows, self.uid)
+
+    def test_insert_between_leaves_others_untouched(self):
+        items = self.items()
+        items.insert(1, EntryInput(None, datetime(2025, 1, 15), 130.0, "Typed", None))
+        change = set_entries(self.rows, self.uid, items, {})
+        self.assertEqual(change.close.entries, [])
+        (new,) = change.add.entries
+        self.assertEqual((new.transaction_number, new.amount), (1.5, 30.0))
+        self.assertEqual(change.summary, "Edited Bank A: 1 added")
+        self.assertEqual(change.kind, "manual edit")
+        self.assertEqual((new.raw, new.external_id, new.description), ({}, None, "Typed"))
+
+    def test_edit_and_delete(self):
+        items = self.items()
+        items[2] = replace(items[2], balance=125.0)
+        del items[0]
+        change = set_entries(self.rows, self.uid, items, {})
+        self.assertEqual(sorted(change.close.entries), [1, 3])
+        self.assertEqual(change.summary, "Edited Bank A: 1 changed, 1 deleted")
+        (new,) = change.add.entries
+        self.assertEqual((new.balance, new.amount, new.transaction_number), (125.0, -25.0, 3.0))
+
+    def test_untouched_rows_never_closed_or_readded(self):
+        items = self.items()
+        items.insert(0, EntryInput(None, datetime(2024, 12, 1), 90.0, None, None))
+        items[2] = replace(items[2], balance=151.0)
+        del items[3]
+        change = set_entries(self.rows, self.uid, items, {})
+        stored = dict(self.rows.entries)
+        self.assertNotIn(1, change.close.entries)
+        self.assertNotIn(stored[1], change.add.entries)
+        self.assertEqual(sorted(change.close.entries), [2, 3])
+        after = preview(self.rows, change)
+        self.assertEqual([e.balance for e in after.entries], [90.0, 100.0, 151.0])
+
+    def test_unchanged_batch_is_nothing_to_save(self):
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(self.rows, self.uid, self.items(), {})
+        self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
+
+    def test_unnumbered_rows_stay_unnumbered_when_untouched(self):
+        entries = [replace(e, transaction_number=None) for e in self.content.entries]
+        rows = rows_of(BookContent(self.content.accounts, entries, {}))
+        items = current_items(rows, self.uid)
+        items[1] = replace(items[1], balance=151.0)
+        items.append(EntryInput(None, datetime(2025, 4, 1), 130.0, None, None))
+        change = set_entries(rows, self.uid, items, {})
+        self.assertEqual(change.close.entries, [2])
+        self.assertEqual([e.transaction_number for e in change.add.entries], [1.0, 2.0])
+
+    def test_validation_problems(self):
+        items = self.items()
+        items[1] = replace(items[1], date=datetime(2024, 1, 1))
+        items.append(replace(items[0], id=99))
+        items.append(replace(items[0], id=1, date=datetime(2025, 5, 1)))
+        items.append(replace(items[0], id=1, date=datetime(2025, 5, 2)))
+        items.append(EntryInput(None, datetime(2025, 5, 3), float("nan"), None, None))
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(self.rows, self.uid, items, {})
+        locs = locs_of(ctx)
+        self.assertIn(("body", "entries", 1, "date"), locs)
+        self.assertIn(("body", "entries", 3, "date"), locs)
+        self.assertIn(("body", "entries", 3, "id"), locs)
+        self.assertIn(("body", "entries", 5, "id"), locs)
+        self.assertIn(("body", "entries", 6, "balance"), locs)
+        msgs = dict(ctx.exception.problems)
+        self.assertEqual(msgs[("body", "entries", 3, "id")], "Unknown entry")
+        self.assertEqual(msgs[("body", "entries", 5, "id")], "Duplicate entry")
+        self.assertEqual(msgs[("body", "entries", 1, "date")], "Entries must be in date order.")
+
+    def test_entry_after_closed_date_is_invalid(self):
+        closed = replace(self.content.accounts[0], status="Closed", closed_date=date(2025, 3, 1))
+        rows = rows_of(BookContent([closed], self.content.entries, {}))
+        items = current_items(rows, self.uid)
+        items.append(EntryInput(None, datetime(2025, 3, 5), 10.0, None, None))
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(rows, self.uid, items, {})
+        self.assertEqual(locs_of(ctx), [("body", "entries", 3, "date")])
+
+    def test_trade_not_allowed_on_non_investment(self):
+        items = self.items()
+        items.append(EntryInput(None, datetime(2025, 4, 1), 5.0, None,
+                                TradeInput("XS0000000009", "Fund Z", "Buy", 1.0, 5.0, 5.0)))
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(self.rows, self.uid, items, {})
+        self.assertEqual(locs_of(ctx), [("body", "entries", 3, "trade")])
+
+    def test_unknown_account(self):
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(self.rows, uuid4(), [], {})
+        self.assertEqual(locs_of(ctx), [("path", "account_uid")])
+
+
+class TestTrades(unittest.TestCase):
+    def setUp(self):
+        self.content = content_from_workbook(broker_sheets()).content
+        self.rows = rows_of(self.content)
+        self.uid = self.content.accounts[0].account_uid
+
+    def new_item(self, **trade):
+        fields = dict(isin=" xs0000000009 ", name="Fund Z", type="Buy", shares=1.0, price=5.0, amount=5.0)
+        fields.update(trade)
+        return EntryInput(None, datetime(2025, 1, 6), 45.0, None, TradeInput(**fields))
+
+    def test_unchanged_trades_are_untouched(self):
+        items = current_items(self.rows, self.uid)
+        self.assertEqual(items[0].trade.type, "Buy")
+        with self.assertRaises(EditInvalid):
+            set_entries(self.rows, self.uid, items, {})
+
+    def test_trade_rules(self):
+        items = current_items(self.rows, self.uid)
+        items.append(self.new_item(shares=0.0, price=-1.0, amount=-1.0, name=" ", isin=" ", type="Hold"))
+        with self.assertRaises(EditInvalid) as ctx:
+            set_entries(self.rows, self.uid, items, {})
+        locs = set(locs_of(ctx))
+        for field in ["shares", "price", "amount", "name", "isin", "type"]:
+            self.assertIn(("body", "entries", 2, "trade", field), locs)
+
+    def test_sell_is_stored_negative_and_isin_normalised(self):
+        items = current_items(self.rows, self.uid)
+        items.append(self.new_item(type="Sell", shares=2.0))
+        change = set_entries(self.rows, self.uid, items, {})
+        (new,) = change.add.entries
+        self.assertEqual((new.trade.shares, new.trade.isin, new.trade.type), (-2.0, "XS0000000009", "Sell"))
+        self.assertEqual(new.amount, 5.0)
+
+    def test_new_ticker_added_with_trade(self):
+        items = current_items(self.rows, self.uid)
+        items.append(self.new_item())
+        change = set_entries(self.rows, self.uid, items, {"XS0000000009": "FUNDZ.L", "XS0000000002": "OTHER"})
+        self.assertEqual(change.add.tickers, {"XS0000000009": "FUNDZ.L"})
+        blank = set_entries(self.rows, self.uid, items, {"XS0000000009": " "})
+        self.assertEqual(blank.add.tickers, {})
+
+    def test_description_updates_raw(self):
+        entries = list(self.content.entries)
+        entries[0] = replace(entries[0], description="old", raw={"description": "old", "k": 1})
+        rows = rows_of(BookContent(self.content.accounts, entries, self.content.tickers))
+        items = current_items(rows, self.uid)
+        items[0] = replace(items[0], description=" new ")
+        (new,) = set_entries(rows, self.uid, items, {}).add.entries
+        self.assertEqual((new.description, new.raw), ("new", {"description": "new", "k": 1}))
+        items[0] = replace(items[0], description="  ")
+        (blank,) = set_entries(rows, self.uid, items, {}).add.entries
+        self.assertIsNone(blank.description)
+
+
+class TestSetTickers(unittest.TestCase):
+    def setUp(self):
+        content = BookContent([], [], {"XS0000000001": "A.L", "XS0000000002": "B.L", "XS0000000003": "C.L"})
+        self.rows = rows_of(content)
+
+    def test_set_tickers(self):
+        change = set_tickers(self.rows, {"XS0000000001": "A2.L", "XS0000000002": None})
+        self.assertEqual(change.kind, "ticker change")
+        self.assertEqual(change.summary, "Edited tickers: 2 changed")
+        self.assertEqual(sorted(change.close.tickers), [1, 2])
+        self.assertEqual(change.add.tickers, {"XS0000000001": "A2.L"})
+        self.assertEqual(preview(self.rows, change).tickers, {"XS0000000003": "C.L", "XS0000000001": "A2.L"})
+
+    def test_add_ticker_and_noop_parts(self):
+        change = set_tickers(self.rows, {"xs0000000009": " N.L ", "XS0000000003": "C.L", "XS0000000008": ""})
+        self.assertEqual(change.summary, "Edited tickers: 1 changed")
+        self.assertEqual((change.close.tickers, change.add.tickers), ([], {"XS0000000009": "N.L"}))
+
+    def test_noop_is_invalid(self):
+        with self.assertRaises(EditInvalid) as ctx:
+            set_tickers(self.rows, {"XS0000000001": "A.L", "XS0000000008": None})
+        self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
+
+
+if __name__ == "__main__":
+    unittest.main()
