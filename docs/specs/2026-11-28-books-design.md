@@ -346,9 +346,13 @@ Each phase ends working and usable:
    dashboard served from a Book version with the version end date + History, undo,
    delete.
 2. Manual editing: accounts, entries (including trades), tickers.
-3. Balance recipes + recipe editor + import with preview and conflicts (the bank and card
-   export kinds listed above).
-4. Trade rows in recipes (broker exports).
+3. Coverage blocks: per-account coverage periods, gaps and vintage, shown on the
+   dashboard (`docs/specs/2026-11-28-books-coverage-design.md`).
+4. Balance recipes + recipe editor + import of a declared date range, replacing the
+   data already covered in that range after a warning (the bank and card export kinds
+   listed above). Supersedes the row-matching conflict flow in "Import a bank file";
+   see the coverage design's "Effect on Phase 4".
+5. Trade rows in recipes (broker exports).
 
 ## Left to the builder
 
