@@ -79,14 +79,14 @@ export const routes: Routes = [
       },
       {
         path: 'manage/accounts',
-        title: 'Manage accounts · Personal Finance',
+        title: 'Manage accounts Â· Personal Finance',
         ...manage,
         loadComponent: () =>
           import('./pages/manage-accounts/manage-accounts.page').then((m) => m.ManageAccountsPage),
       },
       {
         path: 'manage/accounts/:uid/entries',
-        title: 'Edit entries · Personal Finance',
+        title: 'Edit entries Â· Personal Finance',
         ...manage,
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
@@ -94,7 +94,7 @@ export const routes: Routes = [
       },
       {
         path: 'manage/tickers',
-        title: 'Tickers · Personal Finance',
+        title: 'Tickers Â· Personal Finance',
         ...manage,
         loadComponent: () => import('./pages/tickers/tickers.page').then((m) => m.TickersPage),
       },
