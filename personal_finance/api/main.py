@@ -13,9 +13,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from personal_finance.api.books_routes import router as books_router
+from personal_finance.api.edit_routes import router as edit_router
 from personal_finance.api.routes import router
 from personal_finance.api.versions import VersionCache
-from personal_finance.books.repository import BookNotFound, BookRepository, InvalidClosure
+from personal_finance.books.editing import EditInvalid, NeedsConfirmation
+from personal_finance.books.repository import (
+    BookNotFound, BookRepository, InvalidClosure, StaleUpdate,
+)
 from personal_finance.db import migrate
 from personal_finance.db.session import database_url, make_engine
 from personal_finance.paths import PROJECT_ROOT
@@ -39,7 +43,24 @@ def create_app(
     def invalid_closure(request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
+    @app.exception_handler(StaleUpdate)
+    def stale_update(request, exc):
+        return JSONResponse(
+            {"detail": "This Book changed since you opened it. Reload to see the latest version."},
+            status_code=409,
+        )
+
+    @app.exception_handler(EditInvalid)
+    def edit_invalid(request, exc):
+        problems = [{"loc": list(loc), "msg": msg} for loc, msg in exc.problems]
+        return JSONResponse({"detail": problems}, status_code=422)
+
+    @app.exception_handler(NeedsConfirmation)
+    def needs_confirmation(request, exc):
+        return JSONResponse({"detail": exc.message}, status_code=409)
+
     app.include_router(books_router, prefix="/api")
+    app.include_router(edit_router, prefix="/api")
     app.include_router(router, prefix="/api")
     _mount_frontend(app, frontend_dir)
     return app
