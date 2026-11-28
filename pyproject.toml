@@ -17,6 +17,9 @@ dependencies = [
     "uvicorn>=0.54.0",
     "python-multipart>=0.0.32",
     "requests>=2.32.5",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
 ]
 [project.scripts]
 personal-finance = "personal_finance.api.main:main"
