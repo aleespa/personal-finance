@@ -86,6 +86,15 @@ class BooksApiTests(unittest.TestCase):
             "01/02/2025 in Excel row(s) 4.",
         )
 
+    def test_entry_outside_coverage_is_rejected(self):
+        sheets = simple_sheets()
+        sheets["Accounts"]["Covered to"] = ["01/02/2025"]
+        self.assert_rejected(
+            sheets,
+            "Sheet 'Bank A' has balance entries outside the account's coverage "
+            "(01/01/2025 to 01/02/2025) in Excel row(s) 4.",
+        )
+
     def test_account_sheet_without_rows_is_422(self):
         sheets = simple_sheets()
         sheets["Bank A"] = sheets["Bank A"].iloc[0:0]

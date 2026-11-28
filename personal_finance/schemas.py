@@ -25,6 +25,9 @@ ACCOUNTS_SCHEMA = pa.DataFrameSchema(
         "currency": pa.Column(str, pa.Check.isin(CURRENCIES)),
         "status": pa.Column(str, pa.Check.isin(STATUSES), nullable=True, required=False),
         "closed_date": pa.Column(pa.DateTime, nullable=True, required=False),
+        # Optional here (versions rebuild sheets without them); the seed requires them.
+        "covered_from": pa.Column(pa.DateTime, nullable=True, required=False),
+        "covered_to": pa.Column(pa.DateTime, nullable=True, required=False),
     },
     strict=False,
 )

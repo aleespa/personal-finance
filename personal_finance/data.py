@@ -38,9 +38,9 @@ def read_accounts_table(data: dict[str, pd.DataFrame]) -> pd.DataFrame | None:
     """The validated Accounts table, or None when there is no Accounts sheet."""
     if "Accounts" not in data:
         return None
-    accounts_table = parse_dates(
-        _clean(data["Accounts"]), "Accounts", column="closed_date", required=False
-    )
+    accounts_table = _clean(data["Accounts"])
+    for column in ("closed_date", "covered_from", "covered_to"):
+        accounts_table = parse_dates(accounts_table, "Accounts", column=column, required=False)
     accounts_table = validate_sheet(accounts_table, ACCOUNTS_SCHEMA, "Accounts")
     _check_status_matches_closed_date(accounts_table)
     return accounts_table

@@ -1,3 +1,4 @@
+import datetime
 import json
 import unittest
 from pathlib import Path
@@ -21,6 +22,64 @@ DEMO = Path("data/demo_data.xlsx")
 
 
 class SeedTests(unittest.TestCase):
+    def test_blocks_from_coverage_columns(self):
+        content = content_from_workbook(simple_sheets()).content
+        self.assertEqual(len(content.blocks), 1)
+        block = content.blocks[0]
+        self.assertEqual(block.account_uid, content.accounts[0].account_uid)
+        self.assertEqual((block.start, block.end, block.assumed),
+                         (datetime.date(2025, 1, 1), datetime.date(2025, 3, 1), False))
+
+    def test_covered_from_after_covered_to(self):
+        sheets = simple_sheets()
+        sheets["Accounts"]["Covered from"] = ["02/03/2025"]
+        with self.assertRaisesRegex(
+            WorkbookValidationError,
+            r"Sheet 'Accounts' has 'Covered from' after 'Covered to' in Excel row\(s\) 2\.",
+        ):
+            content_from_workbook(sheets)
+
+    def test_closed_after_covered_to(self):
+        sheets = simple_sheets()
+        sheets["Accounts"]["Covered to"] = ["01/02/2025"]
+        sheets["Bank A"] = sheets["Bank A"].iloc[:2]
+        sheets["Accounts"]["Closed date"] = ["01/03/2025"]
+        with self.assertRaisesRegex(
+            WorkbookValidationError,
+            r"Sheet 'Accounts' has a 'Closed date' after 'Covered to' in Excel row\(s\) 2\.",
+        ):
+            content_from_workbook(sheets)
+
+    def test_missing_coverage_columns(self):
+        sheets = simple_sheets()
+        sheets["Accounts"] = sheets["Accounts"].drop(columns=["Covered from", "Covered to"])
+        with self.assertRaisesRegex(
+            WorkbookValidationError,
+            r"Sheet 'Accounts' has problems:\n- missing required column\(s\) 'Covered from', 'Covered to'",
+        ):
+            content_from_workbook(sheets)
+        sheets = simple_sheets()
+        sheets["Accounts"] = sheets["Accounts"].drop(columns=["Covered to"])
+        with self.assertRaisesRegex(WorkbookValidationError, r"column\(s\) 'Covered to'$"):
+            content_from_workbook(sheets)
+
+    def test_blank_coverage_cell(self):
+        sheets = simple_sheets()
+        sheets["Accounts"]["Covered to"] = [None]
+        with self.assertRaisesRegex(
+            WorkbookValidationError, r"'Covered to' is blank in Excel row\(s\) 2"
+        ):
+            content_from_workbook(sheets)
+
+    def test_seed_created_stock_accounts_get_trade_span_block(self):
+        content = content_from_workbook(hand_kept_sheets()).content
+        stocks = next(a for a in content.accounts if a.account_id == "Broker B - Stocks")
+        blocks = [b for b in content.blocks if b.account_uid == stocks.account_uid]
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual((blocks[0].start, blocks[0].end, blocks[0].assumed),
+                         (datetime.date(2025, 1, 10), datetime.date(2025, 2, 10), False))
+        self.assertEqual(len(content.blocks), 2)
+
     def test_accounts_and_entries(self):
         result = content_from_workbook(simple_sheets())
         self.assertEqual([a.account_id for a in result.content.accounts], ["Bank A"])

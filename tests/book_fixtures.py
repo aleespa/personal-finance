@@ -11,7 +11,8 @@ def simple_sheets() -> dict[str, pd.DataFrame]:
     """One current account and no Holdings sheet."""
     return {
         "Accounts": pd.DataFrame(
-            [{"Account id": "Bank A", "Bank": "Northbank", "Type": "Current", "Currency": "GBP"}]
+            [{"Account id": "Bank A", "Bank": "Northbank", "Type": "Current", "Currency": "GBP",
+              "Covered from": "01/01/2025", "Covered to": "01/03/2025"}]
         ),
         "Bank A": pd.DataFrame(
             {
@@ -36,7 +37,8 @@ def money_in_out_sheets() -> dict[str, pd.DataFrame]:
     """Money in / money out columns, with blanks."""
     return {
         "Accounts": pd.DataFrame(
-            [{"Account id": "East", "Bank": "Eastbank", "Type": "Current", "Currency": "GBP"}]
+            [{"Account id": "East", "Bank": "Eastbank", "Type": "Current", "Currency": "GBP",
+              "Covered from": "01/01/2025", "Covered to": "02/01/2025"}]
         ),
         "East": pd.DataFrame(
             {
@@ -64,7 +66,8 @@ def broker_sheets() -> dict[str, pd.DataFrame]:
     return {
         "Accounts": pd.DataFrame(
             [{"Account id": "Broker A cash", "Bank": "Broker A",
-              "Type": "Investment", "Currency": "GBP"}]
+              "Type": "Investment", "Currency": "GBP",
+              "Covered from": "05/01/2025", "Covered to": "05/01/2025"}]
         ),
         "Broker A cash": pd.DataFrame(
             {
@@ -103,7 +106,8 @@ def hand_kept_collision_sheets() -> dict[str, pd.DataFrame]:
             sheets["Accounts"],
             pd.DataFrame(
                 [{"Account id": "Broker B - Stocks", "Bank": "Broker B",
-                  "Type": "Investment", "Currency": "GBP"}]
+                  "Type": "Investment", "Currency": "GBP",
+                  "Covered from": "01/01/2025", "Covered to": "01/01/2025"}]
             ),
         ],
         ignore_index=True,
@@ -129,4 +133,5 @@ def rows_of(content: BookContent) -> BookRows:
         accounts=list(enumerate(content.accounts, 1)),
         entries=list(enumerate(content.entries, 1)),
         tickers=[(n, isin, yf) for n, (isin, yf) in enumerate(content.tickers.items(), 1)],
+        blocks=list(enumerate(content.blocks, 1)),
     )

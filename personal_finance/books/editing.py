@@ -43,4 +43,5 @@ def preview(rows: BookRows, change: Change) -> BookContent:
     tickers.update(change.add.tickers)
     return BookContent(
         accounts=[a for _, a in accounts], entries=[e for e, _ in entries], tickers=tickers,
+        blocks=[b for i, b in rows.blocks if i not in set(change.close.blocks)] + list(change.add.blocks),
     )

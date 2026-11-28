@@ -9,12 +9,13 @@ import pandas as pd
 
 from personal_finance.books.content import (
     AccountRecord,
+    BlockRecord,
     BookContent,
     EntryRecord,
     TradeDetails,
 )
 from personal_finance.data import read_accounts_table, read_historical_data, read_holdings
-from personal_finance.schemas import WorkbookValidationError
+from personal_finance.schemas import WorkbookValidationError, excel_rows
 
 _CORE_COLUMNS = {"date", "balance", "transaction_number"}
 _SHARES_TOLERANCE = 1e-6
@@ -35,19 +36,25 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
 
     accounts: list[AccountRecord] = []
     entries: list[EntryRecord] = []
+    blocks: list[BlockRecord] = []
 
     if accounts_table is not None:
+        _check_coverage_columns(accounts_table)
         for _, row in accounts_table.iterrows():
             transactions = read_historical_data(sheets, row["account_id"])
             accounts.append(_account_record(row, len(accounts)))
+            blocks.append(_block(accounts[-1].account_uid, row, transactions))
             entries.extend(_entries(accounts[-1].account_uid, transactions))
+        _check_closed_dates(accounts_table)
 
     tickers: dict[str, str] = {}
     attached = moved = 0
     if has_holdings:
         holdings = read_holdings(sheets["Holdings"])
         tickers = _tickers(holdings)
+        known = len(accounts)
         attached, moved = _fold_holdings(holdings, accounts, entries)
+        blocks.extend(_trade_blocks(accounts[known:], entries))
 
     if not accounts:
         # Sheets that are there but empty, as the old upload reported them.
@@ -59,7 +66,63 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
             f"; {attached} Holdings rows attached to existing entries, "
             f"{moved} moved to new investment accounts"
         )
-    return SeedResult(BookContent(accounts, entries, tickers), summary)
+    return SeedResult(BookContent(accounts, entries, tickers, blocks), summary)
+
+
+def _check_coverage_columns(table: pd.DataFrame) -> None:
+    columns = (("covered_from", "Covered from"), ("covered_to", "Covered to"))
+    missing = [header for column, header in columns if column not in table.columns]
+    if missing:
+        names = ", ".join(f"'{m}'" for m in missing)
+        raise WorkbookValidationError(
+            f"Sheet 'Accounts' has problems:\n- missing required column(s) {names}"
+        )
+    for column, header in columns:
+        blank = table[column].isna()
+        if blank.any():
+            raise WorkbookValidationError(
+                f"Sheet 'Accounts': '{header}' is blank in Excel row(s) "
+                f"{excel_rows(table.index[blank])}."
+            )
+    backwards = table["covered_from"] > table["covered_to"]
+    if backwards.any():
+        raise WorkbookValidationError(
+            "Sheet 'Accounts' has 'Covered from' after 'Covered to' in Excel row(s) "
+            f"{excel_rows(table.index[backwards])}."
+        )
+
+
+def _check_closed_dates(table: pd.DataFrame) -> None:
+    if "closed_date" not in table.columns:
+        return
+    late = table["closed_date"].notna() & (table["closed_date"] > table["covered_to"])
+    if late.any():
+        raise WorkbookValidationError(
+            "Sheet 'Accounts' has a 'Closed date' after 'Covered to' in Excel row(s) "
+            f"{excel_rows(table.index[late])}."
+        )
+
+
+def _block(account_uid: UUID, row: pd.Series, transactions: pd.DataFrame) -> BlockRecord:
+    start, end = row["covered_from"].normalize(), row["covered_to"].normalize()
+    days = transactions["date"].dt.normalize()
+    outside = (days < start) | (days > end)
+    if outside.any():
+        raise WorkbookValidationError(
+            f"Sheet '{row['account_id']}' has balance entries outside the account's coverage "
+            f"({start:%d/%m/%Y} to {end:%d/%m/%Y}) in Excel row(s) "
+            f"{excel_rows(transactions.index[outside])}."
+        )
+    return BlockRecord(account_uid, start.date(), end.date())
+
+
+def _trade_blocks(new_accounts: list[AccountRecord], entries: list[EntryRecord]) -> list[BlockRecord]:
+    """Accounts the seed created from Holdings are covered from their first to last trade."""
+    blocks = []
+    for account in new_accounts:
+        days = [e.date.date() for e in entries if e.account_uid == account.account_uid]
+        blocks.append(BlockRecord(account.account_uid, min(days), max(days)))
+    return blocks
 
 
 def _account_record(row: pd.Series, position: int) -> AccountRecord:
