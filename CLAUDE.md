@@ -25,7 +25,7 @@ There is no linter or formatter configured for Python (`web/` has Prettier setti
 
 ## Architecture
 
-A local, single-user web app: an Angular UI (`web/`) talks to a FastAPI server (`personal_finance/api/`) that wraps a plain-Python package (`personal_finance/`). Data lives in Postgres as Books with versioned history; the user creates a Book from an Excel workbook and adds updates. Design and decisions: `docs/specs/2026-10-11-angular-ui-design.md` (UI) and `docs/specs/2026-11-28-books-design.md` (Books).
+A local, single-user web app: an Angular UI (`web/`) talks to a FastAPI server (`personal_finance/api/`) that wraps a plain-Python package (`personal_finance/`). Data lives in Postgres as Books with versioned history; the user creates a Book from an Excel workbook. Design and decisions: `docs/specs/2026-10-11-angular-ui-design.md` (UI) and `docs/specs/2026-11-28-books-design.md` (Books).
 
 The repo is generic: never reference real banks, accounts or holdings. Use fictional names only in code, tests, demo data, docs and config.
 
