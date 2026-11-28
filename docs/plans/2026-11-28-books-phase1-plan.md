@@ -22,6 +22,7 @@
 - Dashboard numbers for a Book seeded from a workbook equal today's app for the same workbook on the same day, except the investment accounts the seed creates.
 - The existing calculation/chart code and Angular dashboard tabs are reused, not rewritten.
 - Tests run with `uv run python -m unittest discover tests` (Postgres running) and `cd web && npx ng test --watch=false`.
+- The app is generic. No code, test, fixture, demo data, doc or config may reference a real bank, account id or number, holding (ISIN, ticker or fund) or personal file path; use fictional names (`Northbank`, `Broker A`, `Demo World Fund`, `XS0000000001`). Bank-specific behaviour belongs in user data, never in code.
 - On this machine run npm/ng as `fnm exec --using=24 -- npm.cmd ...` / `npx.cmd ng ...`.
 
 **Deliberate deviation from the spec's API shape:** the version goes in the path (`/books/{book}/versions/{n}/...`) instead of `?update=N`, so the frontend's URL builder stays a single prefix. The spec calls its API a "shape", so this is allowed.
@@ -29,8 +30,8 @@
 ## Review Focus
 
 1. **Entries dated after the update date** (a scheduled payment typed in ahead of time). The version must end at the later of the update date and the last entry date. Truncating would drop data. Test in Task 3.
-2. **Workbook cells that aren't JSON-safe** (Chase `Time` as `datetime.time`, `NaN`, Timestamps, numpy ints) in the raw row. They must be stored without crashing and read back as strings, numbers or nulls. Test in Task 2.
-3. **Several identical same-day buys** (the real workbook has two VWRP buys on 2026-04-01). Each Holdings row must attach to a different entry, never two to one. Test in Task 2.
+2. **Workbook cells that aren't JSON-safe** (a `Time` column read as `datetime.time`, `NaN`, Timestamps, numpy ints) in the raw row. They must be stored without crashing and read back as strings, numbers or nulls. Test in Task 2.
+3. **Several identical same-day buys** (real workbooks have two identical buys of one fund on the same day). Each Holdings row must attach to a different entry, never two to one. Test in Task 2.
 4. **Viewing a version that was just undone** (another tab, or a cached result). The API must answer 409, not stale data. Test in Task 5.
 5. **A Book deleted while it's open.** Its URLs return 404 and the UI goes back to the Books list with a message. Tests in Tasks 5 and 6.
 
@@ -191,22 +192,22 @@ def test_raw_row_is_json_safe(self):
     self.assertIsNone(entry.raw["notes"])
     self.assertEqual(entry.external_id, "AT123")
 
-def test_money_in_out_amount(self):   # Santander-style columns, blanks = 0
+def test_money_in_out_amount(self):   # money in / money out columns, blanks = 0
     ...assertEqual([e.amount for e in entries], [924.0, -8.5])
 
-def test_trading212_holdings_attach_to_existing_entries(self):
-    # Trading212-Stocks sheet with two identical 'Market buy' rows (same day, ISIN, shares)
-    # plus Holdings with the two matching rows (Account = Trading212)
-    content = content_from_workbook(t212_sheets()).content
+def test_broker_holdings_attach_to_existing_entries(self):
+    # 'Broker A cash' sheet with two identical 'Market buy' rows (same day, ISIN, shares)
+    # plus Holdings with the two matching rows (Account = Broker A)
+    content = content_from_workbook(broker_sheets()).content
     trades = [e for e in content.entries if e.trade]
     self.assertEqual(len(trades), 2)
     self.assertEqual(len({id(e) for e in trades}), 2)         # distinct entries
-    self.assertNotIn("Trading212 - Stocks", [a.account_id for a in content.accounts])
+    self.assertNotIn("Broker A - Stocks", [a.account_id for a in content.accounts])
 
-def test_moneybox_holdings_move_to_new_account(self):
-    content = content_from_workbook(moneybox_sheets()).content   # Account = Moneybox, one Sell
-    acc = next(a for a in content.accounts if a.account_id == "Moneybox - Stocks")
-    self.assertEqual((acc.type, acc.currency, acc.bank), ("Investment", "GBP", "Moneybox"))
+def test_hand_kept_holdings_move_to_new_account(self):
+    content = content_from_workbook(hand_kept_sheets()).content   # Account = Broker B, one Sell
+    acc = next(a for a in content.accounts if a.account_id == "Broker B - Stocks")
+    self.assertEqual((acc.type, acc.currency, acc.bank), ("Investment", "GBP", "Broker B"))
     entries = [e for e in content.entries if e.account_uid == acc.account_uid]
     self.assertTrue(all(e.balance == 0.0 and e.trade for e in entries))
     self.assertLess(entries[-1].trade.shares, 0)
@@ -215,11 +216,11 @@ def test_holdings_without_account_column_go_to_investments(self):
     content = content_from_workbook(read_workbook(DEMO)).content
     self.assertIn("Investments", [a.account_id for a in content.accounts])
 
-def test_new_account_name_collision(self):   # Accounts already lists "Moneybox - Stocks"
-    with self.assertRaisesRegex(WorkbookValidationError, "would create account 'Moneybox - Stocks'"): ...
+def test_new_account_name_collision(self):   # Accounts already lists "Broker B - Stocks"
+    with self.assertRaisesRegex(WorkbookValidationError, "would create account 'Broker B - Stocks'"): ...
 
 def test_first_yf_name_per_isin_wins(self):
-    self.assertEqual(content.tickers["IE00BK5BQT80"], "VWRP.L")   # second row says "VWRP"
+    self.assertEqual(content.tickers["XS0000000001"], "FUNDA.L")   # second row says "FUNDA"
 
 def test_validation_messages_unchanged(self):
     sheets = simple_sheets(); del sheets["Bank A"]
@@ -240,6 +241,60 @@ def test_summary(self):
 - [ ] **Step 3: Implement** `read_accounts_table` (refactor `create_accounts` to use it, with no behaviour change), `content.py` and `seed.py` following the rules above.
 - [ ] **Step 4: Run** `uv run python -m unittest tests.test_seed tests.test_validation tests.test_basic -v`. Expected: PASS.
 - [ ] **Step 5: Commit** — `git commit -m "Build a Book's content from a workbook, folding Holdings into accounts"`
+
+---
+
+### Task 2b: Make the repository generic (no real banks, accounts or holdings)
+
+Added mid-execution at the user's request: *"In the code I don't want any kind of reference to my accounts... This application HAS to be generic."* Nothing tracked in the repo may name a real bank, a real account id or number, or a real holding (ISIN, ticker or fund name). Use fictional names throughout: banks `Northbank`, `Westgate Bank`, `Pocket`, `Harbor`, `Cardco`; broker `Broker A`; fund `Demo World Fund`, with ISIN `XS0000000001` and YF name `DEMO1.L`.
+
+**Files:**
+- Modify:
+  - `data/demo_data.xlsx`
+  - `README.md` (workbook-format examples)
+  - `docs/improvements.md`
+  - `personal_finance/figures/bank_colors.py` (docstring, loading)
+  - tests: `tests/test_bank_colors.py`, `tests/test_account_detail.py`, `tests/test_account_stats.py`, `tests/test_validation.py`, `tests/test_api.py`
+  - `web/src/app/shared/chart-theme.spec.ts`
+  - `.gitignore`
+- Create: `bank_colors.example.json`
+- Untrack (keep the local file): `bank_colors.json`
+
+**Interfaces:**
+- Produces: `bank_colors.HOLDINGS_BRAND = "#b8860b"`, the Holdings brand colour as a code constant.
+  - `bank_colors.json` becomes optional, local and git-ignored. If it's missing, every bank uses its palette colour and Holdings uses `HOLDINGS_BRAND`.
+  - An entry for `Holdings` in the file still overrides the constant.
+- Produces: demo workbook accounts renamed as follows:
+
+| Account id | Bank |
+|---|---|
+| `Northbank Current` | `Northbank` |
+| `Westgate Current` | `Westgate Bank` |
+| `Pocket Current` | `Pocket` |
+| `Pocket Savings` | `Pocket` |
+| `Harbor Saver` | `Harbor` |
+| `Card` | `Cardco` |
+
+  - Each account's sheet is renamed to match its id. Numbers, dates and every other value stay unchanged.
+  - The single Holdings row becomes `Demo World Fund` / `XS0000000001` / `DEMO1.L`, with the same date, shares, price and amount.
+  - Tests that named `Barclays` use `Northbank Current`. The `account_number` `"5678"` assertion stays.
+
+- [ ] **Step 1: Rewrite the demo workbook** with a throwaway script in the scratchpad (not committed). It reads `data/demo_data.xlsx` with calamine, renames accounts, sheets and the Holdings row as above, and writes the file back with openpyxl. Then confirm `uv run python -I -c "import pandas as pd; print(list(pd.read_excel('data/demo_data.xlsx', sheet_name=None, engine='calamine')))"` lists only the new sheet names.
+- [ ] **Step 2: Write the failing test** `test_brand_colours_file_is_optional` in `tests/test_bank_colors.py`.
+  - Patch the JSON path to a missing file.
+  - Assert that `bank_groups(...)` gives Holdings `HOLDINGS_BRAND` and other banks their palette colour.
+  - Rename every real bank in that file to the fictional ones, and use fictional brand hex values.
+- [ ] **Step 3: Run it to verify it fails.** Run `uv run python -m unittest tests.test_bank_colors -v`. Expected: FAIL.
+- [ ] **Step 4: Implement the optional brand file.**
+  - Move `bank_colors.json` to local only: `git rm --cached bank_colors.json` and add it to `.gitignore`.
+  - Create `bank_colors.example.json` with `Holdings` and two fictional banks.
+  - Update the `bank_colors.py` docstring with the example "(e.g. two banks of the same group)".
+- [ ] **Step 5: Rename the remaining references** in the test files, `chart-theme.spec.ts`, `README.md` and `docs/improvements.md`.
+  - `docs/improvements.md` should describe the colour problems generically, e.g. "a black brand made three accounts the same grey".
+  - The README explains that brand colours are optional, in a local `bank_colors.json` (copy `bank_colors.example.json`).
+- [ ] **Step 6: Verify nothing personal is left.** Run `git grep -n -i -E "amex|santander|barclays|revolut|trading ?212|moneybox|chase|monzo|hsbc|lloyds|natwest|nationwide|halifax|starling|vanguard|fidelity|ishares|vwrp|IE00|GB00" -- . ':!uv.lock' ':!web/package-lock.json'`. Expected: no output.
+- [ ] **Step 7: Run** `uv run python -m unittest discover tests` and `cd web && npx.cmd ng test --watch=false`. Expected: all PASS.
+- [ ] **Step 8: Commit** — `git commit -m "Make the repository generic: fictional demo data and optional local bank colours"`
 
 ---
 
@@ -341,7 +396,7 @@ In `test_holdings_analysis.py`, add `test_last_year_window_ends_on_end_date`. Pa
 
 ```python
 def test_seed_round_trip(self):
-    content = content_from_workbook(t212_sheets()).content
+    content = content_from_workbook(broker_sheets()).content
     book = repo.create_book("Test")
     update = repo.apply_update(book.id, "seed", "s", content, as_of=date(2026, 10, 9), file=("b.xlsx", b"xx"))
     self.assertEqual(update.seq, 1)
@@ -445,7 +500,7 @@ def test_create_list_rename_delete(self):
     self.assertEqual(client.delete(f"/api/books/{book['id']}").status_code, 204)
     self.assertEqual(client.get(f"/api/books/{book['id']}/versions/1/summary").status_code, 404)  # Review Focus 5
 
-def test_default_name_is_file_stem(self): ...  # "Balances 2026.10.09.xlsx" -> "Balances 2026.10.09"
+def test_default_name_is_file_stem(self): ...  # "Finance 2026.10.09.xlsx" -> "Finance 2026.10.09"
 
 def test_invalid_workbook_leaves_no_book(self):
     before = len(client.get("/api/books").json())
@@ -592,8 +647,8 @@ def test_empty_book_has_no_version(self):
 - [ ] **Step 2: Full test run.** Run `uv run python -m unittest discover tests` and `cd web && npx.cmd ng test --watch=false`. Expected: all PASS.
 - [ ] **Step 3: Manual check.**
   - Run `npm.cmd run build`, then `uv run personal-finance`.
-  - Create a Book from `G:\My Drive\Finance\Balances\Balances 2026.10.09.xlsx`.
-  - Confirm the seed summary reports Trading212 rows attached and Moneybox rows moved to `Moneybox - Stocks`.
+  - Create a Book from the user's latest real workbook (ask the user for its path at run time; never write the path or anything from the file into the repo).
+  - Confirm the seed summary reports broker Holdings rows attached to existing entries and hand-kept rows moved to `<Account> - Stocks` accounts.
   - Compare the Overview KPIs with the same workbook in the previous release (`git stash` or a checkout of `main`). The KPIs match, apart from the account counts.
   - Check the version banner (it's absent on latest) and undo of the seed (the Book becomes empty and History shows the undone row).
   - Delete the Book.

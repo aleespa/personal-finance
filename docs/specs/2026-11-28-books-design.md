@@ -10,7 +10,7 @@ keeps it in memory, and it is gone when the server stops. Keeping that workbook 
 date is manual work. For every bank you download an export, reshape it by hand
 (rename columns, add a `Transaction number`, compute a running `Balance` when the bank
 gives none), paste it into the account's sheet, and save a new dated copy of the
-workbook (`Balances 2026.10.09.xlsx`, ...).
+workbook (e.g. `Finance 2026.10.09.xlsx`).
 
 This change turns the app into the place where the data lives:
 
@@ -35,11 +35,11 @@ the "as I knew it on that date" view that the dated workbook copies give today.
    through recipes, with a preview and conflict resolution before anything is saved.
 4. Create and edit recipes in the UI, with a live preview against a sample file.
 5. Add, edit and delete individual balance entries by hand (for accounts like
-   `SantanderCP` that have no export).
+   a manually tracked foreign-currency account that has no export).
 6. Keep every update in a history. View the dashboard (all existing tabs) as of any
    past update. Undo the latest update, repeatedly.
-7. Investment trades are entries of investment accounts: imported (Trading212) or typed
-   in (Moneybox). The Investments tab is built from them, with a per-Book ticker list
+7. Investment trades are entries of investment accounts: imported (a broker export) or typed
+   in (a provider without one). The Investments tab is built from them, with a per-Book ticker list
    mapping ISIN to the Yahoo Finance ticker. There is no separate Holdings table.
 
 ## Non-goals
@@ -74,6 +74,9 @@ the "as I knew it on that date" view that the dated workbook copies give today.
 - Windows machine. Docker Desktop is installed, Postgres is not. Python 3.13 + `uv`,
   Node 24 via fnm.
 - All monetary values treated as GBP (as today).
+- The app is generic: nothing in the repo (code, tests, demo data, docs, config) refers
+  to a real bank, account, account number or holding. Bank-specific layouts live only
+  in user data (recipes), never in code.
 - The existing calculation and chart code (`personal_finance/`, `figures/`) and the
   Angular dashboard tabs are kept and reused, not rewritten.
 - Tests keep running with `uv run python -m unittest discover tests`.
@@ -109,8 +112,8 @@ Has a name. Contains, all versioned by update:
   original raw row (kept so later recipes and conflict screens can show it).
 - **Trade details** on an entry, optional: ISIN, full name, buy/sell, shares (negative
   for sells), price (GBP), amount (GBP). An entry with trade details is a trade; it
-  still has a balance, which is the account's *cash* balance after the trade (for
-  `Trading212-Stocks`, a buy takes cash out). Dividends, deposits and withdrawals are
+  still has a balance, which is the account's *cash* balance after the trade (for a
+  broker's cash account, a buy takes cash out). Dividends, deposits and withdrawals are
   plain entries. The Investments tab and the synthetic `Holdings` account are built
   from all trade entries in the Book, exactly as today's pipeline builds them from the
   `Holdings` sheet, so cost basis and valuation are not double counted with cash.
@@ -129,8 +132,8 @@ balances. *(Claude's call.)*
 
 **Seeded rows keep their bank columns.** In the real workbook, account sheets are the
 pasted bank exports plus `Balance` and `Transaction number`, with some columns renamed
-by hand (Barclays `Memo` → `Description`, Revolut `Completed Date` → `Date`). AMEX
-sheets keep `Reference`; Trading212 sheets keep `ID` / `Id`. Seeding stores every
+by hand (e.g. `Memo` → `Description`, `Completed Date` → `Date`). Card sheets keep
+a `Reference` column; broker sheets keep `ID` / `Id`. Seeding stores every
 column of every row in the entry's raw row (normalised to snake_case), so later imports
 can match against them. The demo workbook has only `Date, Balance, Transaction number`;
 that is the fallback case below.
@@ -139,7 +142,7 @@ that is the fallback case below.
 
 One row in the Book's history: sequence number, timestamp, kind (`seed`, `import`,
 `manual edit`, `account change`, `recipe change`, `ticker change`), a short
-human summary ("Import Santander: 47 new entries, 312 matched"), and for imports the
+human summary ("Import Current account: 47 new entries, 312 matched"), and for imports the
 uploaded file (stored as bytes with its name) and the recipe version used.
 
 Any view of the Book is "as of" an update. The default is the latest. The dashboard has
@@ -159,25 +162,25 @@ A named, versioned JSON document. It describes:
 
 - **File**: format (`csv` with encoding and delimiter; `xlsx` with sheet name; `html`
   table), title rows to skip / header row, column renames, whitespace trimming.
-- **Row filters**: keep rows where a column equals / is one of given values (Revolut
+- **Row filters**: keep rows where a column equals / is one of given values (e.g.
   `State = COMPLETED`).
 - **Parsing**: date column and format (or timestamp), number cleaning (currency symbols
-  such as `£`, thousands separators), sign convention (AMEX charges are positive and
+  such as `£`, thousands separators), sign convention (a card export where charges are positive and
   reduce the balance).
 - **Destinations**: one or more. Each says which rows it takes (all rows, or by a
-  column's value: Barclays `Account = <sort code> <account number>`, Revolut `Product = Savings`,
-  Trading212 `Action`) and what it produces:
+  column's value: `Account = <sort code> <account number>`, `Product = Savings`,
+  a broker's `Action`) and what it produces:
   - **Balance destination** → balance entries for one Book account. Balance comes from
     a balance column, or is computed from an amount column, or money-in/money-out
     columns, optionally minus a fee column.
-    A destination can also mark some rows as trades (Trading212 `Market buy` /
+    A destination can also mark some rows as trades (a broker's `Market buy` /
     `Market sell`) and map their trade details: buy/sell from the action, shares,
     ISIN, name, total in GBP. Price in GBP = total ÷ shares (how the existing Holdings
     rows were made, including FX conversion and fees in the total).
 - **Order**: file is newest-first or oldest-first; tie-break column for same-day rows
   (timestamp, or file order).
 - **Matching**: how an incoming row is recognised as already in the Book — an external
-  id column (AMEX `Reference`, Trading212 `ID`), or a set of fields (date + amount +
+  id column (a card export's `Reference`, a broker's `ID`), or a set of fields (date + amount +
   description, optionally balance). Fields are compared by column name *after* the
   recipe's renames, against the same-named columns in existing entries' raw rows. That
   is why a recipe's renames should reproduce the names used in the workbook (`Memo` →
@@ -186,8 +189,8 @@ A named, versioned JSON document. It describes:
   doesn't match cleanly goes to the conflict screen; nothing is matched silently on a
   weaker rule than the recipe states without the preview saying so. *(Claude's call.)*
 - **Checks**: balance chain (each row's balance = previous balance ± amount − fee;
-  Santander, Revolut). Optionally a totals check against a summary sheet (AMEX
-  `Transaction Summary`) — nice to have.
+  bank exports that carry a balance). Optionally a totals check against a summary sheet
+  (e.g. a card export's `Transaction Summary`) — nice to have.
 
 Each account remembers its default recipe. Editing a recipe creates a new recipe
 version (and a `recipe change` update); every import records which version it used.
@@ -205,12 +208,12 @@ version (and a `recipe change` update); every import records which version it us
   leaves an empty Book. *(Claude's calls.)*
 
   The `Holdings` sheet is folded into accounts:
-  - A Holdings row that matches a trade row already in an account sheet (Trading212:
-    same date, ISIN and shares as a `Market buy` / `Market sell` row in
-    `Trading212-Stocks`) adds its trade details to that entry. Nothing is duplicated.
-  - Every other Holdings row (Moneybox, kept by hand) becomes a trade entry in an
+  - A Holdings row that matches a trade row already in an account sheet (a broker
+    export pasted into a cash account: same date, ISIN and shares as a
+    `Market buy` / `Market sell` row) adds its trade details to that entry. Nothing is duplicated.
+  - Every other Holdings row (kept by hand, for a provider without an export) becomes a trade entry in an
     investment account named `<Account> - Stocks` from the row's `Account` column
-    (`Moneybox - Stocks`), or `Investments` when the column is absent (demo workbook).
+    (e.g. `Broker B - Stocks`), or `Investments` when the column is absent (demo workbook).
     The seed creates these accounts (type `Investment`, GBP) with a cash balance of 0
     on every entry, so totals don't change. *(Claude's call.)*
   - The seed's summary lists how many Holdings rows went each way.
@@ -233,7 +236,7 @@ Starting conflict kinds:
 
 - **Possible duplicate**: fields match an existing entry but not exactly (e.g. same
   date and amount, different description), or several identical rows (two £9.00 on the
-  same day at Barclays) where counts don't line up. Choices: same as existing / add as
+  same day) where counts don't line up. Choices: same as existing / add as
   new.
 - **Inside existing history**: a new, unmatched row dated before the account's latest
   entry. Choices: skip / add. Adding to an account with computed balances recomputes
@@ -253,7 +256,7 @@ Starting conflict kinds:
 - Accounts: add, edit, close, delete (delete only when it has no entries, or with an
   explicit "delete with its entries").
 - Entries: add, edit, delete one entry for any account. The form can add trade details
-  (for `Moneybox - Stocks`). For a trade it suggests the cash balance as the previous
+  (for a hand-kept investment account). For a trade it suggests the cash balance as the previous
   balance minus a buy's amount (plus a sell's); the user can change it. An unknown
   ISIN asks for its Yahoo ticker.
 - Ticker list: edit.
@@ -271,21 +274,19 @@ Starting conflict kinds:
 
 Permanent, after a confirmation that requires typing the Book's name.
 
-## Recipes for the known banks
+## Export kinds the recipes must cover
 
 These were checked against real exports and must be expressible as recipes (they make
 good acceptance tests, with anonymised fixtures):
 
-| Bank / file | Layout | Balance | Matching |
+| Export kind | Layout | Balance | Matching |
 |---|---|---|---|
-| AMEX `activity.xlsx` | xlsx, sheet `Transaction Details`, 6 title rows, header on row 7, newest first | computed from `Amount` (charges positive → balance goes more negative) | `Reference` |
-| Santander `Statements….xls` | HTML table, latin-1, header on row 4, newest first, amounts like `£2,542.09` | `Balance` column; chain check with `Money in` / `Money Out` | date + description + amounts + balance |
-| Barclays `data.csv` | CSV, newest first, `Memo` with tabs/padding, `Number` mostly 0 | computed from signed `Amount` | date + amount + memo, by count |
-| Barclays multi-account | same file, rows routed by `Account` (sort code + number) | as above | as above |
-| Revolut `account-statement….csv` | CSV, oldest first, timestamps | `Balance` column; chain = amount − `Fee` | completed time + amount + description + balance |
-| Revolut by product | rows routed by `Product` (`Current` / `Savings`), filtered `State = COMPLETED` | as above | as above |
-| Trading212 `from_…to_….csv` | CSV, one row per action, all into `Trading212-Stocks`; `Market buy` / `Market sell` rows carry trade details | computed: deposits, dividends and sells (+), buys and withdrawals (−) | `ID`; dividends (no ID) by time + ISIN + total |
-| Trading212 cash | separate export with `Id` | computed from `Amount` | `Id` |
+| Card export (`.xlsx`) | sheet with 6 title rows, header on row 7, newest first | computed from `Amount` (charges positive → balance goes more negative) | unique `Reference` column |
+| Bank export saved as `.xls` that is really an HTML table | latin-1, header on row 4, newest first, amounts like `£2,542.09` | `Balance` column; chain check with `Money in` / `Money Out` | date + description + amounts + balance |
+| Bank CSV covering several accounts | newest first, `Memo` with tabs/padding, `Number` mostly 0, rows routed by an `Account` column (sort code + number) | computed from signed `Amount` | date + amount + memo, by count |
+| Bank CSV with products | oldest first, timestamps, rows routed by `Product` (`Current` / `Savings`), filtered `State = COMPLETED` | `Balance` column; chain = amount − `Fee` | completed time + amount + description + balance |
+| Broker CSV, one row per action | all rows into the broker's cash account; `Market buy` / `Market sell` rows carry trade details | computed: deposits, dividends and sells (+), buys and withdrawals (−) | `ID`; dividends (no ID) by time + ISIN + total |
+| Broker cash-account export | separate export with `Id` | computed from `Amount` | `Id` |
 
 ## API (shape)
 
@@ -345,9 +346,9 @@ Each phase ends working and usable:
    dashboard served from a Book version with the version end date + History, undo,
    delete.
 2. Manual editing: accounts, entries (including trades), tickers.
-3. Balance recipes + recipe editor + import with preview and conflicts (AMEX,
-   Santander, Barclays, Revolut).
-4. Trade rows in recipes (Trading212).
+3. Balance recipes + recipe editor + import with preview and conflicts (the bank and card
+   export kinds listed above).
+4. Trade rows in recipes (broker exports).
 
 ## Left to the builder
 
