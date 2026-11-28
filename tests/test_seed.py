@@ -15,6 +15,7 @@ from tests.book_fixtures import (
     simple_sheets,
     broker_sheets,
 )
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 DEMO = Path("data/demo_data.xlsx")
 

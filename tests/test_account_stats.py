@@ -6,6 +6,7 @@ import pandas as pd
 
 from personal_finance.account_stats import STALE_AFTER_DAYS, account_stats
 from personal_finance.data import create_accounts, create_holdings, read_workbook
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
 def sheets():

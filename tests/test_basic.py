@@ -1,9 +1,11 @@
 import unittest
+from unittest import mock
 from pathlib import Path
 import pandas as pd
 
 from personal_finance.data import create_accounts, create_holdings, read_workbook
 from personal_finance.account import AccountList
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 class TestPersonalFinanceData(unittest.TestCase):
     @classmethod
@@ -65,6 +67,21 @@ class TestPersonalFinanceData(unittest.TestCase):
         # Ensure it creates a daily time series
         self.assertTrue(isinstance(merged.index, pd.DatetimeIndex))
         self.assertGreater(len(merged), 10) # Should have multiple days of data
+
+
+
+class OfflinePricesTests(unittest.TestCase):
+    def test_demo_workbook_makes_no_price_requests_and_leaves_the_cache_alone(self):
+        real = Path("price_cache.csv")
+        before = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else None
+        with mock.patch("personal_finance.holdings.yf.download") as download, \
+             mock.patch("personal_finance.holdings.yf.Ticker") as ticker:
+            create_accounts(Path("data/demo_data.xlsx"))
+        download.assert_not_called()
+        ticker.assert_not_called()
+        after = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else None
+        self.assertEqual(before, after)
+
 
 if __name__ == '__main__':
     unittest.main()

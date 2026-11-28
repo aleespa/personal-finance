@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.figures import holdings_analysis
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 DEMO = Path("data/demo_data.xlsx")
 

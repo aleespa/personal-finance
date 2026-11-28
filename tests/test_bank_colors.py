@@ -12,6 +12,7 @@ from personal_finance.figures import bank_colors as bc
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
 from personal_finance.figures.colors import CATEGORICAL, OTHER, SEQUENTIAL
 from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by_bank
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
 def fake_accounts(sizes: dict[tuple[str, str], float]):

@@ -9,6 +9,7 @@ from personal_finance.figures.holdings_analysis import (
     plot_covariance_heatmap,
     plot_tickers_evolution,
 )
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 TICKERS = ["AAA.L", "BBB.L"]
 

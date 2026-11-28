@@ -5,6 +5,7 @@ import pandas as pd
 
 from personal_finance.data import create_accounts, create_holdings, read_workbook
 from personal_finance.summary import active_tickers, compute_summary
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
 class TestSummary(unittest.TestCase):

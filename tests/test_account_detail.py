@@ -13,6 +13,7 @@ from personal_finance.figures.account_detail import (
 )
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.colors import NEGATIVE, POSITIVE
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
 def accounts():

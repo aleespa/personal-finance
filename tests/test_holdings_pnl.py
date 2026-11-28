@@ -7,6 +7,7 @@ import pandas as pd
 from personal_finance.account import AccountList
 from personal_finance.figures.colors import CATEGORICAL, INK, OTHER
 from personal_finance.figures.holdings_pnl import OTHER_HOLDINGS, plot_holdings_pnl
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
 def holdings(series: dict[str, tuple[list[float], list[float]]]) -> AccountList:
