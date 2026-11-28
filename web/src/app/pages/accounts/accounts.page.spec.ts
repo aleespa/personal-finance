@@ -138,6 +138,35 @@ describe('AccountsPage', () => {
     const cards = (fixture.nativeElement as HTMLElement).querySelector('.kpis')?.textContent;
     expect(cards).toContain('£1,234');
   });
+  describe('Edit entries link', () => {
+    async function renderAt(update: number, latest: number) {
+      const book = TestBed.inject(BookService);
+      book.book.set({ id: 'abc', name: 'B', created_at: '', latest_update: latest, updates: latest });
+      book.meta.set({
+        ...META,
+        update,
+        accounts: [{ id: 'Big', uid: 'u9', bank: 'Bank', type: 'Current', currency: 'GBP', status: 'Active' }],
+      });
+      const fixture = TestBed.createComponent(AccountsPage);
+      TestBed.tick();
+      http
+        .expectOne(`/api/books/abc/versions/${update}/accounts`)
+        .flush({ stale_after_days: 60, accounts: [account('Big')] });
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('links to the entries editor on the latest version', async () => {
+      const link = (await renderAt(2, 2)).querySelector('a.edit-entries');
+      expect(link?.getAttribute('href')).toBe('/books/abc/manage/accounts/u9/entries');
+      expect(link?.textContent).toContain('Edit entries');
+    });
+
+    it('hides the link on a past version', async () => {
+      expect((await renderAt(1, 2)).querySelector('a.edit-entries')).toBeNull();
+    });
+  });
 });
 
 describe('updatedCell', () => {

@@ -1,11 +1,13 @@
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 
 import { AccountStats, AccountsTable, EntriesTable, PlotlyFigure } from '../../core/models';
 import { BookService } from '../../core/book.service';
@@ -24,12 +26,14 @@ const STALE_NAMES_SHOWN = 3;
     AccountsTableComponent,
     ChartCardComponent,
     EntriesTableComponent,
+    MatButtonModule,
     MatButtonToggleModule,
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    RouterLink,
   ],
   templateUrl: './accounts.page.html',
   styleUrl: './accounts.page.scss',
@@ -78,6 +82,15 @@ export class AccountsPage {
   protected readonly selected = computed(() =>
     this.table.value()?.accounts.find((a) => a.id === this.account()),
   );
+
+  /** The entries editor for the shown account; only on the latest version (Holdings has no uid). */
+  protected readonly editEntriesLink = computed(() => {
+    const meta = this.workbook.meta();
+    const uid = meta?.accounts.find((a) => a.id === this.account())?.uid;
+    return meta && uid && this.workbook.isLatest()
+      ? ['/books', meta.book_id, 'manage', 'accounts', uid, 'entries']
+      : null;
+  });
 
   protected readonly smooth = signal(true);
   protected readonly view = signal<'bank' | 'account'>('bank');

@@ -18,11 +18,20 @@ const gbpPence = new Intl.NumberFormat('en-GB', {
   maximumFractionDigits: 2,
 });
 
+const signedGbpPence = new Intl.NumberFormat('en-GB', {
+  style: 'currency',
+  currency: 'GBP',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: 'exceptZero',
+});
+
 const integer = new Intl.NumberFormat('en-GB');
 
 export const formatGbp = (value: number): string => gbp.format(value);
 export const formatSignedGbp = (value: number): string => signedGbp.format(value);
 export const formatGbpPence = (value: number): string => gbpPence.format(value);
+export const formatSignedGbpPence = (value: number): string => signedGbpPence.format(value);
 export const formatInteger = (value: number): string => integer.format(value);
 
 const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });

@@ -8,6 +8,7 @@ import { Observable } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
+import { routeParam } from '../../core/route-param';
 import { AccountIn, AccountListItem, AccountsList, STALE_MESSAGE } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage } from '../../shared/errors';
@@ -30,7 +31,7 @@ export class ManageAccountsPage {
   private readonly books = inject(BookService);
   private readonly dialog = inject(MatDialog);
 
-  protected readonly bookId = bookIdFromRoute(inject(ActivatedRoute));
+  protected readonly bookId = routeParam(inject(ActivatedRoute), 'bookId');
   /** Undefined while loading. */
   protected readonly list = signal<AccountsList | undefined>(undefined);
   protected readonly error = signal<string | null>(null);
@@ -188,16 +189,4 @@ export class ManageAccountsPage {
 
 function isStale(error: HttpErrorResponse): boolean {
   return (error.error as { detail?: unknown } | null)?.detail === STALE_MESSAGE;
-}
-
-function bookIdFromRoute(route: ActivatedRoute): string {
-  let snapshot: ActivatedRoute['snapshot'] | null = route.snapshot;
-  while (snapshot) {
-    const id = snapshot.paramMap.get('bookId');
-    if (id) {
-      return id;
-    }
-    snapshot = snapshot.parent;
-  }
-  return '';
 }

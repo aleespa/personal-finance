@@ -1,0 +1,134 @@
+.editor {
+  max-width: 1280px;
+  margin: 24px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+
+  .back {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    width: fit-content;
+  }
+}
+
+h1 {
+  font: var(--mat-sys-headline-small);
+  margin: 0;
+}
+
+.account,
+.hint,
+.empty {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.form-error,
+.errors {
+  margin: 0;
+  color: var(--mat-sys-error);
+
+  p {
+    margin: 0;
+  }
+}
+
+.errors {
+  padding-left: 20px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.amount-field,
+.ticker-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--mat-sys-body-medium);
+
+  input {
+    font: inherit;
+    padding: 6px 8px;
+    border: 1px solid var(--mat-sys-outline);
+    border-radius: 4px;
+    background: var(--mat-sys-surface);
+    color: var(--mat-sys-on-surface);
+  }
+}
+
+input.amount {
+  width: 110px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.summary {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.tickers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .warning {
+    color: var(--pf-warning-text);
+  }
+}
+
+.grid {
+  display: block;
+  height: 560px;
+
+  ::ng-deep {
+    .amount {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gain {
+      color: var(--pf-gain-text);
+    }
+
+    .loss {
+      color: var(--pf-loss-text);
+    }
+
+    .ag-row.edited {
+      background-color: color-mix(in srgb, var(--mat-sys-tertiary) 14%, transparent);
+    }
+
+    .ag-row.selected {
+      box-shadow: inset 4px 0 0 var(--mat-sys-primary);
+    }
+
+    .cell-error,
+    .row-error .ag-cell {
+      color: var(--mat-sys-error);
+      box-shadow: inset 0 0 0 2px var(--mat-sys-error);
+    }
+  }
+}

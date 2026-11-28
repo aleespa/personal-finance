@@ -55,6 +55,9 @@
         }
       </mat-select>
     </mat-form-field>
+    @if (editEntriesLink(); as link) {
+      <a matButton class="edit-entries" [routerLink]="link"><mat-icon>edit</mat-icon>Edit entries</a>
+    }
   </div>
 
   @if (selected(); as a) {

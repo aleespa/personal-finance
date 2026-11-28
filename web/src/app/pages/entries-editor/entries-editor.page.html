@@ -1,0 +1,154 @@
+<section class="editor">
+  <header class="head">
+    <a matButton class="back" [routerLink]="['/books', bookId, 'manage', 'accounts']">
+      <mat-icon>arrow_back</mat-icon>Manage accounts
+    </a>
+    <h1>
+      Entries
+      @if (data(); as d) {
+        · {{ d.account.account_id }}
+      }
+    </h1>
+    @if (data(); as d) {
+      <p class="account">{{ d.account.bank }} · {{ d.account.type }} · {{ d.account.currency }}</p>
+    }
+  </header>
+
+  @if (formErrors().length > 0) {
+    <div class="form-error" role="alert">
+      @for (message of formErrors(); track $index) {
+        <p>{{ message }}</p>
+      }
+      @if (stale()) {
+        <button matButton type="button" class="reload" (click)="reloadStale()">Reload</button>
+      }
+    </div>
+  }
+
+  @if (data()) {
+    <div class="toolbar">
+      <button matButton="tonal" type="button" class="add" (click)="add()">
+        <mat-icon>add</mat-icon>Add entry
+      </button>
+      <span class="group" role="group" aria-label="Selected entry">
+        <button
+          matIconButton
+          type="button"
+          class="up"
+          aria-label="Move up (later in the day)"
+          [disabled]="!canMoveUp()"
+          (click)="move(-1)"
+        >
+          <mat-icon>arrow_upward</mat-icon>
+        </button>
+        <button
+          matIconButton
+          type="button"
+          class="down"
+          aria-label="Move down (earlier in the day)"
+          [disabled]="!canMoveDown()"
+          (click)="move(1)"
+        >
+          <mat-icon>arrow_downward</mat-icon>
+        </button>
+        <button
+          matIconButton
+          type="button"
+          class="delete"
+          aria-label="Delete entry"
+          [disabled]="!selectedRow()"
+          (click)="deleteSelected()"
+        >
+          <mat-icon>delete</mat-icon>
+        </button>
+      </span>
+      <span class="group helper">
+        @if (!selectedTrade()) {
+          <label class="amount-field">
+            <span>Amount</span>
+            <input
+              class="amount"
+              type="number"
+              step="0.01"
+              placeholder="+ in, − out"
+              [value]="amount() ?? ''"
+              (input)="onAmountInput($event)"
+            />
+          </label>
+        }
+        <button
+          matButton
+          type="button"
+          class="from-amount"
+          [disabled]="!selectedRow() || (!selectedTrade() && amount() === null)"
+          (click)="balanceFromAmount()"
+        >
+          {{ selectedTrade() ? 'Balance from trade amount' : 'Balance from amount' }}
+        </button>
+      </span>
+      <span class="spacer"></span>
+      <span class="summary" role="status">{{ summary() }}</span>
+      <button matButton type="button" class="cancel" [disabled]="saving()" (click)="reload()">
+        Cancel
+      </button>
+      <button
+        matButton="filled"
+        type="button"
+        class="save"
+        [disabled]="saving() || !hasUnsavedChanges()"
+        (click)="save()"
+      >
+        Save
+      </button>
+    </div>
+
+    @if (unknownIsins().length > 0) {
+      <div class="tickers">
+        <p class="hint">New ISINs need a Yahoo Finance ticker, saved with these entries.</p>
+        @for (isin of unknownIsins(); track isin) {
+          <label class="ticker-field">
+            <span>{{ isin }}</span>
+            <input
+              class="ticker"
+              [name]="isin"
+              autocomplete="off"
+              placeholder="Ticker"
+              [value]="newTickers()[isin] ?? ''"
+              (input)="onTickerInput(isin, $event)"
+            />
+            @if (!newTickers()[isin]?.trim()) {
+              <span class="warning">No ticker: prices will fall back to the cost basis.</span>
+            }
+          </label>
+        }
+      </div>
+    }
+
+    @if (errorList().length > 0) {
+      <ul class="errors" role="alert">
+        @for (message of errorList(); track $index) {
+          <li>{{ message }}</li>
+        }
+      </ul>
+    }
+
+    <ag-grid-angular
+      class="grid"
+      [theme]="gridTheme()"
+      [rowData]="view()"
+      [columnDefs]="columns()"
+      [defaultColDef]="defaultColDef"
+      [getRowId]="getRowId"
+      [rowClassRules]="rowClassRules"
+      [singleClickEdit]="false"
+      [stopEditingWhenCellsLoseFocus]="true"
+      (cellFocused)="onCellFocused($event)"
+    />
+    <p class="hint">
+      Newest first. Double-click a cell to edit it; select a row to move, delete or fill its
+      balance.
+    </p>
+  } @else if (formErrors().length === 0) {
+    <p class="empty">Loading…</p>
+  }
+</section>
