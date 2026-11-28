@@ -170,7 +170,14 @@ export class EntriesEditorPage {
   protected readonly amount = signal<number | null>(null);
   private counter = 0;
 
-  protected readonly isInvestment = computed(() => this.data()?.account.type === 'Investment');
+  /**
+   * Investment accounts take trades; another account shows them too when it
+   * already has some (seeded from Holdings, or kept after a type change).
+   */
+  protected readonly showTrades = computed(() => {
+    const data = this.data();
+    return data?.account.type === 'Investment' || (data?.entries.some((e) => e.trade) ?? false);
+  });
 
   /**
    * Loaded rows whose order among the other loaded rows of their date changed,
@@ -357,7 +364,7 @@ export class EntriesEditorPage {
       },
       text('description', 180),
     ];
-    if (this.isInvestment()) {
+    if (this.showTrades()) {
       const number = (field: Field): ColDef<ViewRow> =>
         editable(field, {
           type: 'rightAligned',

@@ -198,6 +198,12 @@ describe('EntriesEditorPage', () => {
     expect(cell(rows(http2.element)[0], 'type')?.textContent?.trim()).toBe('Buy');
   });
 
+  it('shows trade columns on other accounts that have trades', async () => {
+    const { element } = await setup({ ...BROKER, account: { ...BROKER.account, type: 'Current' } });
+    expect(headers(element)).toContain('isin');
+    expect(cell(rows(element)[0], 'isin')?.textContent?.trim()).toBe('XX0000000001');
+  });
+
   it('recomputes the change column and highlights edited rows', async () => {
     const { fixture, editor, element } = await setup();
     editor.update('e2', 'balance', 160);
