@@ -1,13 +1,14 @@
 # Personal Finance Dashboard
 
-A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook, which becomes its first version. Each update is a version, so you can look at the past or undo the latest update; manual editing and bank imports for adding updates come in later phases. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
+A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook or start with an empty one, and keep it up to date by hand. Each change is an update and each update is a version, so you can look at the past or undo the latest update. Uploading a newer workbook as an update and bank imports are not available yet. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
 
 It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads and writes Postgres and serves an Angular UI (`web/`).
 
 ## Features
 
 * Books stored in Postgres with versioned history: browse past versions (read-only), undo the latest update, rename and delete Books
-* Seed a Book from an Excel workbook with accounts, balance histories and investment holdings
+* Seed a Book from an Excel workbook with accounts, balance histories and investment holdings, or start an empty Book
+* Edit a Book by hand: add, edit, close, reorder and delete accounts; add, change and delete balance entries and buy/sell trades; set Yahoo Finance tickers
 * Daily balance history per account and in total, forward-filled between entries
 * Four tabs of interactive Plotly charts:
   * **Overview:** summary figures (total balance, year-on-year change, unrealized gains, credit), balance by bank for a chosen month, monthly balance change per year, total balance over time
@@ -53,6 +54,17 @@ EODHD_API_KEY=your_key_here
 ```
 
 If neither source has a price, the transaction price is used.
+
+## Using the App
+
+* **Books page:** create a Book from a workbook (`New book`) or `New empty Book`, then open it. A Book with no entries yet shows an empty dashboard until you add some.
+* **Manage menu** (on the latest version only): `Accounts` and `Tickers`.
+* **Manage accounts:** add an account (id, bank, type, currency, optional account number), edit it, close it (set a closed date) or delete it. Deleting an account that has entries asks you to confirm deleting them too. Move accounts up or down to reorder them; the order is used across the dashboard. An account with no entries is kept in the list but doesn't appear in the charts until it has one.
+* **Editing entries:** open an account's entries from the Manage accounts page or the Accounts tab (`Edit entries`). Add rows (new dates may fall before existing ones, and other balances are unaffected), edit or delete them, then save. On Investment accounts an entry can be a Buy or Sell trade with its ISIN, name, shares, price and amount; the balance stays yours to enter, with a button to fill it from the amount. Several entries on one day are numbered in the order shown. Nothing is saved until you press Save, and leaving with unsaved changes asks first.
+* **Tickers:** map each ISIN to its Yahoo Finance ticker for price fetching. A held ISIN without a ticker is flagged.
+* **Undo:** every save is one update. In `History` you can undo the latest update, including an edit. If the Book changed in another tab since you opened a page, saving is refused (reload to see the latest version) rather than overwriting it.
+* **Past versions** are read-only: the Manage menu and editing are hidden, and a banner offers to go to the latest version.
+* A save is rejected, with the problems listed, if the dashboard couldn't be built from the result (for example an entry after an account's closed date).
 
 ## Data Format
 
