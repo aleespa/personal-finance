@@ -13,7 +13,7 @@ uv sync                                   # install Python deps into .venv
 cd web && npm ci && npm run build         # build the UI into web/dist/web/browser
 uv run personal-finance                   # migrate the DB, serve API + built UI on http://127.0.0.1:8000, open the browser (--port, --no-browser)
 uv run alembic revision --autogenerate -m "msg"  # new migration (alembic.ini, personal_finance/db/migrations/)
-uv run uvicorn personal_finance.api.main:create_app --factory --reload  # API only, with reload
+uv run uvicorn personal_finance.api.main:create_app --factory --reload  # API only, with reload; does NOT migrate: after schema changes run `uv run alembic upgrade head` (or `personal-finance` once)
 cd web && npm start                       # Angular dev server on :4200, proxies /api to :8000
 uv run python -m unittest discover tests  # all Python tests
 uv run python -m unittest tests.test_basic.TestPersonalFinanceData.test_create_accounts  # single test
@@ -41,7 +41,7 @@ All column headers are normalized to snake_case via `normalize_column_names` bef
 
 ### Data flow
 
-1. A Book is a row in Postgres (`personal_finance/db/tables.py`; Alembic migrations run on startup via `db/migrate.py`) with an append-only list of updates; `books/repository.py` reads and writes them. `POST /api/books/from-workbook` (`api/books_routes.py`) parses the workbook (`data.read_workbook`, `books/sheets.py`) and seeds the Book (`books/seed.py`). Seeding folds the `Holdings` sheet into accounts: rows matching a trade row in a cash account attach to it, the rest go to `<Account> - Stocks` (or `Investments`), and a summary reports both. Later updates add entries; undo only removes the latest update, and `seq` is never reused.
+1. A Book is a row in Postgres (`personal_finance/db/tables.py`; Alembic migrations run on startup via `db/migrate.py`) with an append-only list of updates; `books/repository.py` reads and writes them. `POST /api/books/from-workbook` (`api/books_routes.py`) parses the workbook (`data.read_workbook`, `books/sheets.py`) and seeds the Book (`books/seed.py`). Seeding folds the `Holdings` sheet into accounts: rows matching a trade row in a cash account attach to it, the rest go to `<Account> - Stocks` (or `Investments`), and a summary reports both. Phase 1 has no way to add updates (manual editing and bank imports come later, see the Books spec); undo only removes the latest update, and `seq` is never reused.
 2. A version is the Book's content up to update `n` (`books/content.py`, `books/version.py`). `build_version` ends the version on its update's date (`as_of`): balances, prices and staleness all stop there. It builds the `AccountList` (a `UserDict` of `account_id -> Account`; each `Account` re-validates its `transactions` against `BALANCES_SCHEMA`), and `holdings.get_historical_holdings` adds `valuation` and per-asset `<name>_valuation`, `<name>_invested` and unrealized-P&L columns from the trades (average-cost method; `balance` = invested cost basis).
 3. `AccountList.calculate_balances()` computes a daily forward-filled balance per account (last transaction of each day = the one with the highest `transaction_number`) and merges them into `merged_balances`: a daily `DatetimeIndex` frame with one column per account plus `total`.
 4. `api/versions.py` (`VersionCache`) caches built versions. Dashboard routes in `api/routes.py` live under `/api/books/{book}/versions/{n}/`. Endpoints are sync `def` so pandas and price fetching run in the thread pool.
@@ -50,7 +50,7 @@ All column headers are normalized to snake_case via `normalize_column_names` bef
 
 ### API conventions
 
-- Book management is under `/api/books` (list, create, `from-workbook`, rename/delete, `updates`, `updates/{seq}/undo`, `updates/{seq}/file`); the dashboard is under `/api/books/{book}/versions/{n}/`. 404 is reserved for an unknown Book (the UI's `bookGoneInterceptor` then sends the user to the Books list). 409 means an undone or missing version, undo of a non-latest update, a missing stored file, or holdings charts on a version without current holdings. 422 is bad input or an invalid workbook; 503 means prices couldn't be downloaded.
+- Book management is under `/api/books` (list, create, `from-workbook`, rename/delete, `updates` (list only), `updates/{seq}/undo`, `updates/{seq}/file`; no endpoint adds an update yet); the dashboard is under `/api/books/{book}/versions/{n}/`. 404 is reserved for an unknown Book (the UI's `bookGoneInterceptor` then sends the user to the Books list). 409 means an undone or missing version, undo of a non-latest update, a missing stored file, or holdings charts on a version without current holdings. 422 is bad input or an invalid workbook; 503 means prices couldn't be downloaded.
 - `create_app(frontend_dir=...)` serves `web/dist/web/browser` with an `index.html` fallback for deep links; with no build it serves a short "run npm run build" page. Tests pass `frontend_dir=None`.
 - The yfinance download for the holdings analysis charts is cached per ticker set and day in `figures/holdings_analysis.py` (`_PRICE_CACHE`); tests clear it and patch `yf.download`.
 

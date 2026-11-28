@@ -1,12 +1,12 @@
 # Personal Finance Dashboard
 
-A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook, then add updates over time. Every update creates a new version, so you can look at the past or undo the latest update. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
+A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook, which becomes its first version. Each update is a version, so you can look at the past or undo the latest update; manual editing and bank imports for adding updates come in later phases. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
 
 It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads and writes Postgres and serves an Angular UI (`web/`).
 
 ## Features
 
-* Books stored in Postgres with versioned history: add updates, browse past versions (read-only) and undo the latest update
+* Books stored in Postgres with versioned history: browse past versions (read-only), undo the latest update, rename and delete Books
 * Seed a Book from an Excel workbook with accounts, balance histories and investment holdings
 * Daily balance history per account and in total, forward-filled between entries
 * Four tabs of interactive Plotly charts:
@@ -15,7 +15,7 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads a
   * **Investments** (only with a `Holdings` sheet): unrealized gain/loss per holding over time, last-year volatility/correlation heatmap and indexed price evolution
   * **Transactions:** table of daily balances filtered by date range and account
 * Light and dark themes (follows your OS, with a toggle)
-* Workbook problems listed when you create a Book or add an update with the sheet, column and Excel row
+* Workbook problems listed when you create a Book with the sheet, column and Excel row
 * Historical prices for holdings fetched automatically and cached locally
 * Bank brand colours (optional: copy `bank_colors.example.json` to a local, git-ignored `bank_colors.json`; without it every bank uses its palette colour); with more than eight banks, the smaller ones are grouped as "Other banks". The balances chart can also be split by account, in colour-blind-safe colours
 
@@ -58,7 +58,7 @@ If neither source has a price, the transaction price is used.
 
 The dashboard expects an `.xlsx` workbook. Column headers are case- and spacing-insensitive (`Account id` and `account_id` both work). See `data/demo_data.xlsx` for a complete example.
 
-The workbook is checked when you create a Book from it or add it as an update. If a sheet has problems, the dashboard lists all of them at once, with the column, the offending value and the Excel row number. Fully empty rows are ignored.
+The workbook is checked when you create a Book from it. If a sheet has problems, the dashboard lists all of them at once, with the column, the offending value and the Excel row number. Fully empty rows are ignored.
 
 ### 1. `Accounts` sheet
 
@@ -117,9 +117,11 @@ Make sure Postgres is up (`docker compose up -d`). This starts the server on `ht
 For hot reload while changing the UI, run the API and the Angular dev server side by side:
 
 ```bash
-uv run uvicorn personal_finance.api.main:create_app --factory --reload   # API on :8000
+uv run uvicorn personal_finance.api.main:create_app --factory --reload   # API on :8000 (does not migrate)
 cd web && npm start                                                       # UI on :4200, proxies /api to :8000
 ```
+
+The API-only command does not run migrations (only `uv run personal-finance` does). After pulling schema changes, run `uv run personal-finance --no-browser` once or `uv run alembic upgrade head`.
 
 To add a migration, change `personal_finance/db/tables.py` and run `uv run alembic revision --autogenerate -m "message"` (config in `alembic.ini`, scripts in `personal_finance/db/migrations/`).
 
