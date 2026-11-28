@@ -1,4 +1,6 @@
+import io
 import unittest
+from unittest import mock
 import uuid
 from datetime import date
 
@@ -6,6 +8,9 @@ from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.books.content import BookContent
+from personal_finance.books.repository import BookRepository
+from personal_finance.books.seed import content_from_workbook
+from personal_finance.data import read_workbook
 from tests.book_fixtures import simple_sheets
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -81,7 +86,42 @@ class BooksApiTests(unittest.TestCase):
     def test_update_without_file_is_404(self):
         book = self.client.post("/api/books", json={"name": "Empty"}).json()
         self.add_empty_update(book["id"])
-        self.assertEqual(self.client.get(f"/api/books/{book['id']}/updates/1/file").status_code, 404)
+        response = self.client.get(f"/api/books/{book['id']}/updates/1/file")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "This update has no file.")
+
+    def test_non_latin1_file_name_downloads(self):
+        content = workbook_bytes(simple_sheets())
+        book = self.client.post(
+            "/api/books/from-workbook", files={"file": ("Finance – Ж 2026.xlsx", content)}
+        )
+        self.assertEqual(book.status_code, 201, book.text)
+        response = self.client.get(f"/api/books/{book.json()['id']}/updates/1/file")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, content)
+        self.assertIn(
+            "filename*=UTF-8''Finance%20%E2%80%93%20%D0%96%202026.xlsx",
+            response.headers["content-disposition"],
+        )
+
+    def test_failed_seed_leaves_no_book(self):
+        before = len(self.client.get("/api/books").json())
+        with mock.patch.object(BookRepository, "apply_update", side_effect=RuntimeError("boom")):
+            response = TestClient(self.app, raise_server_exceptions=False).post(
+                "/api/books/from-workbook",
+                files={"file": ("book.xlsx", workbook_bytes(simple_sheets()))},
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(len(self.client.get("/api/books").json()), before)
+
+    def test_meta_as_of_is_the_update_date(self):
+        book = self.client.post("/api/books", json={"name": "Past"}).json()
+        seed = content_from_workbook(read_workbook(io.BytesIO(workbook_bytes(simple_sheets()))))
+        self.app.state.books.apply_update(
+            uuid.UUID(book["id"]), "seed", "s", seed.content, as_of=date(2025, 2, 1)
+        )
+        meta = self.client.get(f"/api/books/{book['id']}/versions/1/meta").json()
+        self.assertEqual((meta["as_of"], meta["date_max"]), ("2025-02-01", "2025-03-01"))
 
     def test_undo_then_version_is_409(self):
         client, book = self.client, self.new_book()

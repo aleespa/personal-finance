@@ -1,5 +1,7 @@
 import io
+import logging
 from pathlib import PurePath
+from urllib.parse import quote
 from typing import Annotated, Optional
 from uuid import UUID
 
@@ -74,8 +76,11 @@ def create_book_from_workbook(
     try:
         repo.apply_update(book.id, "seed", seed.summary, seed.content, file=(filename, data))
         return _book_info(repo.get_book(book.id))
-    except BaseException:
-        repo.delete_book(book.id)
+    except Exception:
+        try:
+            repo.delete_book(book.id)
+        except Exception:
+            logging.getLogger(__name__).exception("Could not delete Book %s after a failed upload", book.id)
         raise
 
 
@@ -123,10 +128,13 @@ def update_file(request: Request, book_id: UUID, seq: int) -> Response:
     try:
         file_name, data = _repo(request).update_file(book_id, seq)
     except VersionNotFound:
-        raise HTTPException(404, "This update has no file.")
-    safe = file_name.replace('"', "'")
+        raise HTTPException(409, "This update has no file.")
+    fallback = "".join(
+        c if c.isascii() and c.isprintable() and c not in "\"\\" else "_" for c in file_name
+    )
+    disposition = f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(file_name)}"
     return Response(
         data,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{safe}"'},
+        headers={"Content-Disposition": disposition},
     )

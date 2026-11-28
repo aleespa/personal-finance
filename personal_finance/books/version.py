@@ -20,6 +20,7 @@ class LoadedVersion:
     accounts: AccountList
     holdings: pd.DataFrame | None
     year_data: dict
+    as_of: date | None = None  # the update's date; end_date can be later
 
 
 def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
@@ -32,4 +33,4 @@ def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) ->
     holdings = create_holdings(sheets)
     accounts.calculate_balances(end_date=end_date.isoformat())
     year_data = prepare_monthly_diff(accounts.merged_balances)
-    return LoadedVersion(book_id, seq, end_date, accounts, holdings, year_data)
+    return LoadedVersion(book_id, seq, end_date, accounts, holdings, year_data, as_of)

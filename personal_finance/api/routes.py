@@ -53,7 +53,7 @@ def version_meta(workbook: Version) -> VersionMeta:
     return VersionMeta(
         book_id=workbook.book_id,
         update=workbook.seq,
-        as_of=workbook.end_date,
+        as_of=workbook.as_of or workbook.end_date,
         accounts=[
             AccountInfo(
                 id=acc.account_id,
