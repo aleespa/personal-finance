@@ -57,7 +57,7 @@ If neither source has a price, the transaction price is used.
 
 ## Using the App
 
-* **Books page:** create a Book from a workbook (`New book`) or `New empty Book`, then open it. A Book with no entries yet shows an empty dashboard until you add some.
+* **Books page:** create a Book with `New Book from workbook` or `New empty Book`, then open it. A Book with no entries yet opens on History, with the reason (and an `Add your first account` button for an empty Book); the dashboard appears once an account has its first entry.
 * **Manage menu** (on the latest version only): `Accounts` and `Tickers`.
 * **Manage accounts:** add an account (id, bank, type, currency, optional account number), edit it, close it (set a closed date) or delete it. Deleting an account that has entries asks you to confirm deleting them too. Move accounts up or down to reorder them; the order is used across the dashboard. An account with no entries is kept in the list but doesn't appear in the charts until it has one.
 * **Editing entries:** open an account's entries from the Manage accounts page or the Accounts tab (`Edit entries`). Add rows (new dates may fall before existing ones, and other balances are unaffected), edit or delete them, then save. On Investment accounts an entry can be a Buy or Sell trade with its ISIN, name, shares, price and amount; the balance stays yours to enter, with a button to fill it from the amount. Several entries on one day are numbered in the order shown. Nothing is saved until you press Save, and leaving with unsaved changes asks first.
