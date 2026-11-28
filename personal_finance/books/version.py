@@ -1,0 +1,35 @@
+"""A dashboard version of a Book: the pipeline's output ending on a given date."""
+from dataclasses import dataclass
+from datetime import date
+from uuid import UUID
+
+import pandas as pd
+
+from personal_finance.account import AccountList
+from personal_finance.books.content import BookContent
+from personal_finance.books.sheets import content_to_sheets
+from personal_finance.data import create_accounts, create_holdings
+from personal_finance.figures.monthly_bars import prepare_monthly_diff
+
+
+@dataclass
+class LoadedVersion:
+    book_id: UUID
+    seq: int
+    end_date: date
+    accounts: AccountList
+    holdings: pd.DataFrame | None
+    year_data: dict
+
+
+def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
+    if not content.accounts:
+        raise ValueError("This version has no accounts.")
+    latest = max((e.date.date() for e in content.entries), default=as_of)
+    end_date = max(as_of, latest)
+    sheets = content_to_sheets(content)
+    accounts = create_accounts(sheets, end_date=end_date)
+    holdings = create_holdings(sheets)
+    accounts.calculate_balances(end_date=end_date.isoformat())
+    year_data = prepare_monthly_diff(accounts.merged_balances)
+    return LoadedVersion(book_id, seq, end_date, accounts, holdings, year_data)

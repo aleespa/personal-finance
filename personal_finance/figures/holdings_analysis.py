@@ -11,14 +11,17 @@ _PRICE_CACHE: dict[tuple[tuple[str, ...], date], pd.DataFrame] = {}
 _PRICE_CACHE_SIZE = 8
 
 
-def _last_year_prices(tickers) -> pd.DataFrame:
-    key = (tuple(sorted(tickers)), date.today())
+def _last_year_prices(tickers, end: date | None = None) -> pd.DataFrame:
+    end = end or date.today()
+    key = (tuple(sorted(tickers)), end)
     if key in _PRICE_CACHE:
         return _PRICE_CACHE[key].copy()
 
-    end_date = datetime.now()
-    start_date = end_date - timedelta(days=365)
-    data = yf.download(list(key[0]), start=start_date, end=end_date, progress=False)
+    start_date = end - timedelta(days=365)
+    # yfinance's end is exclusive
+    data = yf.download(
+        list(key[0]), start=start_date, end=end + timedelta(days=1), progress=False
+    )
     if data.empty:
         return pd.DataFrame()
 
@@ -33,15 +36,15 @@ def _last_year_prices(tickers) -> pd.DataFrame:
     return prices.copy()
 
 
-def get_last_year_returns(tickers):
-    prices = _last_year_prices(tickers)
+def get_last_year_returns(tickers, end: date | None = None):
+    prices = _last_year_prices(tickers, end)
     if prices.empty:
         return pd.DataFrame(), pd.DataFrame()
     returns = np.log(prices).diff().dropna()
     return returns, prices
 
-def plot_covariance_heatmap(tickers):
-    returns, _ = get_last_year_returns(tickers)
+def plot_covariance_heatmap(tickers, end: date | None = None):
+    returns, _ = get_last_year_returns(tickers, end)
     if returns.empty:
         return None
         
@@ -67,8 +70,8 @@ def plot_covariance_heatmap(tickers):
     fig.update_layout(height=500)
     return fig
 
-def plot_tickers_evolution(tickers, names_dict):
-    _, prices = get_last_year_returns(tickers)
+def plot_tickers_evolution(tickers, names_dict, end: date | None = None):
+    _, prices = get_last_year_returns(tickers, end)
     if prices.empty:
         return None
     

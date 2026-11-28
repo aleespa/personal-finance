@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 from unittest import mock
 
 import numpy as np
@@ -46,6 +47,15 @@ class TestHoldingsAnalysis(unittest.TestCase):
             self.assertIsNotNone(plot_covariance_heatmap(TICKERS))
             self.assertIsNotNone(plot_tickers_evolution(list(reversed(TICKERS)), {}))
         download.assert_called_once()
+
+    def test_last_year_window_ends_on_end_date(self):
+        with mock.patch.object(
+            holdings_analysis.yf, "download", return_value=fake_download()
+        ) as download:
+            plot_covariance_heatmap(TICKERS, end=date(2025, 6, 30))
+        start, end = download.call_args.kwargs["start"], download.call_args.kwargs["end"]
+        self.assertEqual(pd.Timestamp(start).date(), date(2024, 6, 30))
+        self.assertEqual(pd.Timestamp(end).date(), date(2025, 7, 1))
 
 
 if __name__ == "__main__":

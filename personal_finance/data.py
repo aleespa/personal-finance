@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 import pandas as pd
 
@@ -45,7 +46,7 @@ def read_accounts_table(data: dict[str, pd.DataFrame]) -> pd.DataFrame | None:
     return accounts_table
 
 
-def create_accounts(source):
+def create_accounts(source, end_date: date | None = None):
     data = _sheets(source)
     accounts_dict = {}
 
@@ -67,7 +68,10 @@ def create_accounts(source):
             )
 
     if "Holdings" in data:
-        transactions = get_historical_holdings(read_holdings(data["Holdings"]))
+        transactions = get_historical_holdings(
+            read_holdings(data["Holdings"]),
+            end_date=None if end_date is None else pd.Timestamp(end_date),
+        )
         accounts_dict["Holdings"] = Account(
             account_id="Holdings",
             bank=None,

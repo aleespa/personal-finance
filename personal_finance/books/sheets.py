@@ -1,0 +1,62 @@
+"""Turn Book content back into the workbook-shaped sheets the pipeline reads."""
+import pandas as pd
+
+from personal_finance.books.content import BookContent
+
+_HOLDINGS_COLUMNS = [
+    "Date", "Full name", "ISIN", "YF name", "Transaction type", "Shares", "Price", "Amount",
+]
+
+
+def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
+    accounts = sorted(content.accounts, key=lambda a: a.position)
+    position = {a.account_uid: a.position for a in accounts}
+    sheets: dict[str, pd.DataFrame] = {
+        "Accounts": pd.DataFrame(
+            {
+                "Account id": [a.account_id for a in accounts],
+                "Bank": [a.bank for a in accounts],
+                "Account number": [a.account_number for a in accounts],
+                "Type": [a.type for a in accounts],
+                "Currency": [a.currency for a in accounts],
+                "Status": [a.status for a in accounts],
+                "Closed date": [
+                    None if a.closed_date is None else pd.Timestamp(a.closed_date)
+                    for a in accounts
+                ],
+            }
+        )
+    }
+    for account in accounts:
+        rows = [e for e in content.entries if e.account_uid == account.account_uid]
+        sheets[account.account_id] = pd.DataFrame(
+            {
+                "Date": pd.to_datetime([e.date for e in rows]),
+                "Balance": [e.balance for e in rows],
+                "Transaction number": [e.transaction_number for e in rows],
+            }
+        )
+
+    trades = sorted(
+        (e for e in content.entries if e.trade is not None),
+        key=lambda e: (
+            e.date,
+            position.get(e.account_uid, 0),
+            float("inf") if e.transaction_number is None else e.transaction_number,
+        ),
+    )
+    if trades:
+        sheets["Holdings"] = pd.DataFrame(
+            {
+                "Date": pd.to_datetime([e.date for e in trades]),
+                "Full name": [e.trade.name for e in trades],
+                "ISIN": [e.trade.isin for e in trades],
+                "YF name": [content.tickers.get(e.trade.isin, "") for e in trades],
+                "Transaction type": [e.trade.type for e in trades],
+                "Shares": [e.trade.shares for e in trades],
+                "Price": [e.trade.price for e in trades],
+                "Amount": [e.trade.amount for e in trades],
+            },
+            columns=_HOLDINGS_COLUMNS,
+        )
+    return sheets
