@@ -159,7 +159,7 @@ Run: `uv run python -m unittest tests.test_db -v` → PASS. Then `uv run python 
 - Produces: `data.read_accounts_table(data: dict[str, DataFrame]) -> DataFrame | None`. This is the validated Accounts table (or `None` without an `Accounts` sheet), and it runs the `_check_status_matches_closed_date` check. `create_accounts` uses it.
 
 Rules (from the spec):
-- **Accounts:** in sheet order, `position` 0..n-1. `account_number` is stored as text, and an integral float becomes an int string (`55944416.0` → `"55944416"`). `status` and `closed_date` are stored as written.
+- **Accounts:** in sheet order, `position` 0..n-1. `account_number` is stored as text, and an integral float becomes an int string (`12345678.0` → `"12345678"`). `status` and `closed_date` are stored as written.
 - **Entries:** from `read_historical_data` (validated, snake_case).
   - `raw` holds every column except `date`, `balance` and `transaction_number`, JSON-safe: Timestamp → ISO string, `datetime.time` → `"HH:MM:SS"`, NaN/NaT → `None`, numpy scalars → Python.
   - `description` is `raw["description"]`, or else `raw["transaction_description"]`.
@@ -277,7 +277,7 @@ Added mid-execution at the user's request: *"In the code I don't want any kind o
 
   - Each account's sheet is renamed to match its id. Numbers, dates and every other value stay unchanged.
   - The single Holdings row becomes `Demo World Fund` / `XS0000000001` / `DEMO1.L`, with the same date, shares, price and amount.
-  - Tests that named `Barclays` use `Northbank Current`. The `account_number` `"5678"` assertion stays.
+  - Tests that named the old demo bank use `Northbank Current`. The `account_number` `"5678"` assertion stays.
 
 - [ ] **Step 1: Rewrite the demo workbook** with a throwaway script in the scratchpad (not committed). It reads `data/demo_data.xlsx` with calamine, renames accounts, sheets and the Holdings row as above, and writes the file back with openpyxl. Then confirm `uv run python -I -c "import pandas as pd; print(list(pd.read_excel('data/demo_data.xlsx', sheet_name=None, engine='calamine')))"` lists only the new sheet names.
 - [ ] **Step 2: Write the failing test** `test_brand_colours_file_is_optional` in `tests/test_bank_colors.py`.
@@ -292,7 +292,7 @@ Added mid-execution at the user's request: *"In the code I don't want any kind o
 - [ ] **Step 5: Rename the remaining references** in the test files, `chart-theme.spec.ts`, `README.md` and `docs/improvements.md`.
   - `docs/improvements.md` should describe the colour problems generically, e.g. "a black brand made three accounts the same grey".
   - The README explains that brand colours are optional, in a local `bank_colors.json` (copy `bank_colors.example.json`).
-- [ ] **Step 6: Verify nothing personal is left.** Run `git grep -n -i -E "amex|santander|barclays|revolut|trading ?212|moneybox|chase|monzo|hsbc|lloyds|natwest|nationwide|halifax|starling|vanguard|fidelity|ishares|vwrp|IE00|GB00" -- . ':!uv.lock' ':!web/package-lock.json'`. Expected: no output.
+- [ ] **Step 6: Verify nothing personal is left.** Run `git grep -n -i -F -f .personal-terms -- . ':!uv.lock' ':!web/package-lock.json'`. `.personal-terms` is a local, git-ignored list of the user's real bank, account and holding names, one per line; it already exists in the controller's checkout. Never copy its contents into the repo or a report. Expected: no output.
 - [ ] **Step 7: Run** `uv run python -m unittest discover tests` and `cd web && npx.cmd ng test --watch=false`. Expected: all PASS.
 - [ ] **Step 8: Commit** — `git commit -m "Make the repository generic: fictional demo data and optional local bank colours"`
 
