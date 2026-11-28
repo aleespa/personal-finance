@@ -8,7 +8,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 
 import { PlotlyFigure, Summary } from '../../core/models';
-import { WorkbookService } from '../../core/workbook.service';
+import { BookService } from '../../core/book.service';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
@@ -29,7 +29,7 @@ import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OverviewPage {
-  private readonly workbook = inject(WorkbookService);
+  private readonly workbook = inject(BookService);
 
   protected readonly months = computed(() => this.workbook.meta()?.months ?? []);
   protected readonly years = computed(() => this.workbook.meta()?.years ?? []);

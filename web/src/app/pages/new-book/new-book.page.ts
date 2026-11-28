@@ -2,12 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
-import { WorkbookService } from '../../core/workbook.service';
 import { errorMessage } from '../../shared/errors';
 
 interface UploadError {
@@ -16,20 +17,28 @@ interface UploadError {
 }
 
 @Component({
-  selector: 'app-upload-page',
-  imports: [MatButtonModule, MatCardModule, MatIconModule, MatProgressSpinnerModule],
-  templateUrl: './upload.page.html',
-  styleUrl: './upload.page.scss',
+  selector: 'app-new-book-page',
+  imports: [
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+  ],
+  templateUrl: './new-book.page.html',
+  styleUrl: './new-book.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class UploadPage {
+export class NewBookPage {
   private readonly api = inject(ApiService);
-  private readonly workbook = inject(WorkbookService);
   private readonly router = inject(Router);
 
   protected readonly uploading = signal(false);
   protected readonly dragging = signal(false);
   protected readonly fileName = signal<string | null>(null);
+  /** What the user typed in the Name field; empty means use the file's name. */
+  protected readonly name = signal('');
   protected readonly error = signal<UploadError | null>(null);
 
   protected onFileSelected(event: Event): void {
@@ -62,10 +71,10 @@ export class UploadPage {
     this.fileName.set(file.name);
     this.error.set(null);
     this.uploading.set(true);
-    this.api.uploadWorkbook(file).subscribe({
-      next: (meta) => {
-        this.workbook.meta.set(meta);
-        void this.router.navigateByUrl('/overview');
+    const name = this.name().trim() || file.name.replace(/\.[^.]*$/, '');
+    this.api.createBookFromWorkbook(file, name).subscribe({
+      next: (book) => {
+        void this.router.navigateByUrl(`/books/${book.id}/overview`);
       },
       error: (error: unknown) => {
         this.uploading.set(false);

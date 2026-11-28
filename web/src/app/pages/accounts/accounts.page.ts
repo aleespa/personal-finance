@@ -8,7 +8,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 
 import { AccountStats, AccountsTable, EntriesTable, PlotlyFigure } from '../../core/models';
-import { WorkbookService } from '../../core/workbook.service';
+import { BookService } from '../../core/book.service';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatIsoDate, formatSignedGbp } from '../../shared/format';
@@ -36,7 +36,7 @@ const STALE_NAMES_SHOWN = 3;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountsPage {
-  private readonly workbook = inject(WorkbookService);
+  private readonly workbook = inject(BookService);
 
   protected readonly table = httpResource<AccountsTable>(() => this.workbook.url('accounts'));
   protected readonly tableError = computed(() => errorMessage(this.table.error()));

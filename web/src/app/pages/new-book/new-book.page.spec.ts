@@ -3,27 +3,24 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import { WorkbookMeta } from '../../core/models';
-import { WorkbookService } from '../../core/workbook.service';
-import { UploadPage } from './upload.page';
+import { BookInfo } from '../../core/models';
+import { NewBookPage } from './new-book.page';
 
-const META: WorkbookMeta = {
+const BOOK: BookInfo = {
   id: 'abc',
-  accounts: [],
-  date_min: '2025-01-01',
-  date_max: '2025-03-01',
-  years: [2025],
-  months: ['2025-03-31'],
-  has_holdings: false,
+  name: 'book',
+  created_at: '2026-01-01T00:00:00',
+  latest_update: 1,
+  updates: 1,
 };
 
-describe('UploadPage', () => {
+describe('NewBookPage', () => {
   let http: HttpTestingController;
   let router: Router;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [UploadPage],
+      imports: [NewBookPage],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
@@ -34,21 +31,21 @@ describe('UploadPage', () => {
   afterEach(() => http.verify());
 
   function setup() {
-    const fixture = TestBed.createComponent(UploadPage);
+    const fixture = TestBed.createComponent(NewBookPage);
     const file = new File(['x'], 'book.xlsx');
     fixture.componentInstance.upload(file);
-    const request = http.expectOne('/api/workbooks');
+    const request = http.expectOne('/api/books/from-workbook');
     expect(request.request.method).toBe('POST');
     expect((request.request.body as FormData).get('file')).toBe(file);
+    expect((request.request.body as FormData).get('name')).toBe('book');
     return { fixture, request };
   }
 
-  it('stores the workbook and opens the overview', () => {
+  it('creates the Book and opens its overview', () => {
     const { request } = setup();
-    request.flush(META);
+    request.flush(BOOK);
 
-    expect(TestBed.inject(WorkbookService).meta()).toEqual(META);
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/overview');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/books/abc/overview');
   });
 
   it('lists validation problems', async () => {

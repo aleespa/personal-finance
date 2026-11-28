@@ -1,12 +1,23 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { App } from './app';
-import { WorkbookMeta } from './core/models';
-import { WorkbookService } from './core/workbook.service';
+import { BookService } from './core/book.service';
+import { BookInfo, VersionMeta } from './core/models';
 
-const META: WorkbookMeta = {
+const BOOK: BookInfo = {
   id: 'abc',
+  name: 'Demo',
+  created_at: '2026-01-01T00:00:00',
+  latest_update: 2,
+  updates: 2,
+};
+const META: VersionMeta = {
+  book_id: 'abc',
+  update: 2,
+  as_of: '2025-03-01',
   accounts: [],
   date_min: '2025-01-01',
   date_max: '2025-03-01',
@@ -17,31 +28,69 @@ const META: WorkbookMeta = {
 
 describe('App', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [App], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
   });
 
   async function render() {
     const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    // The version picker's update list is requested once a Book is open.
+    const http = TestBed.inject(HttpTestingController);
+    http.match('/api/books/abc/updates').forEach((r) => r.flush([]));
     await fixture.whenStable();
     return fixture.nativeElement as HTMLElement;
+  }
+
+  function load(meta: VersionMeta) {
+    const books = TestBed.inject(BookService);
+    books.book.set(BOOK);
+    books.meta.set(meta);
   }
 
   const tabLabels = (element: HTMLElement) =>
     Array.from(element.querySelectorAll('[mat-tab-link]')).map((a) => a.textContent?.trim());
 
-  it('shows no tabs before a workbook is uploaded', async () => {
+  it('shows no tabs before a Book is open', async () => {
     const element = await render();
     expect(element.querySelector('.brand')?.textContent).toContain('Personal Finance');
     expect(tabLabels(element)).toEqual([]);
   });
 
   it('hides the investments tab when there are no holdings', async () => {
-    TestBed.inject(WorkbookService).meta.set(META);
-    expect(tabLabels(await render())).toEqual(['Overview', 'Accounts', 'Transactions']);
+    load(META);
+    expect(tabLabels(await render())).toEqual([
+      'Overview',
+      'Accounts',
+      'Transactions',
+      'History',
+    ]);
   });
 
   it('shows the investments tab with holdings', async () => {
-    TestBed.inject(WorkbookService).meta.set({ ...META, has_holdings: true });
-    expect(tabLabels(await render())).toEqual(['Overview', 'Accounts', 'Investments', 'Transactions']);
+    load({ ...META, has_holdings: true });
+    expect(tabLabels(await render())).toEqual([
+      'Overview',
+      'Accounts',
+      'Investments',
+      'Transactions',
+      'History',
+    ]);
+  });
+
+  it('shows no banner on the latest version', async () => {
+    load(META);
+    expect((await render()).querySelector('.banner')).toBeNull();
+  });
+
+  it('labels a past version as read-only', async () => {
+    load({ ...META, update: 1 });
+    const banner = (await render()).querySelector('.banner');
+    expect(banner?.textContent).toContain(
+      'Viewing this Book as of 01/03/2025 (update #1). Read-only.',
+    );
+    expect(banner?.textContent).toContain('Go to latest');
   });
 });

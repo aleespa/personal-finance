@@ -1,13 +1,14 @@
 <mat-toolbar class="toolbar">
-  <span class="brand">Personal Finance</span>
+  <a class="brand" routerLink="/books">Personal Finance</a>
 
-  @if (workbook.meta(); as meta) {
+  @if (books.book(); as book) {
     <nav mat-tab-nav-bar [tabPanel]="panel" mat-stretch-tabs="false" class="tabs">
       @for (tab of tabs; track tab.path) {
-        @if (!tab.holdingsOnly || meta.has_holdings) {
+        @if (!tab.holdingsOnly || books.meta()?.has_holdings) {
           <a
             mat-tab-link
-            [routerLink]="tab.path"
+            [routerLink]="['/books', book.id, tab.path]"
+            queryParamsHandling="preserve"
             routerLinkActive
             #link="routerLinkActive"
             [active]="link.isActive"
@@ -21,20 +22,17 @@
 
   <span class="spacer"></span>
 
-  @if (workbook.meta()) {
-    <a mat-stroked-button routerLink="/upload" class="upload-wide">
-      <mat-icon>upload_file</mat-icon>
-      Upload new workbook
-    </a>
-    <a
-      mat-icon-button
-      routerLink="/upload"
-      class="upload-narrow"
-      matTooltip="Upload new workbook"
-      aria-label="Upload new workbook"
-    >
-      <mat-icon>upload_file</mat-icon>
-    </a>
+  @if (books.meta(); as meta) {
+    <mat-form-field class="version-picker" subscriptSizing="dynamic" appearance="outline">
+      <mat-label>Version</mat-label>
+      <mat-select [value]="meta.update" (selectionChange)="selectVersion($event.value)">
+        @for (update of versions(); track update.seq) {
+          <mat-option [value]="update.seq">
+            #{{ update.seq }} · {{ update.as_of }} · {{ update.summary }}
+          </mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
   }
   <button
     mat-icon-button
@@ -46,6 +44,25 @@
     <mat-icon>{{ theme.mode() === 'dark' ? 'light_mode' : 'dark_mode' }}</mat-icon>
   </button>
 </mat-toolbar>
+
+@if (books.meta(); as meta) {
+  @if (!books.isLatest()) {
+    <div class="banner" role="status">
+      <span>
+        Viewing this Book as of {{ meta.as_of | date: 'dd/MM/yyyy' }} (update #{{ meta.update }}).
+        Read-only.
+      </span>
+      <a
+        mat-button
+        [routerLink]="[]"
+        [queryParams]="{ v: null }"
+        queryParamsHandling="merge"
+      >
+        Go to latest
+      </a>
+    </div>
+  }
+}
 
 <mat-tab-nav-panel #panel>
   <main>

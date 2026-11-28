@@ -1,19 +1,23 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
+import { BookService } from './core/book.service';
 import { ThemeService } from './core/theme.service';
-import { WorkbookService } from './core/workbook.service';
 
 @Component({
   selector: 'app-root',
   imports: [
+    DatePipe,
     MatButtonModule,
     MatIconModule,
+    MatSelectModule,
     MatTabsModule,
     MatToolbarModule,
     MatTooltipModule,
@@ -26,15 +30,30 @@ import { WorkbookService } from './core/workbook.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
-  protected readonly workbook = inject(WorkbookService);
+  protected readonly books = inject(BookService);
+  private readonly router = inject(Router);
   protected readonly theme = inject(ThemeService);
 
   protected readonly tabs = [
-    { path: '/overview', label: 'Overview' },
-    { path: '/accounts', label: 'Accounts' },
-    { path: '/investments', label: 'Investments', holdingsOnly: true },
-    { path: '/transactions', label: 'Transactions' },
+    { path: 'overview', label: 'Overview' },
+    { path: 'accounts', label: 'Accounts' },
+    { path: 'investments', label: 'Investments', holdingsOnly: true },
+    { path: 'transactions', label: 'Transactions' },
+    { path: 'history', label: 'History' },
   ];
+
+  /** Versions the picker offers: every update that has not been undone. */
+  protected readonly versions = computed(() =>
+    (this.books.updates.hasValue() ? this.books.updates.value() : []).filter((u) => !u.undone),
+  );
+
+  /** Show the chosen version; the latest is the default, so it drops `v`. */
+  protected selectVersion(seq: number): void {
+    void this.router.navigate([], {
+      queryParams: { v: seq === this.books.book()?.latest_update ? null : seq },
+      queryParamsHandling: 'merge',
+    });
+  }
 
   constructor() {
     // index.html loads the Material Symbols font.

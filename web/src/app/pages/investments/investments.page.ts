@@ -2,7 +2,7 @@ import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
 import { PlotlyFigure } from '../../core/models';
-import { WorkbookService } from '../../core/workbook.service';
+import { BookService } from '../../core/book.service';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 
 @Component({
@@ -43,7 +43,7 @@ import { ChartCardComponent } from '../../shared/chart-card.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InvestmentsPage {
-  private readonly workbook = inject(WorkbookService);
+  private readonly workbook = inject(BookService);
 
   protected readonly pnl = httpResource<PlotlyFigure>(() => this.workbook.request('charts/holdings-pnl'));
   protected readonly correlation = httpResource<PlotlyFigure>(() =>

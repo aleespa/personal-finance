@@ -1,9 +1,20 @@
 <section class="upload">
-  <h1>Upload your workbook</h1>
+  <h1>New Book</h1>
   <p class="lede">
     An Excel workbook with an <code>Accounts</code> sheet, one sheet per account and, optionally, a
     <code>Holdings</code> sheet. Everything stays on this machine.
   </p>
+
+  <mat-form-field class="name-field">
+    <mat-label>Name</mat-label>
+    <input
+      matInput
+      [value]="name()"
+      (input)="name.set($any($event.target).value)"
+      placeholder="Defaults to the file name"
+      [disabled]="uploading()"
+    />
+  </mat-form-field>
 
   <div
     class="drop-zone"

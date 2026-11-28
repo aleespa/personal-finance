@@ -5,14 +5,16 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import type { ICellRendererParams } from 'ag-grid-community';
 
-import { AccountStats, AccountsTable, WorkbookMeta } from '../../core/models';
-import { WorkbookService } from '../../core/workbook.service';
+import { AccountStats, AccountsTable, VersionMeta } from '../../core/models';
+import { BookService } from '../../core/book.service';
 import { AccountsTableComponent, updatedCell } from './accounts-table.component';
 import { entryColumn } from './entries-table.component';
 import { AccountsPage } from './accounts.page';
 
-const META: WorkbookMeta = {
-  id: 'abc',
+const META: VersionMeta = {
+  book_id: 'abc',
+  update: 1,
+  as_of: '2025-03-01',
   accounts: [],
   date_min: '2025-01-01',
   date_max: '2025-03-01',
@@ -63,7 +65,7 @@ describe('AccountsPage', () => {
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
-    TestBed.inject(WorkbookService).meta.set(META);
+    TestBed.inject(BookService).meta.set(META);
   });
 
   /**
@@ -73,7 +75,7 @@ describe('AccountsPage', () => {
   async function render(table: AccountsTable) {
     const fixture = TestBed.createComponent(AccountsPage);
     TestBed.tick();
-    http.expectOne('/api/workbooks/abc/accounts').flush(table);
+    http.expectOne('/api/books/abc/versions/1/accounts').flush(table);
     await new Promise((resolve) => setTimeout(resolve)); // let the resource settle
     fixture.detectChanges();
     return fixture;
@@ -100,7 +102,7 @@ describe('AccountsPage', () => {
     const paths = ['charts/account-line', 'charts/account-flows', 'charts/account-activity', 'entries'];
     return Object.fromEntries(
       paths.map((path) => {
-        const pending = http.match((r) => r.url === `/api/workbooks/abc/${path}`);
+        const pending = http.match((r) => r.url === `/api/books/abc/versions/1/${path}`);
         return [path, pending.at(-1)?.request.params.get('account')];
       }),
     );

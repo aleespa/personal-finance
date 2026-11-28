@@ -3,12 +3,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { WorkbookMeta } from '../../core/models';
-import { WorkbookService } from '../../core/workbook.service';
+import { VersionMeta } from '../../core/models';
+import { BookService } from '../../core/book.service';
 import { TransactionsPage } from './transactions.page';
 
-const META: WorkbookMeta = {
-  id: 'abc',
+const META: VersionMeta = {
+  book_id: 'abc',
+  update: 1,
+  as_of: '2025-03-01',
   accounts: [
     { id: 'Bank A', bank: 'A', type: 'Current', currency: 'GBP', status: 'Active' },
     { id: 'Old', bank: 'B', type: 'Savings', currency: 'GBP', status: 'Closed' },
@@ -30,7 +32,7 @@ describe('TransactionsPage', () => {
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
-    TestBed.inject(WorkbookService).meta.set(META);
+    TestBed.inject(BookService).meta.set(META);
   });
 
   afterEach(() => http.verify());
@@ -39,7 +41,7 @@ describe('TransactionsPage', () => {
     TestBed.createComponent(TransactionsPage);
     TestBed.tick();
 
-    const request = http.expectOne((r) => r.url === '/api/workbooks/abc/balances');
+    const request = http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances');
     expect(request.request.params.get('start')).toBe('2025-01-01');
     expect(request.request.params.get('end')).toBe('2025-03-01');
     expect(request.request.params.getAll('accounts')).toEqual(['Bank A', 'Card']);
@@ -49,12 +51,12 @@ describe('TransactionsPage', () => {
   it('makes no request when no account is selected', async () => {
     const fixture = TestBed.createComponent(TransactionsPage);
     TestBed.tick();
-    http.expectOne((r) => r.url === '/api/workbooks/abc/balances').flush({ columns: ['date'], rows: [] });
+    http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances').flush({ columns: ['date'], rows: [] });
 
     (fixture.componentInstance as unknown as { selected: { set(v: string[]): void } }).selected.set([]);
     await fixture.whenStable();
 
-    http.expectNone((r) => r.url === '/api/workbooks/abc/balances');
+    http.expectNone((r) => r.url === '/api/books/abc/versions/1/balances');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Select at least one account.');
   });
 });

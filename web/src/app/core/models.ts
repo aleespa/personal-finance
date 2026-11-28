@@ -8,8 +8,29 @@ export interface AccountInfo {
   status: 'Active' | 'Closed';
 }
 
-export interface WorkbookMeta {
+export interface BookInfo {
   id: string;
+  name: string;
+  created_at: string;
+  latest_update: number | null;
+  updates: number;
+}
+
+export interface UpdateInfo {
+  seq: number;
+  kind: string;
+  summary: string;
+  created_at: string;
+  as_of: string;
+  undone: boolean;
+  has_file: boolean;
+  can_undo: boolean;
+}
+
+export interface VersionMeta {
+  book_id: string;
+  update: number;
+  as_of: string;
   accounts: AccountInfo[];
   date_min: string;
   date_max: string;

@@ -17,7 +17,7 @@ import { ColDef } from 'ag-grid-community';
 
 import { BalancesTable } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
-import { WorkbookService } from '../../core/workbook.service';
+import { BookService } from '../../core/book.service';
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { errorMessage } from '../../shared/errors';
 import { formatGbpPence } from '../../shared/format';
@@ -41,7 +41,7 @@ type Row = BalancesTable['rows'][number];
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TransactionsPage {
-  private readonly workbook = inject(WorkbookService);
+  private readonly workbook = inject(BookService);
   private readonly theme = inject(ThemeService);
 
   private readonly meta = this.workbook.meta;
