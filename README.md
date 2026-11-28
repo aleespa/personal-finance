@@ -1,12 +1,13 @@
 # Personal Finance Dashboard
 
-A local web app for visualizing personal finance data. You upload an Excel workbook with your accounts, their balance history and, optionally, your investment transactions. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
+A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook, then add updates over time. Every update creates a new version, so you can look at the past or undo the latest update. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
 
-It runs on your machine only: a FastAPI server (`personal_finance/api/`) processes the workbook in memory and serves an Angular UI (`web/`). Nothing is stored after the server stops, so you upload the workbook each time.
+It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads and writes Postgres and serves an Angular UI (`web/`).
 
 ## Features
 
-* Upload an Excel workbook with accounts, balance histories and investment holdings
+* Books stored in Postgres with versioned history: add updates, browse past versions (read-only) and undo the latest update
+* Seed a Book from an Excel workbook with accounts, balance histories and investment holdings
 * Daily balance history per account and in total, forward-filled between entries
 * Four tabs of interactive Plotly charts:
   * **Overview:** summary figures (total balance, year-on-year change, unrealized gains, credit), balance by bank for a chosen month, monthly balance change per year, total balance over time
@@ -14,7 +15,7 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) process
   * **Investments** (only with a `Holdings` sheet): unrealized gain/loss per holding over time, last-year volatility/correlation heatmap and indexed price evolution
   * **Transactions:** table of daily balances filtered by date range and account
 * Light and dark themes (follows your OS, with a toggle)
-* Workbook problems listed on upload with the sheet, column and Excel row
+* Workbook problems listed when you create a Book or add an update with the sheet, column and Excel row
 * Historical prices for holdings fetched automatically and cached locally
 * Bank brand colours (optional: copy `bank_colors.example.json` to a local, git-ignored `bank_colors.json`; without it every bank uses its palette colour); with more than eight banks, the smaller ones are grouped as "Other banks". The balances chart can also be split by account, in colour-blind-safe colours
 
@@ -23,16 +24,21 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) process
 Requires:
 
 * Python 3.13+ and [uv](https://docs.astral.sh/uv/)
+* [Docker](https://docs.docker.com/get-docker/) for the local Postgres database
 * Node.js 24 (or 22.22+) to build the web UI. `web/.node-version` pins 24 for version managers such as [fnm](https://github.com/Schniz/fnm).
 
 ```bash
 git clone <repository_url>
 cd personal-finance
+cp .env.example .env        # DATABASE_URL for the local database
+docker compose up -d        # Postgres 17 on 127.0.0.1:5432, data in a named volume
 uv sync
 cd web
 npm ci
 npm run build
 ```
+
+The database schema is migrated automatically each time the app starts.
 
 Rebuild the UI (`npm run build` in `web/`) after pulling frontend changes. The build output in `web/dist/` is not committed.
 
@@ -40,7 +46,7 @@ With fnm on Windows, run the npm commands through the pinned version, e.g. `fnm 
 
 ### Optional: EODHD API key
 
-Holding prices are fetched from Yahoo Finance first. For assets Yahoo doesn't cover, the app falls back to [EODHD](https://eodhd.com/) by ISIN. To enable it, create a `.env` file in the project root:
+Holding prices are fetched from Yahoo Finance first. For assets Yahoo doesn't cover, the app falls back to [EODHD](https://eodhd.com/) by ISIN. To enable it, add this line to the `.env` file in the project root:
 
 ```
 EODHD_API_KEY=your_key_here
@@ -52,7 +58,7 @@ If neither source has a price, the transaction price is used.
 
 The dashboard expects an `.xlsx` workbook. Column headers are case- and spacing-insensitive (`Account id` and `account_id` both work). See `data/demo_data.xlsx` for a complete example.
 
-The workbook is checked when you upload it. If a sheet has problems, the dashboard lists all of them at once, with the column, the offending value and the Excel row number. Fully empty rows are ignored.
+The workbook is checked when you create a Book from it or add it as an update. If a sheet has problems, the dashboard lists all of them at once, with the column, the offending value and the Excel row number. Fully empty rows are ignored.
 
 ### 1. `Accounts` sheet
 
@@ -94,7 +100,7 @@ One row per buy or sell of an investment.
 * `YF name` is the Yahoo Finance ticker. Leave it blank to rely on EODHD.
 * Prices are converted to GBP. Invested amount uses the average-cost method.
 
-The holdings appear as an extra account named `Holdings`.
+When a Book is created from a workbook, Holdings rows are folded into accounts: a row matching a trade row in a cash account attaches to that account, and the others go to an `<Account> - Stocks` account (or `Investments`). Seeding reports what it attached and moved.
 
 ## Running the App
 
@@ -104,7 +110,7 @@ From the project root:
 uv run personal-finance
 ```
 
-This starts the server on `http://127.0.0.1:8000` and opens it in your browser. Options: `--port 8080` to use another port, `--no-browser` to skip opening a tab. Stop it with Ctrl+C.
+Make sure Postgres is up (`docker compose up -d`). This starts the server on `http://127.0.0.1:8000` and opens it in your browser. Options: `--port 8080` to use another port, `--no-browser` to skip opening a tab. Stop it with Ctrl+C.
 
 ## Development
 
@@ -115,7 +121,9 @@ uv run uvicorn personal_finance.api.main:create_app --factory --reload   # API o
 cd web && npm start                                                       # UI on :4200, proxies /api to :8000
 ```
 
-Tests:
+To add a migration, change `personal_finance/db/tables.py` and run `uv run alembic revision --autogenerate -m "message"` (config in `alembic.ini`, scripts in `personal_finance/db/migrations/`).
+
+Tests need Postgres running. They use a separate `personal_finance_test` database (the helpers refuse any database whose name doesn't end in `_test`) and stub price fetching, so they run offline:
 
 ```bash
 uv run python -m unittest discover tests                 # Python tests (run from the repo root)
