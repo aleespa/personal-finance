@@ -1,5 +1,5 @@
 """In-memory content of a Book: accounts, entries and tickers."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
 
@@ -41,10 +41,22 @@ class EntryRecord:
 
 
 @dataclass(frozen=True)
+class BlockRecord:
+    """A period [start, end] (inclusive) of an account with complete data."""
+    account_uid: UUID
+    start: date
+    end: date
+    assumed: bool = False
+    update: int | None = None  # valid_from seq; filled only when read from the database
+    vintage: date | None = None  # as_of of that update; filled only when read
+
+
+@dataclass(frozen=True)
 class BookContent:
     accounts: list[AccountRecord]
     entries: list[EntryRecord]
     tickers: dict[str, str]  # ISIN -> YF name
+    blocks: list[BlockRecord] = field(default_factory=list)
 
 
 def entry_sort_key(position: int, date: datetime, transaction_number: float | None, row_id: float):

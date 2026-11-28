@@ -80,3 +80,17 @@ tickers = sa.Table(
     sa.Column("valid_from", sa.Integer, nullable=False),
     sa.Column("valid_to", sa.Integer, nullable=True),
 )
+
+blocks = sa.Table(
+    "blocks", metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("book_id", UUID(as_uuid=True), _book_fk(), nullable=False),
+    sa.Column("account_uid", UUID(as_uuid=True), nullable=False),
+    sa.Column("start_date", sa.Date, nullable=False),
+    sa.Column("end_date", sa.Date, nullable=False),
+    sa.Column("assumed", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("valid_from", sa.Integer, nullable=False),
+    sa.Column("valid_to", sa.Integer, nullable=True),
+    sa.Index("ix_blocks_book_valid_from", "book_id", "valid_from"),
+    sa.Index("ix_blocks_book_valid_to", "book_id", "valid_to"),
+)

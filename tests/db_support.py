@@ -12,7 +12,7 @@ def test_database_url() -> str:
     return os.environ.get("TEST_DATABASE_URL", _DEFAULT)
 
 
-def reset_database(url: str | None = None) -> sa.Engine:
+def reset_database(url: str | None = None, upgrade_to: str = "head") -> sa.Engine:
     """Recreate an empty, fully migrated test database. Never skips."""
     url = url or test_database_url()
     parsed = sa.engine.make_url(url)
@@ -37,5 +37,5 @@ def reset_database(url: str | None = None) -> sa.Engine:
         raise RuntimeError(
             f"Postgres is not reachable at {parsed.render_as_string()}. Start it with: docker compose up -d"
         ) from exc
-    upgrade(url)
+    upgrade(url, upgrade_to)
     return engine

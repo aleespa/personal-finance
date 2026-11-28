@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import sqlalchemy as sa
 
-from personal_finance.books.content import BookContent, EntryRecord, TradeDetails
+from personal_finance.books.content import BlockRecord, BookContent, EntryRecord, TradeDetails
 from personal_finance.books.repository import (
     BookNotFound,
     BookRepository,
@@ -48,6 +48,50 @@ class TestBookRepository(unittest.TestCase):
             return conn.execute(
                 sa.select(tables.entries.c.id).where(tables.entries.c.book_id == book_id).order_by("id")
             ).scalars().all()
+
+    def test_blocks_round_trip_with_vintage(self):
+        content = content_from_workbook(simple_sheets()).content
+        uid = content.accounts[0].account_uid
+        content = replace(content, blocks=[BlockRecord(uid, date(2025, 1, 1), date(2025, 3, 31))])
+        book = self.repo.create_book("Blocks")
+        self.repo.apply_update(book.id, "seed", "s", content, as_of=date(2026, 1, 2))
+        (b,) = self.repo.load_content(book.id, 1).blocks
+        self.assertEqual(
+            (b.start, b.end, b.assumed, b.update, b.vintage),
+            (date(2025, 1, 1), date(2025, 3, 31), False, 1, date(2026, 1, 2)),
+        )
+
+    def test_undo_restores_trimmed_blocks(self):
+        content = content_from_workbook(simple_sheets()).content
+        uid = content.accounts[0].account_uid
+        original = BlockRecord(uid, date(2025, 1, 1), date(2025, 3, 31))
+        book = self.repo.create_book("Trim")
+        self.repo.apply_update(book.id, "seed", "s", replace(content, blocks=[original]), as_of=date(2026, 1, 2))
+        before = self.repo.load_rows(book.id).blocks
+        ((block_id, _),) = before
+        add = BookContent([], [], {}, blocks=[
+            BlockRecord(uid, date(2025, 1, 1), date(2025, 1, 31)),
+            BlockRecord(uid, date(2025, 3, 1), date(2025, 3, 31)),
+            BlockRecord(uid, date(2025, 2, 1), date(2025, 2, 28)),
+        ])
+        self.repo.apply_update(book.id, "edit", "trim", add, close=Closures(blocks=[block_id]), as_of=date(2026, 2, 1))
+        rows = self.repo.load_rows(book.id).blocks
+        self.assertEqual([b.start for _, b in rows], [date(2025, 1, 1), date(2025, 2, 1), date(2025, 3, 1)])
+        self.repo.undo(book.id, 2)
+        self.assertEqual(self.repo.load_rows(book.id).blocks, before)
+
+    def test_delete_book_cascades_blocks(self):
+        content = content_from_workbook(simple_sheets()).content
+        uid = content.accounts[0].account_uid
+        book = self.repo.create_book("Del")
+        blocks = [BlockRecord(uid, date(2025, 1, 1), date(2025, 3, 1))]
+        self.repo.apply_update(book.id, "seed", "s", replace(content, blocks=blocks))
+        self.repo.delete_book(book.id)
+        with self.engine.connect() as conn:
+            n = conn.execute(
+                sa.select(sa.func.count()).select_from(tables.blocks).where(tables.blocks.c.book_id == book.id)
+            ).scalar_one()
+        self.assertEqual(n, 0)
 
     def test_seed_round_trip(self):
         content = content_from_workbook(broker_sheets()).content
