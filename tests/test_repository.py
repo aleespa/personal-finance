@@ -1,0 +1,192 @@
+import unittest
+from dataclasses import replace
+from datetime import date, datetime
+from uuid import uuid4
+
+import sqlalchemy as sa
+
+from personal_finance.books.content import BookContent, EntryRecord, TradeDetails
+from personal_finance.books.repository import (
+    BookNotFound,
+    BookRepository,
+    Closures,
+    NotLatestUpdate,
+    VersionNotFound,
+)
+from personal_finance.books.seed import content_from_workbook
+from personal_finance.db import tables
+from tests.book_fixtures import broker_sheets, simple_sheets
+from tests.db_support import reset_database
+
+EMPTY = BookContent(accounts=[], entries=[], tickers={})
+
+
+def sorted_entries(content: BookContent) -> list[EntryRecord]:
+    return sorted(content.entries, key=lambda e: (str(e.account_uid), e.date, e.balance))
+
+
+class TestBookRepository(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = reset_database()
+        cls.repo = BookRepository(cls.engine)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.dispose()
+
+    def seeded(self):
+        content = content_from_workbook(broker_sheets()).content
+        book = self.repo.create_book("Test")
+        self.repo.apply_update(book.id, "seed", "s", content, as_of=date(2026, 10, 9))
+        return book, content
+
+    def entry_ids(self, book_id):
+        with self.engine.connect() as conn:
+            return conn.execute(
+                sa.select(tables.entries.c.id).where(tables.entries.c.book_id == book_id).order_by("id")
+            ).scalars().all()
+
+    def test_seed_round_trip(self):
+        content = content_from_workbook(broker_sheets()).content
+        self.assertTrue(any(e.trade for e in content.entries))
+        self.assertTrue(content.tickers)
+        book = self.repo.create_book("Test")
+        update = self.repo.apply_update(
+            book.id, "seed", "s", content, as_of=date(2026, 10, 9), file=("b.xlsx", b"xx")
+        )
+        self.assertEqual(update.seq, 1)
+        self.assertEqual(update.as_of, date(2026, 10, 9))
+        loaded = self.repo.load_content(book.id, 1)
+        self.assertEqual(sorted_entries(loaded), sorted_entries(content))
+        self.assertEqual(loaded.accounts, content.accounts)
+        self.assertEqual(loaded.tickers, content.tickers)
+        self.assertEqual(self.repo.update_file(book.id, 1), ("b.xlsx", b"xx"))
+
+    def test_fields_survive_exactly(self):
+        uid = uuid4()
+        account = replace(content_from_workbook(simple_sheets()).content.accounts[0], account_uid=uid)
+        trade = TradeDetails("XS1", "Fund", "Sell", -1.0 / 3.0, 0.1, -0.1 / 3.0)
+        entry = EntryRecord(
+            uid, datetime(2025, 3, 4, 9, 30, 15), 0.1 + 0.2, None, None, None, None,
+            {"a": None, "b": 1.5, "c": "x", "d": True}, trade,
+        )
+        content = BookContent([account], [entry], {"XS1": "F"})
+        book = self.repo.create_book("Exact")
+        self.repo.apply_update(book.id, "seed", "s", content)
+        self.assertEqual(self.repo.load_content(book.id, 1), content)
+
+    def test_versions_are_isolated_and_undo_restores(self):
+        book, content = self.seeded()
+        original = sorted_entries(self.repo.load_content(book.id, 1))
+        self.assertEqual(len(original), 2)
+        closing = self.entry_ids(book.id)[0]
+        added = BookContent([], [replace(content.entries[0], balance=999.0)], {})
+        self.repo.apply_update(book.id, "edit", "e", added, close=Closures(entries=[closing]))
+        self.assertEqual(sorted_entries(self.repo.load_content(book.id, 1)), original)
+        v2 = self.repo.load_content(book.id, 2)
+        self.assertEqual(len(v2.entries), 2)
+        self.assertIn(999.0, [e.balance for e in v2.entries])
+        self.repo.undo(book.id, 2)
+        self.assertEqual(sorted_entries(self.repo.load_content(book.id, 1)), original)
+        with self.assertRaises(VersionNotFound):
+            self.repo.load_content(book.id, 2)
+        self.assertEqual(len(self.entry_ids(book.id)), 2)
+        self.assertEqual(self.repo.apply_update(book.id, "seed", "again", EMPTY).seq, 3)
+
+    def test_only_latest_can_be_undone(self):
+        book, _ = self.seeded()
+        self.repo.apply_update(book.id, "edit", "e", EMPTY)
+        with self.assertRaises(NotLatestUpdate):
+            self.repo.undo(book.id, 1)
+        self.repo.undo(book.id, 2)
+        with self.assertRaises(NotLatestUpdate):
+            self.repo.undo(book.id, 2)
+        self.repo.undo(book.id, 1)
+
+    def test_undo_seed_leaves_empty_book(self):
+        book, _ = self.seeded()
+        self.repo.undo(book.id, 1)
+        row = self.repo.get_book(book.id)
+        self.assertIsNone(row.latest_update)
+        self.assertEqual(row.updates, 0)
+        self.assertTrue(self.repo.list_updates(book.id)[0].undone)
+
+    def test_undone_update_keeps_file(self):
+        book = self.repo.create_book("F")
+        self.repo.apply_update(book.id, "seed", "s", EMPTY, file=("a.xlsx", b"1"))
+        self.repo.undo(book.id, 1)
+        self.assertEqual(self.repo.update_file(book.id, 1), ("a.xlsx", b"1"))
+        self.assertEqual(self.repo.get_update(book.id, 1).file_name, "a.xlsx")
+
+    def test_update_file_missing(self):
+        book = self.repo.create_book("N")
+        self.repo.apply_update(book.id, "seed", "s", EMPTY)
+        with self.assertRaises(VersionNotFound):
+            self.repo.update_file(book.id, 1)
+        with self.assertRaises(VersionNotFound):
+            self.repo.update_file(book.id, 7)
+
+    def test_book_row_counts_and_listing(self):
+        book, _ = self.seeded()
+        self.repo.apply_update(book.id, "edit", "e", EMPTY)
+        self.repo.apply_update(book.id, "edit", "e2", EMPTY)
+        self.repo.undo(book.id, 3)
+        row = self.repo.get_book(book.id)
+        self.assertEqual((row.latest_update, row.updates), (2, 2))
+        self.assertEqual([u.seq for u in self.repo.list_updates(book.id)], [3, 2, 1])
+        newer = self.repo.create_book("Newer")
+        ids = [b.id for b in self.repo.list_books()]
+        self.assertLess(ids.index(newer.id), ids.index(book.id))
+
+    def test_rename(self):
+        book = self.repo.create_book("Old")
+        self.assertEqual(self.repo.rename_book(book.id, "New").name, "New")
+        self.assertEqual(self.repo.get_book(book.id).name, "New")
+
+    def test_unknown_book(self):
+        missing = uuid4()
+        for call in (
+            lambda: self.repo.get_book(missing),
+            lambda: self.repo.rename_book(missing, "x"),
+            lambda: self.repo.delete_book(missing),
+            lambda: self.repo.apply_update(missing, "seed", "s", EMPTY),
+            lambda: self.repo.load_content(missing, 1),
+            lambda: self.repo.get_update(missing, 1),
+            lambda: self.repo.list_updates(missing),
+            lambda: self.repo.undo(missing, 1),
+            lambda: self.repo.update_file(missing, 1),
+        ):
+            with self.assertRaises(BookNotFound):
+                call()
+
+    def test_unknown_version(self):
+        book = self.repo.create_book("V")
+        with self.assertRaises(VersionNotFound):
+            self.repo.load_content(book.id, 1)
+        with self.assertRaises(VersionNotFound):
+            self.repo.get_update(book.id, 1)
+
+    def test_failed_update_rolls_back(self):
+        book, content = self.seeded()
+        with self.assertRaises(ValueError):
+            self.repo.apply_update(book.id, "edit", "e", content, close=Closures(entries=[-1]))
+        self.assertEqual(len(self.repo.list_updates(book.id)), 1)
+        self.assertEqual(len(self.repo.load_content(book.id, 1).entries), 2)
+        self.assertEqual(len(self.entry_ids(book.id)), 2)
+
+    def test_delete_book_cascades(self):
+        book, _ = self.seeded()
+        self.repo.delete_book(book.id)
+        with self.assertRaises(BookNotFound):
+            self.repo.get_book(book.id)
+        with self.engine.connect() as conn:
+            for table in (tables.updates, tables.accounts, tables.entries, tables.tickers):
+                n = conn.execute(
+                    sa.select(sa.func.count()).select_from(table).where(table.c.book_id == book.id)
+                ).scalar()
+                self.assertEqual(n, 0, table.name)
+
+
+if __name__ == "__main__":
+    unittest.main()
