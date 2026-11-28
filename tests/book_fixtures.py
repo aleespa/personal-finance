@@ -8,7 +8,7 @@ def simple_sheets() -> dict[str, pd.DataFrame]:
     """One current account and no Holdings sheet."""
     return {
         "Accounts": pd.DataFrame(
-            [{"Account id": "Bank A", "Bank": "Barclays", "Type": "Current", "Currency": "GBP"}]
+            [{"Account id": "Bank A", "Bank": "Northbank", "Type": "Current", "Currency": "GBP"}]
         ),
         "Bank A": pd.DataFrame(
             {
@@ -29,13 +29,13 @@ def sheets_with_extras() -> dict[str, pd.DataFrame]:
     return sheets
 
 
-def santander_sheets() -> dict[str, pd.DataFrame]:
+def money_in_out_sheets() -> dict[str, pd.DataFrame]:
     """Money in / money out columns, with blanks."""
     return {
         "Accounts": pd.DataFrame(
-            [{"Account id": "San", "Bank": "Santander", "Type": "Current", "Currency": "GBP"}]
+            [{"Account id": "East", "Bank": "Eastbank", "Type": "Current", "Currency": "GBP"}]
         ),
-        "San": pd.DataFrame(
+        "East": pd.DataFrame(
             {
                 "Date": ["01/01/2025", "02/01/2025"],
                 "Money in": [924.0, float("nan")],
@@ -55,19 +55,19 @@ def _holdings(rows) -> pd.DataFrame:
     )
 
 
-def t212_sheets() -> dict[str, pd.DataFrame]:
-    """Trading212 export with two identical market buys, plus matching Holdings rows."""
-    row = ["05/01/2025", "Trading212", "Apple", "US0378331005", "AAPL", "Buy", 2.0, 10.0, 20.0]
+def broker_sheets() -> dict[str, pd.DataFrame]:
+    """Broker export with two identical market buys, plus matching Holdings rows."""
+    row = ["05/01/2025", "Broker A", "Fund B", "XS0000000002", "FUNDB", "Buy", 2.0, 10.0, 20.0]
     return {
         "Accounts": pd.DataFrame(
-            [{"Account id": "Trading212-Stocks", "Bank": "Trading212",
+            [{"Account id": "Broker A cash", "Bank": "Broker A",
               "Type": "Investment", "Currency": "GBP"}]
         ),
-        "Trading212-Stocks": pd.DataFrame(
+        "Broker A cash": pd.DataFrame(
             {
                 "Action": ["Market buy", "Market buy"],
-                "ISIN": ["US0378331005"] * 2,
-                "Ticker": ["AAA"] * 2,
+                "ISIN": ["XS0000000002"] * 2,
+                "Ticker": ["FUNDB"] * 2,
                 "No. of shares": [2.0, 2.0],
                 "Price / share": [10.0, 10.0],
                 "Amount": [20.0, 20.0],
@@ -80,32 +80,40 @@ def t212_sheets() -> dict[str, pd.DataFrame]:
     }
 
 
-def moneybox_sheets() -> dict[str, pd.DataFrame]:
-    """Simple account plus Moneybox Holdings with a buy and a sell."""
+def hand_kept_sheets() -> dict[str, pd.DataFrame]:
+    """Simple account plus Broker B Holdings with a buy and a sell."""
     sheets = simple_sheets()
     sheets["Holdings"] = _holdings(
         [
-            ["10/01/2025", "Moneybox", "World", "IE00BK5BQT80", "VWRP.L", "Buy", 10.0, 100.0, 1000.0],
-            ["10/02/2025", "Moneybox", "World", "IE00BK5BQT80", "VWRP", "Sell", -4.0, 110.0, -440.0],
+            ["10/01/2025", "Broker B", "Fund A", "XS0000000001", "FUNDA.L", "Buy", 10.0, 100.0, 1000.0],
+            ["10/02/2025", "Broker B", "Fund A", "XS0000000001", "FUNDA", "Sell", -4.0, 110.0, -440.0],
         ]
     )
     return sheets
 
 
-def moneybox_collision_sheets() -> dict[str, pd.DataFrame]:
-    """Accounts already lists the account the Moneybox Holdings would create."""
-    sheets = moneybox_sheets()
+def hand_kept_collision_sheets() -> dict[str, pd.DataFrame]:
+    """Accounts already lists the account the Broker B Holdings would create."""
+    sheets = hand_kept_sheets()
     sheets["Accounts"] = pd.concat(
         [
             sheets["Accounts"],
             pd.DataFrame(
-                [{"Account id": "Moneybox - Stocks", "Bank": "Moneybox",
+                [{"Account id": "Broker B - Stocks", "Bank": "Broker B",
                   "Type": "Investment", "Currency": "GBP"}]
             ),
         ],
         ignore_index=True,
     )
-    sheets["Moneybox - Stocks"] = pd.DataFrame(
+    sheets["Broker B - Stocks"] = pd.DataFrame(
         {"Date": ["01/01/2025"], "Balance": [1.0], "Transaction number": [1]}
     )
+    return sheets
+
+
+def quantity_sheets() -> dict[str, pd.DataFrame]:
+    """Like broker_sheets, but the export calls the share count 'Quantity'."""
+    sheets = broker_sheets()
+    cash = sheets["Broker A cash"].rename(columns={"No. of shares": "Quantity"})
+    sheets["Broker A cash"] = cash
     return sheets

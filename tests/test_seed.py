@@ -7,12 +7,13 @@ from personal_finance.books.seed import content_from_workbook
 from personal_finance.data import read_workbook
 from personal_finance.schemas import WorkbookValidationError
 from tests.book_fixtures import (
-    moneybox_collision_sheets,
-    moneybox_sheets,
-    santander_sheets,
+    hand_kept_collision_sheets,
+    hand_kept_sheets,
+    money_in_out_sheets,
+    quantity_sheets,
     sheets_with_extras,
     simple_sheets,
-    t212_sheets,
+    broker_sheets,
 )
 
 DEMO = Path("data/demo_data.xlsx")
@@ -33,20 +34,30 @@ class SeedTests(unittest.TestCase):
         self.assertEqual(entry.external_id, "AT123")
 
     def test_money_in_out_amount(self):
-        entries = content_from_workbook(santander_sheets()).content.entries
+        entries = content_from_workbook(money_in_out_sheets()).content.entries
         self.assertEqual([e.amount for e in entries], [924.0, -8.5])
 
-    def test_trading212_holdings_attach_to_existing_entries(self):
-        content = content_from_workbook(t212_sheets()).content
-        trades = [e for e in content.entries if e.trade]
+    def test_broker_holdings_attach_to_existing_entries(self):
+        result = content_from_workbook(broker_sheets())
+        content = result.content
+        trades = [e.trade for e in content.entries if e.trade]
         self.assertEqual(len(trades), 2)
-        self.assertEqual(len({id(e) for e in trades}), 2)
-        self.assertNotIn("Trading212 - Stocks", [a.account_id for a in content.accounts])
+        for trade in trades:
+            self.assertEqual((trade.isin, trade.shares, trade.amount), ("XS0000000002", 2.0, 20.0))
+        self.assertEqual([a.account_id for a in content.accounts], ["Broker A cash"])
+        self.assertEqual(len(content.entries), 2)
+        self.assertTrue(result.summary.endswith(
+            "2 Holdings rows attached to existing entries, 0 moved to new investment accounts"))
 
-    def test_moneybox_holdings_move_to_new_account(self):
-        content = content_from_workbook(moneybox_sheets()).content
-        acc = next(a for a in content.accounts if a.account_id == "Moneybox - Stocks")
-        self.assertEqual((acc.type, acc.currency, acc.bank), ("Investment", "GBP", "Moneybox"))
+    def test_quantity_column_is_matched(self):
+        content = content_from_workbook(quantity_sheets()).content
+        self.assertEqual(sum(e.trade is not None for e in content.entries), 2)
+        self.assertEqual(len(content.accounts), 1)
+
+    def test_hand_kept_holdings_move_to_new_account(self):
+        content = content_from_workbook(hand_kept_sheets()).content
+        acc = next(a for a in content.accounts if a.account_id == "Broker B - Stocks")
+        self.assertEqual((acc.type, acc.currency, acc.bank), ("Investment", "GBP", "Broker B"))
         entries = [e for e in content.entries if e.account_uid == acc.account_uid]
         self.assertTrue(all(e.balance == 0.0 and e.trade for e in entries))
         self.assertLess(entries[-1].trade.shares, 0)
@@ -57,12 +68,12 @@ class SeedTests(unittest.TestCase):
         self.assertIn("Investments", [a.account_id for a in content.accounts])
 
     def test_new_account_name_collision(self):
-        with self.assertRaisesRegex(WorkbookValidationError, "would create account 'Moneybox - Stocks'"):
-            content_from_workbook(moneybox_collision_sheets())
+        with self.assertRaisesRegex(WorkbookValidationError, "would create account 'Broker B - Stocks'"):
+            content_from_workbook(hand_kept_collision_sheets())
 
     def test_first_yf_name_per_isin_wins(self):
-        content = content_from_workbook(moneybox_sheets()).content
-        self.assertEqual(content.tickers["IE00BK5BQT80"], "VWRP.L")
+        content = content_from_workbook(hand_kept_sheets()).content
+        self.assertEqual(content.tickers["XS0000000001"], "FUNDA.L")
 
     def test_validation_messages_unchanged(self):
         sheets = simple_sheets()
@@ -91,7 +102,7 @@ class SeedTests(unittest.TestCase):
             "Created from 1 accounts and 3 entries",
         )
         self.assertTrue(
-            content_from_workbook(t212_sheets()).summary.endswith(
+            content_from_workbook(broker_sheets()).summary.endswith(
                 "2 Holdings rows attached to existing entries, 0 moved to new investment accounts"
             )
         )

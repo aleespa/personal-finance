@@ -18,6 +18,7 @@ from personal_finance.schemas import WorkbookValidationError
 
 _CORE_COLUMNS = {"date", "balance", "transaction_number"}
 _SHARES_TOLERANCE = 1e-6
+_SHARE_COLUMNS = ("shares", "no_of_shares", "quantity", "units")
 
 
 @dataclass(frozen=True)
@@ -269,7 +270,10 @@ def _find_entry(entries, used, trade: TradeDetails, date) -> int | None:
     for i, entry in enumerate(entries):
         if i in used or entry.trade is not None:
             continue
-        shares = _number(entry.raw.get("no_of_shares"))
+        shares = next(
+            (n for n in (_number(entry.raw.get(c)) for c in _SHARE_COLUMNS) if n is not None),
+            None,
+        )
         if (
             entry.raw.get("isin") == trade.isin
             and entry.date.date() == day
