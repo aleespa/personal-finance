@@ -12,6 +12,7 @@ class AccountInfo(BaseModel):
     type: str
     currency: str
     status: str
+    uid: Optional[UUID] = None
 
 
 class BookCreate(BaseModel):

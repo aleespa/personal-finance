@@ -12,7 +12,7 @@ from personal_finance.books.repository import BookRepository
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
-from tests.book_fixtures import simple_sheets
+from tests.book_fixtures import hand_kept_sheets, simple_sheets
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 from tests.test_api import workbook_bytes
@@ -117,7 +117,7 @@ class BooksApiTests(unittest.TestCase):
         )
         response = self.client.get(f"/api/books/{book['id']}/versions/1/meta")
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()["detail"], "Sheet 'Bank A' has no balance entries.")
+        self.assertEqual(response.json()["detail"], "No account has entries yet.")
 
     def test_updates_and_file(self):
         content = workbook_bytes(simple_sheets())
@@ -172,6 +172,18 @@ class BooksApiTests(unittest.TestCase):
         )
         meta = self.client.get(f"/api/books/{book['id']}/versions/1/meta").json()
         self.assertEqual((meta["as_of"], meta["date_max"]), ("2025-02-01", "2025-03-01"))
+
+    def test_meta_accounts_have_uids(self):
+        book = self.client.post("/api/books", json={"name": "Uids"}).json()["id"]
+        seed = content_from_workbook(hand_kept_sheets()).content
+        self.app.state.books.apply_update(uuid.UUID(book), "seed", "s", seed)
+        meta = self.client.get(f"/api/books/{book}/versions/1/meta").json()
+        uids = {a.account_id: str(a.account_uid) for a in seed.accounts}
+        by_id = {a["id"]: a for a in meta["accounts"]}
+        self.assertIn("Holdings", by_id)
+        for acc in meta["accounts"]:
+            self.assertEqual(acc["uid"], None if acc["id"] == "Holdings" else uids[acc["id"]])
+        self.assertEqual(by_id["Bank A"]["uid"], uids["Bank A"])
 
     def test_undo_then_version_is_409(self):
         client, book = self.client, self.new_book()

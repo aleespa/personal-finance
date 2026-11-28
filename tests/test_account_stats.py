@@ -113,3 +113,17 @@ class HoldingsRowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NeverStaleTests(unittest.TestCase):
+    def test_trade_only_account_never_stale(self):
+        accounts = create_accounts(sheets())
+        accounts.calculate_balances()
+        later = date(2026, 1, 1)
+        plain = {r["id"]: r for r in account_stats(accounts, today=later)}
+        exempt = {
+            r["id"]: r
+            for r in account_stats(accounts, today=later, never_stale=frozenset({"Main"}))
+        }
+        self.assertTrue(plain["Main"]["stale"])
+        self.assertFalse(exempt["Main"]["stale"])

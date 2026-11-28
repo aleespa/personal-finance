@@ -24,11 +24,13 @@ def account_stats(
     accounts: AccountList,
     holdings: Optional[pd.DataFrame] = None,
     today: Optional[date] = None,
+    never_stale: frozenset[str] = frozenset(),
 ) -> list[dict]:
     """One dict of facts per account, in workbook order.
 
     ``holdings`` is the validated Holdings sheet (``create_holdings``); its
-    trades are the Holdings account's entries. ``today`` decides staleness.
+    trades are the Holdings account's entries. ``today`` decides staleness;
+    accounts in ``never_stale`` (trade-only ones) are never flagged.
     """
     today = pd.Timestamp(today or date.today()).normalize()
     mb = accounts.merged_balances
@@ -43,7 +45,7 @@ def account_stats(
             entries = _holdings_entries(holdings, daily)
         else:
             entries = recorded_entries(acc.transactions)
-        rows.append(_stats(acc, entries, daily, end, today, assets))
+        rows.append(_stats(acc, entries, daily, end, today, assets, acc.account_id in never_stale))
     return rows
 
 
@@ -73,7 +75,9 @@ def _holdings_entries(holdings: Optional[pd.DataFrame], daily: pd.Series) -> pd.
     return pd.DataFrame({"date": dates, "balance": balance, "change": balance.diff()})
 
 
-def _stats(acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: float) -> dict:
+def _stats(
+    acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: float, never_stale: bool = False
+) -> dict:
     is_holdings = acc.account_id == HOLDINGS
     balance = float(daily.iloc[-1])
     first = entries["date"].min() if len(entries) else None
@@ -83,6 +87,7 @@ def _stats(acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: flo
     days_since_update = None if is_holdings or last is None else int((today - last).days)
     stale = (
         acc.status == "Active"
+        and not never_stale
         and days_since_update is not None
         and days_since_update > STALE_AFTER_DAYS
     )

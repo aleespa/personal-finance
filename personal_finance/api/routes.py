@@ -64,6 +64,7 @@ def version_meta(workbook: Version) -> VersionMeta:
                 type=acc.type,
                 currency=acc.currency,
                 status=acc.status,
+                uid=workbook.account_uids.get(acc.account_id),
             )
             for acc in workbook.accounts.values()
         ],
@@ -84,7 +85,12 @@ def summary(workbook: Version) -> Summary:
 def accounts_table(workbook: Version) -> AccountsTable:
     return AccountsTable(
         stale_after_days=STALE_AFTER_DAYS,
-        accounts=account_stats(workbook.accounts, workbook.holdings, today=workbook.end_date),
+        accounts=account_stats(
+            workbook.accounts,
+            workbook.holdings,
+            today=workbook.end_date,
+            never_stale=workbook.trade_only,
+        ),
     )
 
 

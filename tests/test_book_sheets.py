@@ -81,3 +81,29 @@ class TestBookSheets(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _with_empty_account():
+    from dataclasses import replace
+    content = content_from_workbook(simple_sheets()).content
+    first = content.accounts[0]
+    empty = replace(first, account_uid=uuid4(), account_id="Empty", position=1)
+    return BookContent([*content.accounts, empty], content.entries, content.tickers)
+
+
+class TestAccountsWithoutEntries(unittest.TestCase):
+    def test_account_without_entries_is_skipped(self):
+        content = _with_empty_account()
+        sheets = content_to_sheets(content)
+        self.assertNotIn("Empty", sheets)
+        self.assertEqual(list(sheets["Accounts"]["Account id"]), ["Bank A"])
+        version = build_version(content, date(2025, 3, 1), uuid4(), 1)
+        self.assertEqual(list(version.accounts), ["Bank A"])
+        self.assertEqual(list(version.account_uids), ["Bank A"])
+
+    def test_no_entries_anywhere(self):
+        content = _with_empty_account()
+        content = BookContent(content.accounts, [], content.tickers)
+        with self.assertRaises(ValueError) as caught:
+            build_version(content, date(2025, 3, 1), uuid4(), 1)
+        self.assertEqual(str(caught.exception), "No account has entries yet.")

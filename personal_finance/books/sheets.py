@@ -9,7 +9,10 @@ _HOLDINGS_COLUMNS = [
 
 
 def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
-    accounts = sorted(content.accounts, key=lambda a: a.position)
+    with_entries = {e.account_uid for e in content.entries}
+    accounts = sorted(
+        (a for a in content.accounts if a.account_uid in with_entries), key=lambda a: a.position
+    )
     position = {a.account_uid: a.position for a in accounts}
     sheets: dict[str, pd.DataFrame] = {
         "Accounts": pd.DataFrame(

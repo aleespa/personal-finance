@@ -1,5 +1,5 @@
 """A dashboard version of a Book: the pipeline's output ending on a given date."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from uuid import UUID
 
@@ -21,11 +21,16 @@ class LoadedVersion:
     holdings: pd.DataFrame | None
     year_data: dict
     as_of: date | None = None  # the update's date; end_date can be later
+    account_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid
+    trade_only: frozenset[str] = frozenset()  # accounts whose entries all have trades
 
 
 def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
     if not content.accounts:
         raise ValueError("This version has no accounts.")
+    with_entries = {e.account_uid for e in content.entries}
+    if not any(a.account_uid in with_entries for a in content.accounts):
+        raise ValueError("No account has entries yet.")
     latest = max((e.date.date() for e in content.entries), default=as_of)
     end_date = max(as_of, latest)
     sheets = content_to_sheets(content)
@@ -33,4 +38,13 @@ def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) ->
     holdings = create_holdings(sheets)
     accounts.calculate_balances(end_date=end_date.isoformat())
     year_data = prepare_monthly_diff(accounts.merged_balances)
-    return LoadedVersion(book_id, seq, end_date, accounts, holdings, year_data, as_of)
+    built = [a for a in content.accounts if a.account_uid in with_entries]
+    trade_only = frozenset(
+        a.account_id
+        for a in built
+        if all(e.trade is not None for e in content.entries if e.account_uid == a.account_uid)
+    )
+    return LoadedVersion(
+        book_id, seq, end_date, accounts, holdings, year_data, as_of,
+        {a.account_id: a.account_uid for a in built}, trade_only,
+    )
