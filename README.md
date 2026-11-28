@@ -1,6 +1,6 @@
 # Personal Finance Dashboard
 
-A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook or start with an empty one, and keep it up to date by hand. Each change is an update and each update is a version, so you can look at the past or undo the latest update. Uploading a newer workbook as an update and bank imports are not available yet. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
+A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook or start with an empty one, and keep it up to date by hand. Each account records which periods it has complete data for (coverage), so missing stretches are visible rather than silently assumed. Each change is an update and each update is a version, so you can look at the past or undo the latest update. Uploading a newer workbook as an update and bank imports are not available yet. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
 
 It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads and writes Postgres and serves an Angular UI (`web/`).
 
@@ -10,9 +10,10 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads a
 * Seed a Book from an Excel workbook with accounts, balance histories and investment holdings, or start an empty Book
 * Edit a Book by hand: add, edit, close, reorder and delete accounts; add, change and delete balance entries and buy/sell trades; set Yahoo Finance tickers
 * Daily balance history per account and in total, forward-filled between entries
-* Four tabs of interactive Plotly charts:
-  * **Overview:** summary figures (total balance, year-on-year change, unrealized gains, credit), balance by bank for a chosen month, monthly balance change per year, total balance over time
-  * **Accounts:** a table of every account (balance, 12-month trend, changes, lowest/highest, first and last entry, and a warning for accounts not updated in 60+ days); click a row (or pick an account) for its details: summary cards, daily or 7-day balance with highs and lows, monthly money in and out with the net, entries per month and the list of entries; month-end balances by bank or by account with a range slider
+* A side menu (a drawer on narrow screens) with Dashboard pages and Manage pages, showing interactive Plotly charts:
+  * **Overview:** summary figures (total balance, year-on-year change, unrealized gains, credit), balance by bank for a chosen month, monthly balance change per year, total balance over time, and a line on how many accounts have gaps or are behind
+  * **Accounts:** a table of every account (balance, 12-month trend, changes, lowest/highest, first and last entry, covered to, gaps, and a flag for accounts with gaps or behind); click a row (or pick an account) for its details: summary cards, daily or 7-day balance with highs and lows, monthly money in and out with the net, entries per month and the list of entries; month-end balances by bank or by account with a range slider; the detail also shows the account's coverage and shades uncovered periods on its balance line
+  * **Coverage:** a timeline per account of its coverage blocks, coloured by vintage (how recently the block was added; the newest is darkest), with gaps and the time an account is behind marked
   * **Investments** (only with a `Holdings` sheet): unrealized gain/loss per holding over time, last-year volatility/correlation heatmap and indexed price evolution
   * **Transactions:** table of daily balances filtered by date range and account
 * Light and dark themes (follows your OS, with a toggle)
@@ -58,12 +59,13 @@ If neither source has a price, the transaction price is used.
 ## Using the App
 
 * **Books page:** create a Book with `New Book from workbook` or `New empty Book`, then open it. A Book with no entries yet opens on History, with the reason (and an `Add your first account` button for an empty Book); the dashboard appears once an account has its first entry.
-* **Manage menu** (on the latest version only): `Accounts` and `Tickers`.
+* **Side menu:** `Dashboard` pages (Overview, Accounts, Coverage, Investments, Transactions), `History`, and a `Manage` group (`Accounts` and `Tickers`, on the latest version only).
 * **Manage accounts:** add an account (id, bank, type, currency, optional account number), edit it, close it (set a closed date) or delete it. Deleting an account that has entries asks you to confirm deleting them too. Move accounts up or down to reorder them; the order is used across the dashboard. An account with no entries is kept in the list but doesn't appear in the charts until it has one.
-* **Editing entries:** open an account's entries from the Manage accounts page or the Accounts tab (`Edit entries`). Add rows (new dates may fall before existing ones, and other balances are unaffected), edit or delete them, then save. On Investment accounts an entry can be a Buy or Sell trade with its ISIN, name, shares, price and amount; the balance stays yours to enter, with a button to fill it from the amount. Several entries on one day are numbered in the order shown. Nothing is saved until you press Save, and leaving with unsaved changes asks first.
+* **Editing entries:** open an account's entries from the Manage accounts page or the Accounts tab (`Edit entries`). Add rows (new dates may fall before existing ones, and other balances are unaffected), edit or delete them, then save. On Investment accounts an entry can be a Buy or Sell trade with its ISIN, name, shares, price and amount; the balance stays yours to enter, with a button to fill it from the amount. Several entries on one day are numbered in the order shown. Entries added after the account's covered-to date extend its coverage (set `Covered to`, and `Covered from` for an account with no coverage yet). Entries must fall inside the coverage. Nothing is saved until you press Save, and leaving with unsaved changes asks first.
+* **Coverage:** a block is a period for which an account's data is complete. Periods between blocks are gaps; an active account whose coverage ends before the version's date is behind. Closed accounts are never behind. Each block records when it was added (its vintage). Books created before coverage existed get one assumed block per account, from its first to its last entry (shown hatched). In Manage accounts, `Declare coverage` records a period as covered, for example a quiet period with no entries, which fills a gap. If the period is already covered or holds entries, you are asked to confirm, and declaring replaces those entries.
 * **Tickers:** map each ISIN to its Yahoo Finance ticker for price fetching. A held ISIN without a ticker is flagged.
 * **Undo:** every save is one update. In `History` you can undo the latest update, including an edit. If the Book changed in another tab since you opened a page, saving is refused (reload to see the latest version) rather than overwriting it.
-* **Past versions** are read-only: the Manage menu and editing are hidden, and a banner offers to go to the latest version.
+* **Past versions** are read-only: the Manage group and editing are hidden, and a banner offers to go to the latest version.
 * A save is rejected, with the problems listed, if the dashboard couldn't be built from the result (for example an entry after an account's closed date).
 
 ## Data Format
@@ -74,14 +76,15 @@ The workbook is checked when you create a Book from it. If a sheet has problems,
 
 ### 1. `Accounts` sheet
 
-| Account id | Bank     | Account number | Type    | Currency | Closed date |
-| ---------- | -------- | -------------- | ------- | -------- | ----------- |
-| Northbank Current | Northbank | 12345678 | Current | GBP |             |
-| Pocket Savings    | Pocket    | 98765432 | Savings | GBP | 31/03/2024  |
+| Account id | Bank     | Account number | Type    | Currency | Covered from | Covered to | Closed date |
+| ---------- | -------- | -------------- | ------- | -------- | ------------ | ---------- | ----------- |
+| Northbank Current | Northbank | 12345678 | Current | GBP | 01/01/2023 | 31/12/2025 |             |
+| Pocket Savings    | Pocket    | 98765432 | Savings | GBP | 01/01/2023 | 31/03/2024 | 31/03/2024  |
 
 * `Type` must be one of: `Current`, `Savings`, `Credit Card`, `Loan`, `Investment`
 * `Currency` must be `GBP` or `MXN`
 * `Account id` must be unique. `Account number` is optional.
+* `Covered from` and `Covered to` are required: the period the account's sheet covers completely. Every balance entry must fall inside it, `Covered from` can't be after `Covered to`, and a `Closed date` can't be after `Covered to`. Accounts that Holdings creates are covered from their first to their last trade.
 * `Closed date` is optional. Leave it blank for open accounts. After that date the account's balance counts as zero, and no balance entries may come after it.
 * `Status` is optional and can be `Active` or `Closed`. An account is closed when it has a `Closed date`. An account marked `Closed` without a date is treated as closed on the date of its last balance entry. An account marked `Active` can't have a `Closed date`.
 
