@@ -172,14 +172,26 @@ export class EntriesEditorPage {
 
   protected readonly isInvestment = computed(() => this.data()?.account.type === 'Investment');
 
+  /**
+   * Loaded rows whose order among the other loaded rows of their date changed,
+   * as the server groups them. Rows with a new date count as edited anyway, so
+   * they're left out and don't make their neighbours look moved.
+   */
   private readonly moved = computed(() => {
     const loaded = this.loaded();
-    const current = this.rows()
-      .filter((r) => loaded.has(r.key))
-      .map((r) => r.key);
-    const kept = new Set(current);
-    const original = this.loadedOrder().filter((k) => kept.has(k));
-    return new Set(current.filter((key, i) => original[i] !== key));
+    const position = new Map(this.loadedOrder().map((key, i) => [key, i]));
+    const groups = new Map<string, string[]>();
+    for (const row of this.rows()) {
+      if (loaded.get(row.key)?.date === row.date) {
+        groups.set(row.date, [...(groups.get(row.date) ?? []), row.key]);
+      }
+    }
+    const moved = new Set<string>();
+    for (const current of groups.values()) {
+      const original = [...current].sort((a, b) => position.get(a)! - position.get(b)!);
+      current.forEach((key, i) => original[i] !== key && moved.add(key));
+    }
+    return moved;
   });
 
   private isEdited(row: Row): boolean {
@@ -214,17 +226,33 @@ export class EntriesEditorPage {
     return { added, changed, deleted };
   });
 
-  hasUnsavedChanges(): boolean {
+  /** Typed tickers for unknown ISINs, trimmed; blanks left out. */
+  private readonly typedTickers = computed(() => {
+    const typed = this.newTickers();
+    return Object.fromEntries(
+      this.unknownIsins()
+        .map((isin) => [isin, typed[isin]?.trim() ?? ''])
+        .filter(([, yf]) => yf !== ''),
+    ) as Record<string, string>;
+  });
+
+  private readonly entriesChanged = computed(() => {
     const { added, changed, deleted } = this.counts();
     return added + changed + deleted > 0;
+  });
+
+  hasUnsavedChanges(): boolean {
+    return this.entriesChanged() || Object.keys(this.typedTickers()).length > 0;
   }
 
   protected readonly summary = computed(() => {
     const { added, changed, deleted } = this.counts();
+    const tickers = Object.keys(this.typedTickers()).length;
     const parts = [
       added ? `${added} added` : '',
       changed ? `${changed} changed` : '',
       deleted ? `${deleted} deleted` : '',
+      tickers ? `${tickers} ${tickers === 1 ? 'ticker' : 'tickers'}` : '',
     ].filter(Boolean);
     return parts.length ? `Unsaved: ${parts.join(', ')}` : 'No unsaved changes';
   });
@@ -401,10 +429,14 @@ export class EntriesEditorPage {
     switch (field as Field) {
       case 'date': {
         const typed = typeof value === 'string' ? value : '';
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(typed) || typed === day(row.date)) {
-          return; // a blank or unchanged day keeps the stored date and time
+        const stored = this.loaded().get(key)?.date;
+        if (stored !== undefined && typed === day(stored)) {
+          next.date = stored; // back to the loaded day: keep its stored time
+        } else if (!/^\d{4}-\d{2}-\d{2}$/.test(typed) || typed === day(row.date)) {
+          return; // a blank or unchanged day keeps the date and time
+        } else {
+          next.date = toNaiveIso(parseIsoDate(typed));
         }
-        next.date = toNaiveIso(parseIsoDate(typed));
         break;
       }
       case 'balance':
@@ -417,14 +449,27 @@ export class EntriesEditorPage {
         next[field as 'description'] = value == null ? '' : String(value);
     }
     const others = rows.filter((r) => r.key !== key);
-    if (next.date !== row.date) {
+    if (next.date === row.date) {
+      others.splice(index, 0, next);
+    } else if (next.date === this.loaded().get(key)?.date) {
+      // Back on its loaded date: back to its loaded place among that date's rows.
+      others.splice(this.loadedPlace(others, next), 0, next);
+    } else {
       // A new date moves the entry to the end of that date.
       others.splice(insertAt(others, next.date), 0, next);
-    } else {
-      others.splice(index, 0, next);
     }
     this.rows.set(others);
     this.clearError(key, field);
+  }
+
+  /** Where a loaded row returning to its loaded date goes: after the rows that were newer. */
+  private loadedPlace(rows: Row[], row: Row): number {
+    const order = this.loadedOrder();
+    const mine = order.indexOf(row.key);
+    const index = rows.findIndex(
+      (r) => r.date < row.date || (r.date === row.date && order.indexOf(r.key) > mine),
+    );
+    return index === -1 ? rows.length : index;
   }
 
   protected select(key: string | null): void {
@@ -517,22 +562,24 @@ export class EntriesEditorPage {
     const newTickers = Object.fromEntries(
       this.unknownIsins().map((isin) => [isin, typed[isin]?.trim() || null]),
     );
+    // With only tickers typed, the entries endpoint would have nothing to save.
+    const request = this.entriesChanged()
+      ? this.api.saveEntries(this.bookId, this.uid, data.base_update, sent.map(toEntry), newTickers)
+      : this.api.saveTickers(this.bookId, data.base_update, this.typedTickers());
     this.saving.set(true);
     this.fieldErrors.set(new Map());
     this.formErrors.set([]);
     this.stale.set(false);
-    this.api
-      .saveEntries(this.bookId, this.uid, data.base_update, sent.map(toEntry), newTickers)
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.afterSave();
-        },
-        error: (error: unknown) => {
-          this.saving.set(false);
-          this.fail(error, sent);
-        },
-      });
+    request.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.afterSave();
+      },
+      error: (error: unknown) => {
+        this.saving.set(false);
+        this.fail(error, sent);
+      },
+    });
   }
 
   /** The Reload button of a stale error: show the latest version, then its entries. */
@@ -565,7 +612,8 @@ export class EntriesEditorPage {
     for (const { loc, msg } of detail as FieldError[]) {
       const row = loc[1] === 'entries' && typeof loc[2] === 'number' ? sent[loc[2]] : undefined;
       if (!row) {
-        form.push(loc[1] === 'new_tickers' && loc[2] !== undefined ? `${loc[2]}: ${msg}` : msg);
+        const ticker = (loc[1] === 'new_tickers' || loc[1] === 'tickers') && loc[2] !== undefined;
+        form.push(ticker ? `${loc[2]}: ${msg}` : msg);
         continue;
       }
       const column = errorColumn(loc.slice(3));

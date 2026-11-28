@@ -212,6 +212,56 @@ describe('EntriesEditorPage', () => {
     expect(editor.hasUnsavedChanges()).toBe(true);
   });
 
+  it('counts only the redated row when a date edit repositions it', async () => {
+    const { fixture, editor, element } = await setup();
+    editor.update('e1', 'date', '2025-03-05');
+    await settle(fixture);
+    const shown = rows(element);
+    expect(shown.map((r) => r.getAttribute('row-id'))).toEqual(['e1', 'e3', 'e2']);
+    expect(shown.map((r) => r.classList.contains('edited'))).toEqual([true, false, false]);
+    expect(element.querySelector('.summary')?.textContent).toContain('Unsaved: 1 changed');
+  });
+
+  it('counts both rows of a same-date swap', async () => {
+    const { fixture, editor, element } = await setup(BROKER);
+    editor.select('e2');
+    await settle(fixture);
+    click(element, 'button.down');
+    await settle(fixture);
+    expect(rows(element).map((r) => r.classList.contains('edited'))).toEqual([true, true]);
+    expect(element.querySelector('.summary')?.textContent).toContain('Unsaved: 2 changed');
+  });
+
+  it('keeps the stored time, and restores it when the original day is typed back', async () => {
+    const timed: AccountEntries = {
+      ...ENTRIES,
+      entries: ENTRIES.entries.map((e) => (e.id === 2 ? { ...e, date: '2025-02-01T09:30:00' } : e)),
+    };
+    const { fixture, editor, element } = await setup(timed);
+    editor.update('e2', 'date', '2025-02-10');
+    await settle(fixture);
+    expect(editor.hasUnsavedChanges()).toBe(true);
+    editor.update('e2', 'date', '2025-02-01');
+    await settle(fixture);
+    expect(editor.hasUnsavedChanges()).toBe(false);
+    expect(rows(element).map((r) => r.getAttribute('row-id'))).toEqual(['e3', 'e2', 'e1']);
+    expect(rows(element)[1].classList).not.toContain('edited');
+
+    editor.update('e2', 'description', 'Salary');
+    await settle(fixture);
+    click(element, 'button.save');
+    const request = http.expectOne(URL);
+    expect(request.request.body.entries[1]).toEqual({
+      id: 2,
+      date: '2025-02-01T09:30:00',
+      balance: 150,
+      description: 'Salary',
+      trade: null,
+    });
+    request.flush({ seq: 5 });
+    await vi.waitFor(() => http.expectOne(URL).flush(timed));
+  });
+
   it('adds a row and saves the whole list oldest first', async () => {
     const { fixture, editor, element } = await setup();
     expect(editor.hasUnsavedChanges()).toBe(false);
@@ -275,16 +325,14 @@ describe('EntriesEditorPage', () => {
     editor.update('e2', 'shares', 12);
     await settle(fixture);
     click(element, 'button.save');
-    http
-      .expectOne(URL)
-      .flush(
-        {
-          detail: [
-            { loc: ['body', 'entries', 1, 'trade', 'type'], msg: 'Type must be Buy or Sell.' },
-          ],
-        },
-        { status: 422, statusText: 'Unprocessable' },
-      );
+    http.expectOne(URL).flush(
+      {
+        detail: [
+          { loc: ['body', 'entries', 1, 'trade', 'type'], msg: 'Type must be Buy or Sell.' },
+        ],
+      },
+      { status: 422, statusText: 'Unprocessable' },
+    );
     await settle(fixture);
     expect(cell(rows(element)[0], 'type')?.classList).toContain('cell-error');
     expect(element.querySelector('.errors')?.textContent).toContain(
@@ -431,5 +479,27 @@ describe('EntriesEditorPage', () => {
     });
     request.flush({ seq: 5 });
     await vi.waitFor(() => http.expectOne(URL).flush(BROKER));
+  });
+
+  it('counts a typed ticker as unsaved and saves it alone through the tickers endpoint', async () => {
+    const { fixture, editor, element } = await setup({ ...BROKER, tickers: {} });
+    const ticker = element.querySelector('input.ticker') as HTMLInputElement;
+    expect(ticker.name).toBe('XX0000000001');
+    expect((element.querySelector('button.save') as HTMLButtonElement).disabled).toBe(true);
+    ticker.value = ' ONE.L ';
+    ticker.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(editor.hasUnsavedChanges()).toBe(true);
+    expect(element.querySelector('.summary')?.textContent).toContain('Unsaved: 1 ticker');
+
+    click(element, 'button.save');
+    const request = http.expectOne('/api/books/a/tickers');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ base_update: 4, tickers: { XX0000000001: 'ONE.L' } });
+    request.flush({ seq: 5 });
+    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
+    await vi.waitFor(() => http.expectOne(URL).flush(BROKER));
+    await settle(fixture);
+    expect(editor.hasUnsavedChanges()).toBe(false);
   });
 });
