@@ -1,9 +1,10 @@
 import io
+from datetime import date
 import logging
 from pathlib import PurePath
 from urllib.parse import quote
 from typing import Annotated, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile
 from python_calamine import CalamineError
@@ -17,8 +18,8 @@ from personal_finance.books.repository import (
     VersionNotFound,
 )
 from personal_finance.books.seed import content_from_workbook
+from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
-from personal_finance.schemas import WorkbookValidationError
 
 # Sync endpoints run in FastAPI's thread pool. BookNotFound is turned into a
 # 404 by an exception handler in main.py.
@@ -63,10 +64,14 @@ def create_book_from_workbook(
         sheets = read_workbook(io.BytesIO(data))
     except CalamineError:
         raise HTTPException(422, "Could not read the file as an Excel workbook.")
+    # Build the dashboard version before creating the Book, so a workbook the
+    # pipeline rejects gets a 422 and leaves nothing behind.
+    today = date.today()
     try:
         seed = content_from_workbook(sheets)
-    except WorkbookValidationError as error:
-        # The messages already name the sheet, column and row.
+        version = build_version(seed.content, today, uuid4(), 1)
+    except ValueError as error:
+        # WorkbookValidationError messages already name the sheet, column and row.
         raise HTTPException(422, str(error))
 
     filename = file.filename or "workbook.xlsx"
@@ -74,14 +79,19 @@ def create_book_from_workbook(
     repo = _repo(request)
     book = repo.create_book(book_name)
     try:
-        repo.apply_update(book.id, "seed", seed.summary, seed.content, file=(filename, data))
-        return _book_info(repo.get_book(book.id))
+        update = repo.apply_update(
+            book.id, "seed", seed.summary, seed.content, as_of=today, file=(filename, data)
+        )
+        created = repo.get_book(book.id)
     except Exception:
         try:
             repo.delete_book(book.id)
         except Exception:
             logging.getLogger(__name__).exception("Could not delete Book %s after a failed upload", book.id)
         raise
+    version.book_id, version.seq, version.as_of = book.id, update.seq, update.as_of
+    request.app.state.versions.put(version)
+    return _book_info(created)
 
 
 @router.get("/books/{book_id}")

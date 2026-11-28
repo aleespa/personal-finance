@@ -33,6 +33,14 @@ class VersionCache:
                 self._entries.popitem(last=False)
             return version
 
+    def put(self, version: LoadedVersion) -> None:
+        """Keep a version that was built elsewhere, so it isn't built again."""
+        with self._lock:
+            self._entries[(version.book_id, version.seq)] = version
+            self._entries.move_to_end((version.book_id, version.seq))
+            while len(self._entries) > self._size:
+                self._entries.popitem(last=False)
+
     def forget(self, book_id: UUID) -> None:
         with self._lock:
             for key in [k for k in self._entries if k[0] == book_id]:

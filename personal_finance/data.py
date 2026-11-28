@@ -130,6 +130,8 @@ def read_historical_data(data: dict[str, pd.DataFrame], account_id: str) -> pd.D
             f"sheet named '{account_id}'."
         )
     transactions = parse_dates(_clean(data[account_id]), account_id)
+    if transactions.empty:
+        raise WorkbookValidationError(f"Sheet '{account_id}' has no balance entries.")
     return validate_sheet(transactions, BALANCES_SCHEMA, account_id)
 
 

@@ -41,6 +41,9 @@ def current_version(request: Request, book_id: UUID, seq: int) -> LoadedVersion:
         raise HTTPException(404, "Book not found.")
     except VersionNotFound:
         raise HTTPException(409, "This version doesn't exist or was undone.")
+    except ValueError as error:
+        # Content that the pipeline rejects can't be shown; never a 500.
+        raise HTTPException(409, str(error))
 
 
 Version = Annotated[LoadedVersion, Depends(current_version)]

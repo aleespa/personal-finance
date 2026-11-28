@@ -10,6 +10,7 @@ from personal_finance.api.main import create_app
 from personal_finance.books.content import BookContent
 from personal_finance.books.repository import BookRepository
 from personal_finance.books.seed import content_from_workbook
+from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
 from tests.book_fixtures import simple_sheets
 from tests.db_support import reset_database, test_database_url
@@ -68,6 +69,55 @@ class BooksApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertIn("has no sheet named 'Bank A'", response.json()["detail"])
         self.assertEqual(len(self.client.get("/api/books").json()), before)
+
+    def assert_rejected(self, sheets, detail):
+        before = len(self.client.get("/api/books").json())
+        response = self.post_workbook(sheets)
+        self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(response.json()["detail"], detail)
+        self.assertEqual(len(self.client.get("/api/books").json()), before)
+
+    def test_entries_after_closed_date_are_422(self):
+        sheets = simple_sheets()
+        sheets["Accounts"]["Closed date"] = ["01/02/2025"]
+        self.assert_rejected(
+            sheets,
+            "Sheet 'Bank A' has balance entries after the account's closed date "
+            "01/02/2025 in Excel row(s) 4.",
+        )
+
+    def test_account_sheet_without_rows_is_422(self):
+        sheets = simple_sheets()
+        sheets["Bank A"] = sheets["Bank A"].iloc[0:0]
+        self.assert_rejected(sheets, "Sheet 'Bank A' has no balance entries.")
+
+    def test_accounts_sheet_without_rows_is_422(self):
+        sheets = simple_sheets()
+        sheets["Accounts"] = sheets["Accounts"].iloc[0:0]
+        self.assert_rejected(sheets, "The workbook has no 'Accounts' or 'Holdings' sheet.")
+
+    def test_seed_version_is_built_once(self):
+        with mock.patch("personal_finance.api.books_routes.build_version", wraps=build_version) as built:
+            book = self.new_book()
+        self.assertEqual(built.call_count, 1)
+        with mock.patch("personal_finance.api.versions.build_version") as rebuilt:
+            meta = self.client.get(f"/api/books/{book}/versions/1/meta")
+        self.assertEqual(meta.status_code, 200, meta.text)
+        rebuilt.assert_not_called()
+        self.assertEqual(
+            (meta.json()["book_id"], meta.json()["update"], meta.json()["as_of"]),
+            (book, 1, date.today().isoformat()),
+        )
+
+    def test_version_that_cannot_be_built_is_409(self):
+        book = self.client.post("/api/books", json={"name": "Broken"}).json()
+        seed = content_from_workbook(read_workbook(io.BytesIO(workbook_bytes(simple_sheets()))))
+        self.app.state.books.apply_update(
+            uuid.UUID(book["id"]), "seed", "s", BookContent(seed.content.accounts, [], {})
+        )
+        response = self.client.get(f"/api/books/{book['id']}/versions/1/meta")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"], "Sheet 'Bank A' has no balance entries.")
 
     def test_updates_and_file(self):
         content = workbook_bytes(simple_sheets())

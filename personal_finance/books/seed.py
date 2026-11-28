@@ -49,6 +49,10 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
         tickers = _tickers(holdings)
         attached, moved = _fold_holdings(holdings, accounts, entries)
 
+    if not accounts:
+        # Sheets that are there but empty, as the old upload reported them.
+        raise WorkbookValidationError("The workbook has no 'Accounts' or 'Holdings' sheet.")
+
     summary = f"Created from {len(accounts)} accounts and {len(entries)} entries"
     if has_holdings:
         summary += (
