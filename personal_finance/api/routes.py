@@ -198,15 +198,30 @@ def account_line_chart(workbook: Version, account: str = "total", smooth: bool =
     )
 
 
+def _closed_dates(workbook: LoadedVersion) -> dict[str, Optional[date]]:
+    return {
+        a.account_id: None if a.closed_date is None or pd.isna(a.closed_date)
+        else pd.Timestamp(a.closed_date).date()
+        for a in workbook.accounts.values()
+    }
+
+
+def _account_uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
+    """A closed account is only expected to be covered until it closed."""
+    closed = _closed_dates(workbook).get(account)
+    until = min(closed, workbook.end_date) if closed else workbook.end_date
+    return uncovered_ranges(workbook.coverage.get(account, []), until)
+
+
 def _uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
     """Uncovered ranges of one account, or for "total" the union over active accounts."""
     if account != "total":
-        return uncovered_ranges(workbook.coverage.get(account, []), workbook.end_date)
+        return _account_uncovered(workbook, account)
     ranges = [
         g
         for acc in workbook.accounts.values()
         if acc.status == "Active"
-        for g in uncovered_ranges(workbook.coverage.get(acc.account_id, []), workbook.end_date)
+        for g in _account_uncovered(workbook, acc.account_id)
     ]
     merged: list[Gap] = []
     for g in sorted(ranges, key=lambda g: g.start):
@@ -222,12 +237,14 @@ def _uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
 def account_coverage_chart(workbook: Version, account: str) -> Response:
     _check_account(workbook, account)
     blocks = workbook.coverage.get(account, [])
-    return figure_response(plot_account_coverage(blocks, workbook.end_date, account))
+    return figure_response(plot_account_coverage(
+        blocks, workbook.end_date, account, _closed_dates(workbook).get(account)
+    ))
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/coverage")
 def coverage_chart(workbook: Version) -> Response:
-    return figure_response(plot_coverage(workbook.coverage, workbook.end_date))
+    return figure_response(plot_coverage(workbook.coverage, workbook.end_date, _closed_dates(workbook)))
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/account-flows")

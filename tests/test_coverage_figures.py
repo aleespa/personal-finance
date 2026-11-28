@@ -30,13 +30,16 @@ class CoverageFigureTests(unittest.TestCase):
         self.assertEqual(len(segments), 3)
         self.assertEqual(segments[0].base[0], "2025-01-01")
         self.assertEqual(segments[0].x[0], 31 * DAY_MS)
-        self.assertEqual(segments[0].marker.color, SEQUENTIAL[0])  # oldest vintage: lightest
-        self.assertEqual(segments[1].marker.color, SEQUENTIAL[1])  # newest: darkest
+        self.assertEqual(list(segments[0].marker.color), [0.0])  # oldest vintage: rank 0
+        self.assertEqual(list(segments[1].marker.color), [1.0])  # newest: rank 1
+        m = segments[0].marker
+        self.assertEqual((m.cmin, m.cmax, m.showscale), (0, 1, False))
+        self.assertEqual([c[1] for c in m.colorscale], SEQUENTIAL)
         self.assertIn("added 01/02/2025", segments[0].hovertext[0])
         self.assertIsNone(segments[0].marker.pattern.shape or None)
         assumed = segments[2]
         self.assertEqual(assumed.marker.pattern.shape, "/")
-        self.assertEqual(assumed.marker.color, SEQUENTIAL[1])
+        self.assertEqual(list(assumed.marker.color), [1.0])
         self.assertIn("assumed", assumed.hovertext[0])
         gap = by_name(fig, "gap")
         self.assertEqual(len(gap), 1)
@@ -50,8 +53,15 @@ class CoverageFigureTests(unittest.TestCase):
 
     def test_single_vintage_uses_darkest(self):
         fig = plot_account_coverage([block("2025-01-01", "2025-01-31", "2025-02-01")], date(2025, 1, 31), "Main")
-        self.assertEqual(by_name(fig, "block")[0].marker.color, SEQUENTIAL[1])
+        self.assertEqual(list(by_name(fig, "block")[0].marker.color), [1.0])
         self.assertEqual(by_name(fig, "behind"), [])
+
+    def test_closed_account_has_no_behind_segment(self):
+        blocks = [block("2025-01-01", "2025-01-31", "2025-02-01")]
+        fig = plot_account_coverage(blocks, date(2025, 5, 1), "Old", closed_date=date(2025, 1, 31))
+        self.assertEqual(by_name(fig, "behind"), [])
+        strip = plot_coverage({"Old": blocks}, date(2025, 5, 1), {"Old": date(2025, 1, 31)})
+        self.assertEqual(by_name(strip, "behind"), [])
 
     def test_all_accounts_one_row_each(self):
         coverage = {

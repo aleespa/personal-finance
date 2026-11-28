@@ -77,6 +77,22 @@ class CoverageApiTests(unittest.TestCase):
                 self.assertTrue(all(s["type"] == "rect" and s["opacity"] == 0.12 for s in shapes))
                 self.assertTrue(all(s["yref"] == "paper" for s in shapes))
 
+    def test_closed_account_is_not_behind_and_shading_stops_at_closing(self):
+        repo = self.app.state.books
+        book = self.client.post("/api/books", json={"name": "Closed"}).json()["id"]
+        sheets = simple_sheets()
+        sheets["Accounts"]["Closed date"] = "01/03/2025"
+        seed = content_from_workbook(sheets).content
+        repo.apply_update(uuid.UUID(book), "seed", "s", seed, as_of=date(2025, 3, 31))
+        base = f"/api/books/{book}/versions/1"
+        fig = self.client.get(f"{base}/charts/account-coverage", params={"account": "Bank A"}).json()
+        self.assertNotIn("behind", [t["name"] for t in fig["data"]])
+        line = self.client.get(f"{base}/charts/account-line", params={"account": "Bank A"}).json()
+        self.assertEqual(
+            [(s["x0"][:10], s["x1"][:10]) for s in line["layout"].get("shapes", [])],
+            [],  # without the closed date this would shade 2 to 31 March
+        )
+
     def test_coverage_charts(self):
         one = self.client.get(f"{self.base}/charts/account-coverage", params={"account": "Bank A"})
         self.assertEqual(one.status_code, 200, one.text)
