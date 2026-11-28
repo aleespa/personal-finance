@@ -55,7 +55,7 @@ class TestSetEntries(unittest.TestCase):
         change = set_entries(self.rows, self.uid, items, {})
         self.assertEqual(change.close.entries, [])
         (new,) = change.add.entries
-        self.assertEqual((new.transaction_number, new.amount), (1.5, 30.0))
+        self.assertEqual((new.transaction_number, new.amount), (1.0, 30.0))
         self.assertEqual(change.summary, "Edited Bank A: 1 added")
         self.assertEqual(change.kind, "manual edit")
         self.assertEqual((new.raw, new.external_id, new.description), ({}, None, "Typed"))
@@ -96,7 +96,48 @@ class TestSetEntries(unittest.TestCase):
         items.append(EntryInput(None, datetime(2025, 4, 1), 130.0, None, None))
         change = set_entries(rows, self.uid, items, {})
         self.assertEqual(change.close.entries, [2])
-        self.assertEqual([e.transaction_number for e in change.add.entries], [1.0, 2.0])
+        self.assertEqual([e.transaction_number for e in change.add.entries], [1.0, 1.0])
+
+    def rows_with(self, entries):
+        return rows_of(BookContent(self.content.accounts, entries, {}))
+
+    def test_per_day_and_repeated_numbers_are_a_noop(self):
+        e = self.content.entries
+        day1, day2 = datetime(2025, 1, 1), datetime(2025, 1, 2)
+        for numbers in ([1, 2, 1, 2], [3, 3, 3, 3]):
+            entries = [replace(e[0], date=d, balance=100.0 + n, transaction_number=float(t))
+                       for n, (d, t) in enumerate(zip([day1, day1, day2, day2], numbers))]
+            rows = self.rows_with(entries)
+            with self.assertRaises(EditInvalid) as ctx:
+                set_entries(rows, self.uid, current_items(rows, self.uid), {})
+            self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
+
+    def test_untidy_stored_text_is_untouched(self):
+        entries = list(self.content.entries)
+        entries[0] = replace(entries[0], description="  Rent ")
+        rows = self.rows_with(entries)
+        items = current_items(rows, self.uid)
+        items.append(EntryInput(None, datetime(2025, 4, 1), 130.0, None, None))
+        change = set_entries(rows, self.uid, items, {})
+        self.assertEqual(change.close.entries, [])
+        self.assertEqual(len(change.add.entries), 1)
+
+    def test_unnumbered_row_then_new_item_keeps_listed_order(self):
+        entries = [replace(self.content.entries[0], transaction_number=None)]
+        rows = self.rows_with(entries)
+        items = current_items(rows, self.uid)
+        items.append(EntryInput(None, datetime(2025, 1, 1), 150.0, None, None))
+        change = set_entries(rows, self.uid, items, {})
+        self.assertEqual([e.balance for e in preview(rows, change).entries], [100.0, 150.0])
+
+    def test_swapping_same_date_rows_is_saved_in_that_order(self):
+        for numbers in ([None, None], [1.0, 2.0]):
+            entries = [replace(self.content.entries[0], balance=b, transaction_number=n)
+                       for b, n in zip([100.0, 150.0], numbers)]
+            rows = self.rows_with(entries)
+            items = current_items(rows, self.uid)[::-1]
+            change = set_entries(rows, self.uid, items, {})
+            self.assertEqual([e.balance for e in preview(rows, change).entries], [150.0, 100.0])
 
     def test_validation_problems(self):
         items = self.items()
@@ -182,6 +223,17 @@ class TestTrades(unittest.TestCase):
         self.assertEqual(change.add.tickers, {"XS0000000009": "FUNDZ.L"})
         blank = set_entries(self.rows, self.uid, items, {"XS0000000009": " "})
         self.assertEqual(blank.add.tickers, {})
+
+    def test_seeded_trade_resent_unchanged_still_saves(self):
+        sell = replace(self.content.entries[0].trade, isin=" xs0000000002", name=" Fund B ",
+                       type="Market sell", shares=-2.0, amount=-20.0)
+        entries = [replace(self.content.entries[0], trade=sell), self.content.entries[1]]
+        rows = rows_of(BookContent(self.content.accounts, entries, {}))
+        items = current_items(rows, self.uid)
+        items.append(self.new_item())
+        change = set_entries(rows, self.uid, items, {})
+        self.assertEqual(change.close.entries, [])
+        self.assertEqual(len(change.add.entries), 1)
 
     def test_description_updates_raw(self):
         entries = list(self.content.entries)

@@ -84,32 +84,50 @@ def set_entries(
     if account is None:
         raise EditInvalid([(("path", "account_uid"), "Unknown account.")])
     stored = {i: e for i, e in rows.entries if e.account_uid == account_uid}
-    problems = _validate(items, stored, account.type, account.closed_date)
+    old = [stored.get(item.id) for item in items]
+    same = [o is not None and _unchanged(o, item) for o, item in zip(old, items)]
+    problems = _validate(items, stored, same, account.type, account.closed_date)
     if problems:
         raise EditInvalid(problems)
 
     descriptions = [_text(item.description) for item in items]
     trades = [_trade(item.trade) for item in items]
-    old = [stored.get(item.id) for item in items]
-    same = [
-        o is not None and o.date == item.date and o.balance == item.balance
-        and o.description == d and o.trade == t
-        for item, o, d, t in zip(items, old, descriptions, trades)
-    ]
-    # Unchanged rows without a number stay unnumbered, so they are left out of the numbering.
-    numbered = [k for k, o in enumerate(old) if not (same[k] and o.transaction_number is None)]
-    assigned = dict(zip(numbered, number_entries([old[k].transaction_number if old[k] else None for k in numbered])))
+
+    def stored_order(row_id: int):
+        n = stored[row_id].transaction_number
+        return (n is None, n or 0.0, row_id)
+
+    # Numbers only matter within one date. A date whose rows are all untouched and listed in their
+    # stored order is left alone; any other date is numbered, keeping every number that can stay.
+    assigned: dict[int, float] = {}
+    untouched: set[int] = set()
+    start = 0
+    while start < len(items):
+        end = start
+        while end < len(items) and items[end].date == items[start].date:
+            end += 1
+        run = list(range(start, end))
+        start = end
+        ids = [items[k].id for k in run]
+        if all(same[k] for k in run) and ids == sorted(ids, key=stored_order):
+            untouched.update(run)
+            continue
+        numbers = number_entries([old[k].transaction_number if old[k] else None for k in run])
+        for k, n in zip(run, numbers):
+            assigned[k] = n
+            if same[k] and n == old[k].transaction_number:
+                untouched.add(k)
 
     add: list[EntryRecord] = []
     close: list[int] = []
     counts = {"added": 0, "changed": 0}
     for k, item in enumerate(items):
-        o = old[k]
-        if o is not None and same[k] and assigned.get(k, o.transaction_number) == o.transaction_number:
+        if k in untouched:
             continue
+        o = old[k]
         previous = items[k - 1].balance if k else 0.0
         raw = dict(o.raw) if o else {}
-        if o is not None and "description" in raw and descriptions[k] != o.description:
+        if o is not None and "description" in raw and descriptions[k] != _text(o.description):
             raw["description"] = descriptions[k]
         add.append(EntryRecord(
             account_uid=account_uid, date=item.date, balance=item.balance,
@@ -171,11 +189,33 @@ def _trade(trade: TradeInput | None) -> TradeDetails | None:
     return TradeDetails(trade.isin.strip().upper(), trade.name.strip(), trade.type, shares, trade.price, trade.amount)
 
 
+def _normal(trade: TradeInput | None) -> TradeInput | None:
+    if trade is None:
+        return None
+    return replace(trade, isin=trade.isin.strip().upper(), name=trade.name.strip())
+
+
+def _display(trade: TradeDetails | None) -> TradeInput | None:
+    """A stored trade as the user sees and resends it, normalised."""
+    if trade is None:
+        return None
+    return TradeInput(trade.isin.strip().upper(), trade.name.strip(), trade.type,
+                      abs(trade.shares), trade.price, trade.amount)
+
+
+def _unchanged(old: EntryRecord, item: EntryInput) -> bool:
+    return (
+        old.date == item.date and old.balance == item.balance
+        and _text(old.description) == _text(item.description)
+        and _display(old.trade) == _normal(item.trade)
+    )
+
+
 def _finite(value) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(value)
 
 
-def _validate(items: list[EntryInput], stored: dict[int, EntryRecord], account_type: str, closed_date) -> Problems:
+def _validate(items: list[EntryInput], stored: dict[int, EntryRecord], same: list[bool], account_type: str, closed_date) -> Problems:
     problems: Problems = []
     seen: set[int] = set()
     latest = None
@@ -192,6 +232,8 @@ def _validate(items: list[EntryInput], stored: dict[int, EntryRecord], account_t
             elif item.id in seen:
                 problems.append((where + ("id",), "Duplicate entry"))
             seen.add(item.id)
+        if same[i]:
+            continue  # stored values are only checked once the user changes them
         if not _finite(item.balance):
             problems.append((where + ("balance",), "Balance must be a number."))
         if item.trade is not None:
