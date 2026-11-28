@@ -33,17 +33,24 @@ def create_holdings(source):
     return None
 
 
+def read_accounts_table(data: dict[str, pd.DataFrame]) -> pd.DataFrame | None:
+    """The validated Accounts table, or None when there is no Accounts sheet."""
+    if "Accounts" not in data:
+        return None
+    accounts_table = parse_dates(
+        _clean(data["Accounts"]), "Accounts", column="closed_date", required=False
+    )
+    accounts_table = validate_sheet(accounts_table, ACCOUNTS_SCHEMA, "Accounts")
+    _check_status_matches_closed_date(accounts_table)
+    return accounts_table
+
+
 def create_accounts(source):
     data = _sheets(source)
     accounts_dict = {}
 
-    if "Accounts" in data:
-        accounts_table = parse_dates(
-            _clean(data["Accounts"]), "Accounts", column="closed_date", required=False
-        )
-        accounts_table = validate_sheet(accounts_table, ACCOUNTS_SCHEMA, "Accounts")
-        _check_status_matches_closed_date(accounts_table)
-
+    accounts_table = read_accounts_table(data)
+    if accounts_table is not None:
         for _, row in accounts_table.iterrows():
             account_id = row["account_id"]
             transactions = read_historical_data(data, account_id)
