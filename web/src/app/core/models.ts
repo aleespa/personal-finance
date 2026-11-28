@@ -51,6 +51,8 @@ export interface Summary {
   credit_accounts: number;
   transactions: number;
   unrealized_gains: number | null;
+  accounts_with_gaps: number;
+  accounts_behind: number;
 }
 
 export interface BalancesTable {
@@ -95,15 +97,49 @@ export interface AccountStats {
   age_years: number | null;
   entries: number;
   entries_per_month: number | null;
-  days_since_update: number | null;
-  stale: boolean;
+  /** YYYY-MM-DD; null when no block covers the account yet. */
+  covered_through: string | null;
+  gaps: number;
+  gap_days: number;
+  assumed: boolean;
+  flag: 'gaps' | 'behind' | 'gaps_behind' | null;
   /** Weekly balances over the last year. */
   trend: number[];
 }
 
 export interface AccountsTable {
-  stale_after_days: number;
   accounts: AccountStats[];
+}
+
+export interface CoverageBlock {
+  start: string;
+  end: string;
+  update: number | null;
+  /** The date of the update that added the block. */
+  vintage: string | null;
+  assumed: boolean;
+}
+
+export interface CoverageGap {
+  start: string;
+  end: string;
+  days: number;
+}
+
+export interface AccountCoverage {
+  id: string;
+  uid: string;
+  covered_from: string | null;
+  covered_through: string | null;
+  assumed: boolean;
+  blocks: CoverageBlock[];
+  gaps: CoverageGap[];
+}
+
+/** GET /coverage: every account's blocks and gaps, in account order. */
+export interface CoverageTable {
+  end_date: string;
+  accounts: AccountCoverage[];
 }
 
 export interface EntryColumn {

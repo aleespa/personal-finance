@@ -28,9 +28,21 @@
   color: var(--mat-sys-on-tertiary-container);
 }
 
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.toolbar {
+  flex: none;
+}
+
 .shell {
-  // The toolbar is sticky; the container fills the rest of the viewport.
-  min-height: calc(100vh - 64px);
+  // A fixed-height shell below the toolbar: the page scrolls inside the content
+  // pane, so the side menu stays in view on long pages.
+  flex: 1;
+  min-height: 0;
 }
 
 .sidenav {

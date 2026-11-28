@@ -9,22 +9,21 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 
-import { AccountStats, AccountsTable, EntriesTable, PlotlyFigure } from '../../core/models';
+import { AccountStats, AccountsTable, CoverageTable, EntriesTable, PlotlyFigure } from '../../core/models';
 import { BookService } from '../../core/book.service';
 import { ChartCardComponent } from '../../shared/chart-card.component';
+import { CoverageLegendComponent } from '../../shared/coverage-legend.component';
 import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatIsoDate, formatSignedGbp } from '../../shared/format';
 import { AccountsTableComponent } from './accounts-table.component';
 import { EntriesTableComponent } from './entries-table.component';
-
-/** How many stale account names to list before "and N more". */
-const STALE_NAMES_SHOWN = 3;
 
 @Component({
   selector: 'app-accounts-page',
   imports: [
     AccountsTableComponent,
     ChartCardComponent,
+    CoverageLegendComponent,
     EntriesTableComponent,
     MatButtonModule,
     MatButtonToggleModule,
@@ -44,22 +43,6 @@ export class AccountsPage {
 
   protected readonly table = httpResource<AccountsTable>(() => this.workbook.url('accounts'));
   protected readonly tableError = computed(() => errorMessage(this.table.error()));
-
-  /** Active accounts with no entry for longer than the server's threshold. */
-  protected readonly freshness = computed(() => {
-    const table = this.table.value();
-    if (!table) {
-      return null;
-    }
-    const stale = table.accounts.filter((a) => a.stale).map((a) => a.id);
-    const listed = stale.slice(0, STALE_NAMES_SHOWN).join(', ');
-    const more = stale.length - STALE_NAMES_SHOWN;
-    return {
-      count: stale.length,
-      days: table.stale_after_days,
-      names: more > 0 ? `${listed} and ${more} more` : listed,
-    };
-  });
 
   protected readonly accountIds = computed(() =>
     (this.workbook.meta()?.accounts ?? []).map((a) => a.id).sort((a, b) => a.localeCompare(b)),
@@ -105,6 +88,17 @@ export class AccountsPage {
   );
   protected readonly flows = httpResource<PlotlyFigure>(() => this.request('charts/account-flows'));
   protected readonly activity = httpResource<PlotlyFigure>(() => this.request('charts/account-activity'));
+  /** Holdings has no coverage, so it gets no chart. */
+  protected readonly hasCoverage = computed(() => this.account() !== undefined && this.account() !== 'Holdings');
+  protected readonly accountCoverage = httpResource<PlotlyFigure>(() =>
+    this.hasCoverage() ? this.request('charts/account-coverage') : undefined,
+  );
+  protected readonly coverage = httpResource<CoverageTable>(() => this.workbook.url('coverage'));
+  /** The shown account's coverage, for the legend. */
+  protected readonly selectedCoverage = computed(() => {
+    const accounts = this.coverage.value()?.accounts.filter((a) => a.id === this.account());
+    return accounts?.length ? accounts : null;
+  });
   protected readonly entries = httpResource<EntriesTable>(() => this.request('entries'));
   protected readonly entriesError = computed(() => errorMessage(this.entries.error()));
 
@@ -115,4 +109,9 @@ export class AccountsPage {
   protected readonly gbp = formatGbp;
   protected readonly signedGbp = formatSignedGbp;
   protected readonly date = formatIsoDate;
+  protected readonly flagText = {
+    gaps: 'Has gaps',
+    behind: 'Behind',
+    gaps_behind: 'Has gaps · Behind',
+  } as const;
 }

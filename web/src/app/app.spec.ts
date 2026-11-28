@@ -172,6 +172,20 @@ describe('App', () => {
     expect(link(element, 'Tickers')!.getAttribute('href')).toBe('/books/abc/manage/tickers');
   });
 
+  it('links each group button to the wrapper holding its pages', async () => {
+    load(META);
+    const element = await render();
+    groupButton(element, 'Dashboard')!.click();
+    groupButton(element, 'Manage')!.click();
+    await settle();
+    for (const label of ['Dashboard', 'Manage']) {
+      const id = groupButton(element, label)!.getAttribute('aria-controls')!;
+      const group = element.querySelector(`#${id}`)!;
+      expect(group.getAttribute('role')).toBe('group');
+      expect(group.querySelectorAll('a').length).toBeGreaterThan(0);
+    }
+  });
+
   it('keeps the sidenav open beside the content on wide screens', async () => {
     load(META);
     const element = await render();

@@ -7,7 +7,7 @@ import type { ICellRendererParams } from 'ag-grid-community';
 
 import { AccountStats, AccountsTable, VersionMeta } from '../../core/models';
 import { BookService } from '../../core/book.service';
-import { AccountsTableComponent, updatedCell } from './accounts-table.component';
+import { AccountsTableComponent, flagCell, gapsText } from './accounts-table.component';
 import { entryColumn } from './entries-table.component';
 import { AccountsPage } from './accounts.page';
 
@@ -47,14 +47,16 @@ function account(id: string, overrides: Partial<AccountStats> = {}): AccountStat
     age_years: 0.2,
     entries: 12,
     entries_per_month: 6,
-    days_since_update: 5,
-    stale: false,
+    covered_through: '2025-03-01',
+    gaps: 0,
+    gap_days: 0,
+    assumed: false,
+    flag: null,
     trend: [90, 95, 100],
     ...overrides,
   };
 }
 
-const stale = (id: string) => account(id, { stale: true, days_since_update: 120 });
 
 describe('AccountsPage', () => {
   let http: HttpTestingController;
@@ -81,25 +83,15 @@ describe('AccountsPage', () => {
     return fixture;
   }
 
-  it('summarises stale accounts', async () => {
-    const fixture = await render({
-      stale_after_days: 60,
-      accounts: [stale('A'), stale('B'), account('C'), stale('D'), stale('E')],
-    });
-    const text = (fixture.nativeElement as HTMLElement).querySelector('.freshness')?.textContent;
-    expect(text).toContain('4 active accounts haven’t been updated in over 60 days');
-    expect(text).toContain('(A, B, D and 1 more)');
-  });
-
-  it('says so when every account is up to date', async () => {
-    const fixture = await render({ stale_after_days: 60, accounts: [account('A')] });
-    const text = (fixture.nativeElement as HTMLElement).querySelector('.freshness')?.textContent;
-    expect(text).toContain('All active accounts updated in the last 60 days');
-  });
-
   /** The account each detail request asks for, by path. */
   function detailRequests() {
-    const paths = ['charts/account-line', 'charts/account-flows', 'charts/account-activity', 'entries'];
+    const paths = [
+      'charts/account-line',
+      'charts/account-flows',
+      'charts/account-activity',
+      'charts/account-coverage',
+      'entries',
+    ];
     return Object.fromEntries(
       paths.map((path) => {
         const pending = http.match((r) => r.url === `/api/books/abc/versions/1/${path}`);
@@ -110,13 +102,13 @@ describe('AccountsPage', () => {
 
   it('opens on the account with the largest balance', async () => {
     const fixture = await render({
-      stale_after_days: 60,
       accounts: [account('Small', { balance: 10 }), account('Big', { balance: 900 })],
     });
     expect(detailRequests()).toEqual({
       'charts/account-line': 'Big',
       'charts/account-flows': 'Big',
       'charts/account-activity': 'Big',
+      'charts/account-coverage': 'Big',
       entries: 'Big',
     });
     const table = fixture.debugElement.query(By.directive(AccountsTableComponent));
@@ -125,7 +117,6 @@ describe('AccountsPage', () => {
 
   it('shows the clicked account in every detail panel', async () => {
     const fixture = await render({
-      stale_after_days: 60,
       accounts: [account('Small', { balance: 1234 }), account('Big', { balance: 9000 })],
     });
     detailRequests(); // discard the initial requests for 'Big'
@@ -134,10 +125,19 @@ describe('AccountsPage', () => {
     TestBed.tick();
     fixture.detectChanges();
 
-    expect(Object.values(detailRequests())).toEqual(['Small', 'Small', 'Small', 'Small']);
+    expect(Object.values(detailRequests())).toEqual(['Small', 'Small', 'Small', 'Small', 'Small']);
     const cards = (fixture.nativeElement as HTMLElement).querySelector('.kpis')?.textContent;
     expect(cards).toContain('£1,234');
   });
+  it('does not request a coverage chart for Holdings', async () => {
+    const fixture = await render({
+      accounts: [account('Small', { balance: 10 }), account('Holdings', { balance: 900 })],
+    });
+    expect(detailRequests()['charts/account-coverage']).toBeUndefined();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).not.toContain('Coverage');
+  });
+
   describe('Edit entries link', () => {
     async function renderAt(update: number, latest: number) {
       const book = TestBed.inject(BookService);
@@ -151,7 +151,7 @@ describe('AccountsPage', () => {
       TestBed.tick();
       http
         .expectOne(`/api/books/abc/versions/${update}/accounts`)
-        .flush({ stale_after_days: 60, accounts: [account('Big')] });
+        .flush({ accounts: [account('Big')] });
       await new Promise((resolve) => setTimeout(resolve));
       fixture.detectChanges();
       return fixture.nativeElement as HTMLElement;
@@ -169,24 +169,29 @@ describe('AccountsPage', () => {
   });
 });
 
-describe('updatedCell', () => {
-  const cell = (row: AccountStats) =>
-    updatedCell({ data: row } as ICellRendererParams<AccountStats>);
+describe('flagCell', () => {
+  const cell = (row: AccountStats) => flagCell({ data: row } as ICellRendererParams<AccountStats>);
 
-  it('flags stale accounts with an icon and a label', () => {
-    const element = cell(stale('A')) as HTMLElement;
-    expect(element.classList).toContain('stale');
-    expect(element.textContent).toBe('warningStale · 120 days ago');
+  it.each([
+    ['gaps', 'warningHas gaps'],
+    ['behind', 'warningBehind'],
+    ['gaps_behind', 'warningHas gaps · Behind'],
+  ] as const)('flags %s with an icon and text', (flag, text) => {
+    const element = cell(account('A', { flag })) as HTMLElement;
+    expect(element.textContent).toBe(text);
     expect(element.querySelector('.material-symbols-outlined')?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('shows recent updates plainly', () => {
-    expect((cell(account('A', { days_since_update: 1 })) as HTMLElement).textContent).toBe('1 day ago');
-    expect((cell(account('A', { days_since_update: 0 })) as HTMLElement).textContent).toBe('today');
+  it('shows a dash without a flag', () => {
+    expect(cell(account('A'))).toBe('—');
   });
+});
 
-  it('shows a dash when there is nothing to update (Holdings)', () => {
-    expect(cell(account('Holdings', { days_since_update: null }))).toBe('—');
+describe('gapsText', () => {
+  it('shows the count and total days', () => {
+    expect(gapsText(account('A', { gaps: 2, gap_days: 14 }))).toBe('2 (14 days)');
+    expect(gapsText(account('A', { gaps: 1, gap_days: 1 }))).toBe('1 (1 day)');
+    expect(gapsText(account('A'))).toBe('0');
   });
 });
 

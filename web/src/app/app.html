@@ -58,28 +58,31 @@
           type="button"
           class="group"
           [attr.aria-expanded]="dashboardOpen()"
+          aria-controls="nav-dashboard"
           (click)="dashboardOpen.set(!dashboardOpen())"
         >
           <span matListItemTitle>Dashboard</span>
           <mat-icon matListItemMeta>{{ dashboardOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
         </button>
-        @if (dashboardOpen()) {
-          @for (page of dashboardPages; track page.path) {
-            @if (!page.holdingsOnly || books.meta()?.has_holdings) {
-              <a
-                mat-list-item
-                class="child"
-                [routerLink]="['/books', book.id, page.path]"
-                queryParamsHandling="preserve"
-                routerLinkActive="active"
-                ariaCurrentWhenActive="page"
-                (click)="closeIfOver()"
-              >
-                {{ page.label }}
-              </a>
+        <div id="nav-dashboard" role="group" aria-label="Dashboard">
+          @if (dashboardOpen()) {
+            @for (page of dashboardPages; track page.path) {
+              @if (!page.holdingsOnly || books.meta()?.has_holdings) {
+                <a
+                  mat-list-item
+                  class="child"
+                  [routerLink]="['/books', book.id, page.path]"
+                  queryParamsHandling="preserve"
+                  routerLinkActive="active"
+                  ariaCurrentWhenActive="page"
+                  (click)="closeIfOver()"
+                >
+                  {{ page.label }}
+                </a>
+              }
             }
           }
-        }
+        </div>
 
         <a
           mat-list-item
@@ -108,33 +111,36 @@
             type="button"
             class="group"
             [attr.aria-expanded]="manageOpen()"
+            aria-controls="nav-manage"
             (click)="manageOpen.set(!manageOpen())"
           >
             <span matListItemTitle>Manage</span>
             <mat-icon matListItemMeta>{{ manageOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
           </button>
-          @if (manageOpen()) {
-            <a
-              mat-list-item
-              class="child"
-              [routerLink]="['/books', book.id, 'manage', 'accounts']"
-              routerLinkActive="active"
-              ariaCurrentWhenActive="page"
-              (click)="closeIfOver()"
-            >
-              Accounts
-            </a>
-            <a
-              mat-list-item
-              class="child"
-              [routerLink]="['/books', book.id, 'manage', 'tickers']"
-              routerLinkActive="active"
-              ariaCurrentWhenActive="page"
-              (click)="closeIfOver()"
-            >
-              Tickers
-            </a>
-          }
+          <div id="nav-manage" role="group" aria-label="Manage">
+            @if (manageOpen()) {
+              <a
+                mat-list-item
+                class="child"
+                [routerLink]="['/books', book.id, 'manage', 'accounts']"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+                (click)="closeIfOver()"
+              >
+                Accounts
+              </a>
+              <a
+                mat-list-item
+                class="child"
+                [routerLink]="['/books', book.id, 'manage', 'tickers']"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+                (click)="closeIfOver()"
+              >
+                Tickers
+              </a>
+            }
+          </div>
         }
       }
     </mat-nav-list>

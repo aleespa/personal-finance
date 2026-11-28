@@ -16,22 +16,6 @@
 <mat-card appearance="outlined" class="table-card">
   <div class="header">
     <h2>All accounts</h2>
-    @if (freshness(); as f) {
-      @if (f.count > 0) {
-        <p class="freshness stale" role="status">
-          <mat-icon>warning</mat-icon>
-          <span>
-            {{ f.count }} active {{ f.count === 1 ? 'account hasn’t' : 'accounts haven’t' }} been updated in
-            over {{ f.days }} days ({{ f.names }}). Their balances are the last recorded ones.
-          </span>
-        </p>
-      } @else {
-        <p class="freshness" role="status">
-          <mat-icon>check_circle</mat-icon>
-          <span>All active accounts updated in the last {{ f.days }} days.</span>
-        </p>
-      }
-    }
   </div>
 
   @if (tableError(); as message) {
@@ -76,18 +60,16 @@
       </mat-card>
 
       <mat-card appearance="outlined" class="kpi">
-        <span class="label">Last updated</span>
-        @if (a.last_entry) {
-          <span class="value">{{ date(a.last_entry) }}</span>
+        <span class="label">Covered to</span>
+        @if (a.covered_through) {
+          <span class="value">{{ date(a.covered_through) }}</span>
         } @else {
           <span class="value">—</span>
         }
-        @if (a.stale) {
-          <span class="delta stale"><mat-icon>warning</mat-icon>Stale · {{ a.days_since_update }} days ago</span>
-        } @else if (a.days_since_update !== null) {
-          <span class="detail-text">{{ a.days_since_update }} days ago</span>
-        } @else {
-          <span class="detail-text">prices update automatically</span>
+        @if (a.flag) {
+          <span class="delta stale"><mat-icon>warning</mat-icon>{{ flagText[a.flag] }}</span>
+        } @else if (a.assumed) {
+          <span class="detail-text">assumed from entries</span>
         }
       </mat-card>
 
@@ -116,6 +98,13 @@
       <mat-button-toggle [value]="false">Daily</mat-button-toggle>
     </mat-button-toggle-group>
   </app-chart-card>
+
+  @if (hasCoverage()) {
+    <app-chart-card title="Coverage" [figureResource]="accountCoverage" [height]="200" />
+    @if (selectedCoverage(); as accounts) {
+      <app-coverage-legend [accounts]="accounts" [endDate]="coverage.value()!.end_date" />
+    }
+  }
 
   <div class="pair">
     <app-chart-card title="Monthly money in and out" [figureResource]="flows" [height]="380" [rangeSlider]="true" />

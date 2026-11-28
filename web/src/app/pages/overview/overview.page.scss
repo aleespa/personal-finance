@@ -96,3 +96,25 @@
     grid-column: 1 / -1;
   }
 }
+
+.coverage-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+
+  mat-icon {
+    flex: none;
+    color: var(--pf-gain-text);
+  }
+
+  &.warn mat-icon {
+    color: var(--pf-warning-text);
+  }
+
+  a {
+    color: var(--mat-sys-on-surface);
+  }
+}

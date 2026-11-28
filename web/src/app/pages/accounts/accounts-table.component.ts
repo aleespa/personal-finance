@@ -54,25 +54,29 @@ function dated(field: 'lowest' | 'highest' | 'largest_increase' | 'largest_decre
   };
 }
 
-/** "Last updated" cell: days since the last entry, with a warning when stale. */
-export function updatedCell(p: ICellRendererParams<AccountStats>): HTMLElement | string {
-  const row = p.data;
-  if (!row || row.days_since_update === null) {
+const FLAG_TEXT = { gaps: 'Has gaps', behind: 'Behind', gaps_behind: 'Has gaps · Behind' } as const;
+
+/** "N (D days)" for an account's gaps; just "0" when it has none. */
+export function gapsText(row: AccountStats): string {
+  if (row.gaps === 0) {
+    return '0';
+  }
+  return `${row.gaps} (${row.gap_days} ${row.gap_days === 1 ? 'day' : 'days'})`;
+}
+
+/** The coverage flag: a warning icon with what is wrong, or a dash. */
+export function flagCell(p: ICellRendererParams<AccountStats>): HTMLElement | string {
+  const flag = p.data?.flag;
+  if (!flag) {
     return dash;
   }
-  const days = row.days_since_update;
-  const label = days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
   const cell = document.createElement('span');
-  cell.className = row.stale ? 'updated stale' : 'updated';
-  if (row.stale) {
-    const icon = document.createElement('span');
-    icon.className = 'material-symbols-outlined';
-    icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = 'warning';
-    cell.append(icon, `Stale · ${label}`);
-  } else {
-    cell.append(label);
-  }
+  cell.className = 'updated stale';
+  const icon = document.createElement('span');
+  icon.className = 'material-symbols-outlined';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = 'warning';
+  cell.append(icon, FLAG_TEXT[flag]);
   return cell;
 }
 
@@ -139,12 +143,22 @@ const COLUMNS: (ColDef<AccountStats> | ColGroupDef<AccountStats>)[] = [
     children: [
       { headerName: 'First entry', field: 'first_entry', valueFormatter: isoDate, minWidth: 125 },
       { headerName: 'Last entry', field: 'last_entry', valueFormatter: isoDate, minWidth: 125 },
+      { headerName: 'Covered to', field: 'covered_through', valueFormatter: isoDate, minWidth: 130 },
       {
-        headerName: 'Last updated',
-        field: 'days_since_update',
-        headerTooltip: 'Days since the last entry. Stale accounts show a carried-forward balance.',
-        cellRenderer: updatedCell,
-        minWidth: 165,
+        headerName: 'Gaps',
+        valueGetter: (p) => p.data?.gap_days ?? 0,
+        valueFormatter: (p) => (p.data ? gapsText(p.data) : dash),
+        headerTooltip: 'Periods with no data between the first and last covered dates: count (total days)',
+        type: 'rightAligned',
+        cellClass: 'amount',
+        minWidth: 120,
+      },
+      {
+        headerName: 'Flag',
+        field: 'flag',
+        headerTooltip: 'Has gaps, or is not covered up to this version’s date',
+        cellRenderer: flagCell,
+        minWidth: 175,
       },
       { headerName: 'Entries', field: 'entries', type: 'rightAligned', cellClass: 'amount', width: 100 },
       {

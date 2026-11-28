@@ -47,6 +47,18 @@
   }
 </section>
 
+@if (coverageLine(); as line) {
+  <p class="coverage-line warn" role="status">
+    <mat-icon>warning</mat-icon>
+    <a class="text" [routerLink]="['/books', bookId(), 'coverage']" queryParamsHandling="preserve">{{ line }}</a>
+  </p>
+} @else if (coverageLine() === null) {
+  <p class="coverage-line" role="status">
+    <mat-icon>check_circle</mat-icon>
+    <span class="text">All accounts are fully covered</span>
+  </p>
+}
+
 <section class="charts">
   <app-chart-card class="treemap" title="Balance by bank" [figureResource]="treemap">
     <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">

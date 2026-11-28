@@ -44,3 +44,9 @@ export function formatIsoDate(value: string): string {
   const [year, month, day] = value.split('-').map(Number);
   return shortDate.format(new Date(year, month - 1, day));
 }
+
+/** '2025-08-08' -> '08/08/2025'. */
+export function formatDmy(value: string): string {
+  const [year, month, day] = value.split('-');
+  return `${day}/${month}/${year}`;
+}

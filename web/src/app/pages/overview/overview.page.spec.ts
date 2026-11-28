@@ -1,0 +1,82 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { BookService } from '../../core/book.service';
+import { Summary, VersionMeta } from '../../core/models';
+import { OverviewPage } from './overview.page';
+
+const META: VersionMeta = {
+  book_id: 'abc',
+  update: 2,
+  as_of: '2025-03-01',
+  accounts: [],
+  date_min: '2025-01-01',
+  date_max: '2025-03-01',
+  years: [2025],
+  months: ['2025-03-31'],
+  has_holdings: false,
+};
+
+const SUMMARY: Summary = {
+  total_balance: 100,
+  delta_1y: 10,
+  total_credit: 0,
+  active_accounts: 2,
+  closed_accounts: 0,
+  debit_accounts: 0,
+  credit_accounts: 2,
+  transactions: 5,
+  unrealized_gains: null,
+  accounts_with_gaps: 0,
+  accounts_behind: 0,
+};
+
+describe('OverviewPage coverage line', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [OverviewPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(BookService).meta.set(META);
+  });
+
+  async function line(gaps: number, behind: number) {
+    const fixture = TestBed.createComponent(OverviewPage);
+    TestBed.tick();
+    http
+      .expectOne('/api/books/abc/versions/2/summary')
+      .flush({ ...SUMMARY, accounts_with_gaps: gaps, accounts_behind: behind });
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    return {
+      text: element.querySelector('.coverage-line .text')?.textContent?.replace(/\s+/g, ' ').trim(),
+      href: element.querySelector('.coverage-line a')?.getAttribute('href'),
+    };
+  }
+
+  it('says everything is covered', async () => {
+    const result = await line(0, 0);
+    expect(result.text).toBe('All accounts are fully covered');
+    expect(result.href).toBeUndefined();
+  });
+
+  it('reports gaps and behind together, linking to Coverage', async () => {
+    const result = await line(2, 1);
+    expect(result.text).toBe('2 accounts have gaps, 1 is behind');
+    expect(result.href).toBe('/books/abc/coverage');
+  });
+
+  it('omits a zero part', async () => {
+    expect((await line(1, 0)).text).toBe('1 account has gaps');
+  });
+
+  it('omits gaps when only behind', async () => {
+    expect((await line(0, 3)).text).toBe('3 accounts are behind');
+  });
+});

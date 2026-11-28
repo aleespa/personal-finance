@@ -22,28 +22,6 @@ h2 {
   margin-bottom: 12px;
 }
 
-.freshness {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font: var(--mat-sys-body-medium);
-  color: var(--mat-sys-on-surface-variant);
-
-  mat-icon {
-    flex: none;
-    color: var(--pf-gain-text);
-  }
-
-  &.stale {
-    color: var(--mat-sys-on-surface);
-
-    mat-icon {
-      color: var(--pf-warning-text);
-    }
-  }
-}
-
 .hint {
   margin: 8px 0 0;
   font: var(--mat-sys-body-small);

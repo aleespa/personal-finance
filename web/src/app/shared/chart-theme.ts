@@ -71,6 +71,8 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
     }
     return Array.isArray(value) ? value.map(recolor) : value;
   };
+  const isNumeric = (value: unknown): boolean =>
+    typeof value === 'number' || (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'number'));
 
   return data.map((trace) => {
     const themed: Trace = { ...trace };
@@ -88,10 +90,19 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
     }
     if (trace['meta'] === 'sequential') {
       const [low, high] = TOKENS[mode].sequential;
-      themed['colorscale'] = [
+      const scale = [
         [0, low],
         [1, high],
       ];
+      if (marker && isNumeric(marker['color'])) {
+        // Numeric marker colours (coverage blocks, ranked 0..1) follow the theme's scale.
+        const copy: Record<string, unknown> = { ...(themed['marker'] as Record<string, unknown>), colorscale: scale };
+        const pattern = marker['pattern'] as Record<string, unknown> | undefined;
+        if (pattern) copy['pattern'] = { ...pattern, fgcolor: surface };
+        themed['marker'] = copy;
+      } else {
+        themed['colorscale'] = scale;
+      }
     }
     const line = trace['line'] as Record<string, unknown> | undefined;
     if (line && 'color' in line) {
@@ -177,4 +188,19 @@ function themedAxis(axis: Layout | undefined, t: Tokens): Layout {
         : title,
     automargin: true,
   };
+}
+
+const hexChannels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** The theme's sequential colour at `rank` (0 = low end, 1 = high end), as the charts draw it. */
+export function sequentialColor(rank: number, mode: ThemeMode): string {
+  const [low, high] = TOKENS[mode].sequential.map(hexChannels);
+  const mix = low.map((c, i) => Math.round(c + (high[i] - c) * rank));
+  return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Colours of the coverage chart's gap and behind segments, as the charts draw them. */
+export function coverageStatusColors(mode: ThemeMode): { gap: string; behind: string } {
+  const surface = TOKENS[mode].surface;
+  return { gap: ensureContrast('#d03b3b', surface), behind: ensureContrast('#898781', surface) };
 }
