@@ -73,13 +73,13 @@ class TestPersonalFinanceData(unittest.TestCase):
 class OfflinePricesTests(unittest.TestCase):
     def test_demo_workbook_makes_no_price_requests_and_leaves_the_cache_alone(self):
         real = Path("price_cache.csv")
-        before = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else None
+        before = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else "absent"
         with mock.patch("personal_finance.holdings.yf.download") as download, \
              mock.patch("personal_finance.holdings.yf.Ticker") as ticker:
             create_accounts(Path("data/demo_data.xlsx"))
         download.assert_not_called()
         ticker.assert_not_called()
-        after = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else None
+        after = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else "absent"
         self.assertEqual(before, after)
 
 
