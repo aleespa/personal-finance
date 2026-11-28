@@ -96,6 +96,7 @@ export const routes: Routes = [
         path: 'manage/tickers',
         title: 'Tickers · Personal Finance',
         ...manage,
+        canDeactivate: [unsavedChangesGuard],
         loadComponent: () => import('./pages/tickers/tickers.page').then((m) => m.TickersPage),
       },
       { path: '', pathMatch: 'full', redirectTo: 'overview' },

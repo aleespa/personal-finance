@@ -134,6 +134,25 @@ describe('TickersPage', () => {
     http.expectOne('/api/books/a/tickers').flush(LIST);
   });
 
+  it('counts a changed ticker as unsaved and asks the browser before unloading', async () => {
+    const fixture = await setup();
+    const page = fixture.componentInstance as unknown as { hasUnsavedChanges(): boolean };
+    expect(page.hasUnsavedChanges()).toBe(false);
+    type(input(fixture, 0), ' ALPH.L ');
+    expect(page.hasUnsavedChanges()).toBe(false);
+    type(input(fixture, 1), 'BETA.L');
+    expect(page.hasUnsavedChanges()).toBe(true);
+
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+
+    fixture.destroy();
+    const after = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+
   it('reloads the list when the latest version cannot be built', async () => {
     realBooks = true;
     const fixture = await setup();

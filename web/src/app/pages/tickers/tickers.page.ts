@@ -1,5 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute } from '@angular/router';
@@ -49,6 +57,21 @@ export class TickersPage {
 
   constructor() {
     this.reload();
+    // Closing or reloading the tab with edits asks the browser to confirm.
+    const window = inject(DOCUMENT).defaultView;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (this.hasUnsavedChanges()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window?.addEventListener('beforeunload', onBeforeUnload);
+    inject(DestroyRef).onDestroy(() => window?.removeEventListener('beforeunload', onBeforeUnload));
+  }
+
+  /** Any ticker differs from its loaded value, both trimmed. */
+  hasUnsavedChanges(): boolean {
+    return this.dirty();
   }
 
   protected reload(): void {
