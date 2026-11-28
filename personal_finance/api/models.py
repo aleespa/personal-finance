@@ -68,6 +68,8 @@ class Summary(BaseModel):
     credit_accounts: int
     transactions: int
     unrealized_gains: Optional[float]
+    accounts_with_gaps: int = 0
+    accounts_behind: int = 0
 
 
 class BalancesTable(BaseModel):
@@ -103,13 +105,15 @@ class AccountStats(BaseModel):
     age_years: Optional[float]
     entries: int
     entries_per_month: Optional[float]
-    days_since_update: Optional[int]
-    stale: bool
+    covered_through: Optional[date]
+    gaps: int
+    gap_days: int
+    assumed: bool
+    flag: Optional[Literal["gaps", "behind", "gaps_behind"]]
     trend: list[float]  # weekly balances over the last year
 
 
 class AccountsTable(BaseModel):
-    stale_after_days: int
     accounts: list[AccountStats]
 
 
@@ -122,3 +126,32 @@ class EntryColumn(BaseModel):
 class EntriesTable(BaseModel):
     columns: list[EntryColumn]
     rows: list[dict[str, float | str | None]]
+
+
+class CoverageBlock(BaseModel):
+    start: date
+    end: date
+    update: Optional[int]
+    vintage: Optional[date]
+    assumed: bool
+
+
+class CoverageGap(BaseModel):
+    start: date
+    end: date
+    days: int
+
+
+class AccountCoverage(BaseModel):
+    id: str
+    uid: UUID
+    covered_from: Optional[date]
+    covered_through: Optional[date]
+    assumed: bool
+    blocks: list[CoverageBlock]
+    gaps: list[CoverageGap]
+
+
+class CoverageTable(BaseModel):
+    end_date: date
+    accounts: list[AccountCoverage]

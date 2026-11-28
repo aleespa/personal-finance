@@ -1,10 +1,13 @@
 import plotly.graph_objects as go
 import pandas as pd
 
-from personal_finance.figures.colors import INK, NEGATIVE, POSITIVE
+from personal_finance.books.coverage import Gap
+from personal_finance.figures.colors import INK, NEGATIVE, OTHER, POSITIVE
 
 
-def plot_line_chart_account_plotly(accounts, account_id: str, smooth: bool = True):
+def plot_line_chart_account_plotly(
+    accounts, account_id: str, smooth: bool = True, uncovered: list[Gap] | None = None
+):
     """
     Create an interactive Plotly line chart for a single account.
 
@@ -16,6 +19,8 @@ def plot_line_chart_account_plotly(accounts, account_id: str, smooth: bool = Tru
         The account to plot
     smooth : bool
         Plot the 7-day rolling average (default) instead of the daily balance.
+    uncovered : list of Gap
+        Date ranges to shade grey (periods without coverage).
 
     Returns
     -------
@@ -63,6 +68,13 @@ def plot_line_chart_account_plotly(accounts, account_id: str, smooth: bool = Tru
                 showlegend=False,
                 hovertemplate="%{text} · %{x|%d %b %Y}<extra></extra>",
             )
+        )
+
+    for gap in uncovered or []:
+        fig.add_shape(
+            type="rect", xref="x", yref="paper", y0=0, y1=1,
+            x0=pd.Timestamp(gap.start), x1=pd.Timestamp(gap.end) + pd.Timedelta(days=1),
+            fillcolor=OTHER, opacity=0.12, line=dict(width=0), layer="below",
         )
 
     fig.update_layout(

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from uuid import UUID
 from typing import Annotated, Literal, Optional
 
@@ -6,16 +6,22 @@ import pandas as pd
 import plotly.graph_objects as go
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
-from personal_finance.account_stats import STALE_AFTER_DAYS, account_entries, account_stats
+from personal_finance.account_stats import account_entries, account_stats
 from personal_finance.api.models import (
+    AccountCoverage,
     AccountInfo,
     AccountsTable,
     BalancesTable,
+    CoverageBlock,
+    CoverageGap,
+    CoverageTable,
     EntriesTable,
     Summary,
     VersionMeta,
 )
 from personal_finance.figures.account_detail import plot_account_activity, plot_account_flows
+from personal_finance.books.coverage import Gap, covered_through, first_covered, gaps, uncovered_ranges
+from personal_finance.figures.coverage import plot_account_coverage, plot_coverage
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
 from personal_finance.figures.holdings_analysis import (
@@ -78,19 +84,50 @@ def version_meta(workbook: Version) -> VersionMeta:
 
 @router.get("/books/{book_id}/versions/{seq}/summary")
 def summary(workbook: Version) -> Summary:
-    return Summary(**compute_summary(workbook.accounts))
+    flags = [
+        r["flag"]
+        for r in account_stats(
+            workbook.accounts, workbook.holdings, workbook.coverage, workbook.end_date
+        )
+    ]
+    return Summary(
+        **compute_summary(workbook.accounts),
+        accounts_with_gaps=sum(f in ("gaps", "gaps_behind") for f in flags),
+        accounts_behind=sum(f in ("behind", "gaps_behind") for f in flags),
+    )
 
 
 @router.get("/books/{book_id}/versions/{seq}/accounts")
 def accounts_table(workbook: Version) -> AccountsTable:
     return AccountsTable(
-        stale_after_days=STALE_AFTER_DAYS,
         accounts=account_stats(
-            workbook.accounts,
-            workbook.holdings,
-            today=workbook.end_date,
-            never_stale=workbook.trade_only,
+            workbook.accounts, workbook.holdings, workbook.coverage, workbook.end_date
         ),
+    )
+
+
+@router.get("/books/{book_id}/versions/{seq}/coverage")
+def coverage_table(workbook: Version) -> CoverageTable:
+    return CoverageTable(
+        end_date=workbook.end_date,
+        accounts=[
+            AccountCoverage(
+                id=account_id,
+                uid=workbook.coverage_uids[account_id],
+                covered_from=first_covered(blocks),
+                covered_through=covered_through(blocks),
+                assumed=any(b.assumed for b in blocks),
+                blocks=[
+                    CoverageBlock(
+                        start=b.start, end=b.end, update=b.update, vintage=b.vintage,
+                        assumed=b.assumed,
+                    )
+                    for b in blocks
+                ],
+                gaps=[CoverageGap(start=g.start, end=g.end, days=g.days) for g in gaps(blocks)],
+            )
+            for account_id, blocks in workbook.coverage.items()
+        ],
     )
 
 
@@ -153,7 +190,44 @@ def monthly_diff_chart(workbook: Version, year: int) -> Response:
 def account_line_chart(workbook: Version, account: str = "total", smooth: bool = True) -> Response:
     if account not in workbook.accounts.merged_balances.columns:
         raise HTTPException(422, f"Unknown account: {account}")
-    return figure_response(plot_line_chart_account_plotly(workbook.accounts, account, smooth=smooth))
+    return figure_response(
+        plot_line_chart_account_plotly(
+            workbook.accounts, account, smooth=smooth,
+            uncovered=_uncovered(workbook, account),
+        )
+    )
+
+
+def _uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
+    """Uncovered ranges of one account, or for "total" the union over active accounts."""
+    if account != "total":
+        return uncovered_ranges(workbook.coverage.get(account, []), workbook.end_date)
+    ranges = [
+        g
+        for acc in workbook.accounts.values()
+        if acc.status == "Active"
+        for g in uncovered_ranges(workbook.coverage.get(acc.account_id, []), workbook.end_date)
+    ]
+    merged: list[Gap] = []
+    for g in sorted(ranges, key=lambda g: g.start):
+        if merged and g.start <= merged[-1].end + timedelta(days=1):
+            if g.end > merged[-1].end:
+                merged[-1] = Gap(merged[-1].start, g.end)
+        else:
+            merged.append(g)
+    return merged
+
+
+@router.get("/books/{book_id}/versions/{seq}/charts/account-coverage")
+def account_coverage_chart(workbook: Version, account: str) -> Response:
+    _check_account(workbook, account)
+    blocks = workbook.coverage.get(account, [])
+    return figure_response(plot_account_coverage(blocks, workbook.end_date, account))
+
+
+@router.get("/books/{book_id}/versions/{seq}/charts/coverage")
+def coverage_chart(workbook: Version) -> Response:
+    return figure_response(plot_coverage(workbook.coverage, workbook.end_date))
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/account-flows")

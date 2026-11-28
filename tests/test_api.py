@@ -75,7 +75,8 @@ class DemoWorkbookTests(unittest.TestCase):
         response = self.client.get(f"{self.base}/accounts")
         self.assertEqual(response.status_code, 200, response.text)
         table = response.json()
-        self.assertEqual(table["stale_after_days"], 60)
+        self.assertNotIn("stale_after_days", table)
+        self.assertIn("covered_through", table["accounts"][0])
         self.assertEqual(
             [row["id"] for row in table["accounts"]], [a["id"] for a in self.meta["accounts"]]
         )

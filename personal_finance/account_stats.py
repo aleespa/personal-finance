@@ -12,29 +12,28 @@ from typing import Optional
 import pandas as pd
 
 from personal_finance.account import AccountList
+from personal_finance.books.content import BlockRecord
+from personal_finance.books.coverage import covered_through, gaps
 
 HOLDINGS = "Holdings"
-
-# An active account with no entry for longer than this is flagged as stale:
-# its "current" balance is just its last recorded one carried forward.
-STALE_AFTER_DAYS = 60
-
 
 def account_stats(
     accounts: AccountList,
     holdings: Optional[pd.DataFrame] = None,
-    today: Optional[date] = None,
-    never_stale: frozenset[str] = frozenset(),
+    coverage: Optional[dict[str, list[BlockRecord]]] = None,
+    end_date: Optional[date] = None,
 ) -> list[dict]:
     """One dict of facts per account, in workbook order.
 
     ``holdings`` is the validated Holdings sheet (``create_holdings``); its
-    trades are the Holdings account's entries. ``today`` decides staleness;
-    accounts in ``never_stale`` (trade-only ones) are never flagged.
+    trades are the Holdings account's entries. ``coverage`` maps account ids
+    to their blocks; an active account is flagged when it has gaps or its
+    covered-through date is before ``end_date`` (default: the last balance date).
     """
-    today = pd.Timestamp(today or date.today()).normalize()
+    coverage = coverage or {}
     mb = accounts.merged_balances
     end = mb.index.max()
+    end_day = end_date or end.date()
     latest = mb.drop(columns="total").iloc[-1]
     assets = float(latest.clip(lower=0).sum())
 
@@ -45,7 +44,7 @@ def account_stats(
             entries = _holdings_entries(holdings, daily)
         else:
             entries = recorded_entries(acc.transactions)
-        rows.append(_stats(acc, entries, daily, end, today, assets, acc.account_id in never_stale))
+        rows.append(_stats(acc, entries, daily, end, end_day, assets, coverage.get(acc.account_id, [])))
     return rows
 
 
@@ -76,7 +75,8 @@ def _holdings_entries(holdings: Optional[pd.DataFrame], daily: pd.Series) -> pd.
 
 
 def _stats(
-    acc, entries: pd.DataFrame, daily: pd.Series, end, today, assets: float, never_stale: bool = False
+    acc, entries: pd.DataFrame, daily: pd.Series, end, end_day: date, assets: float,
+    blocks: list[BlockRecord],
 ) -> dict:
     is_holdings = acc.account_id == HOLDINGS
     balance = float(daily.iloc[-1])
@@ -84,13 +84,14 @@ def _stats(
     last = entries["date"].max() if len(entries) else None
     closed = acc.closed_date
 
-    days_since_update = None if is_holdings or last is None else int((today - last).days)
-    stale = (
-        acc.status == "Active"
-        and not never_stale
-        and days_since_update is not None
-        and days_since_update > STALE_AFTER_DAYS
-    )
+    through = None if is_holdings else covered_through(blocks)
+    found = [] if is_holdings else gaps(blocks)
+    flag = None
+    if acc.status == "Active" and through is not None:
+        behind = through < end_day
+        flag = {(True, True): "gaps_behind", (True, False): "gaps", (False, True): "behind"}.get(
+            (bool(found), behind)
+        )
 
     steps = entries["change"]
     lowest = entries.loc[entries["balance"].idxmin()] if len(entries) else None
@@ -129,8 +130,11 @@ def _stats(
         "age_years": (lifetime_end - first).days / 365.25 if first is not None else None,
         "entries": len(entries),
         "entries_per_month": len(entries) / active_months if active_months else None,
-        "days_since_update": days_since_update,
-        "stale": stale,
+        "covered_through": through,
+        "gaps": len(found),
+        "gap_days": sum(g.days for g in found),
+        "assumed": any(b.assumed for b in blocks),
+        "flag": flag,
         # Weekly balances over the last year, for the sparkline.
         "trend": [round(float(v), 2) for v in year.resample("W").last()],
     }

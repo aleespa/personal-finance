@@ -6,7 +6,8 @@ from uuid import UUID
 import pandas as pd
 
 from personal_finance.account import AccountList
-from personal_finance.books.content import BookContent
+from personal_finance.books.content import BlockRecord, BookContent
+from personal_finance.books.coverage import account_blocks
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.data import create_accounts, create_holdings
 from personal_finance.figures.monthly_bars import prepare_monthly_diff
@@ -23,6 +24,10 @@ class LoadedVersion:
     as_of: date | None = None  # the update's date; end_date can be later
     account_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid
     trade_only: frozenset[str] = frozenset()  # accounts whose entries all have trades
+    # Account id -> its coverage blocks, for every account in the content (also those
+    # left out of the dashboard for lack of entries); never includes Holdings.
+    coverage: dict[str, list[BlockRecord]] = field(default_factory=dict)
+    coverage_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid, same keys
 
 
 def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
@@ -47,4 +52,6 @@ def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) ->
     return LoadedVersion(
         book_id, seq, end_date, accounts, holdings, year_data, as_of,
         {a.account_id: a.account_uid for a in built}, trade_only,
+        {a.account_id: account_blocks(content.blocks, a.account_uid) for a in content.accounts},
+        {a.account_id: a.account_uid for a in content.accounts},
     )

@@ -1,10 +1,12 @@
 import unittest
+import uuid
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
 
-from personal_finance.account_stats import STALE_AFTER_DAYS, account_stats
+from personal_finance.account_stats import account_stats
+from personal_finance.books.content import BlockRecord
 from personal_finance.data import create_accounts, create_holdings, read_workbook
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
@@ -39,10 +41,28 @@ def sheets():
     }
 
 
-def stats(today=date(2025, 7, 11)):
+UID = uuid.uuid4()
+
+
+def blk(start, end, assumed=False):
+    return BlockRecord(UID, date.fromisoformat(start), date.fromisoformat(end), assumed)
+
+
+def coverage(**overrides):
+    base = {
+        "Main": [blk("2025-01-01", "2025-07-01")],
+        "Card": [blk("2025-01-01", "2025-07-01")],
+        "Old": [blk("2025-01-01", "2025-03-01")],
+    }
+    base.update(overrides)
+    return base
+
+
+def stats(end_date=date(2025, 7, 1), cov=None):
     accounts = create_accounts(sheets())
     accounts.calculate_balances()
-    return {row["id"]: row for row in account_stats(accounts, today=today)}
+    cov = coverage() if cov is None else cov
+    return {row["id"]: row for row in account_stats(accounts, coverage=cov, end_date=end_date)}
 
 
 class AccountStatsTests(unittest.TestCase):
@@ -78,18 +98,31 @@ class AccountStatsTests(unittest.TestCase):
         self.assertIsNone(rows["Card"]["account_number"])
         self.assertEqual(rows["Old"]["account_number"], "0099")
 
-    def test_staleness(self):
-        fresh = stats(today=date(2025, 7, 11))
-        self.assertEqual(fresh["Main"]["days_since_update"], 40)
-        self.assertFalse(fresh["Main"]["stale"])
+    def test_stats_flags(self):
+        rows = stats(cov=coverage(
+            Main=[blk("2025-01-01", "2025-03-31"), blk("2025-05-01", "2025-07-01")],  # gap only
+            Card=[blk("2025-01-01", "2025-06-30")],  # behind only
+            Old=[blk("2025-01-01", "2025-03-01"), blk("2025-03-11", "2025-03-20", assumed=True)],
+        ))
+        main = rows["Main"]
+        self.assertEqual((main["gaps"], main["gap_days"], main["flag"]), (1, 30, "gaps"))
+        self.assertEqual(main["covered_through"], date(2025, 7, 1))
+        self.assertFalse(main["assumed"])
+        card = rows["Card"]
+        self.assertEqual((card["gaps"], card["flag"], card["covered_through"]), (0, "behind", date(2025, 6, 30)))
+        # Closed accounts are never flagged, but still report their facts.
+        old = rows["Old"]
+        self.assertEqual((old["gaps"], old["gap_days"], old["flag"]), (1, 9, None))
+        self.assertTrue(old["assumed"])
+        both = stats(cov=coverage(Main=[
+            blk("2025-01-01", "2025-02-01"), blk("2025-03-01", "2025-06-01")]))["Main"]
+        self.assertEqual(both["flag"], "gaps_behind")
+        self.assertIsNone(stats()["Main"]["flag"])
 
-        later = stats(today=date(2025, 9, 1))
-        self.assertEqual(later["Main"]["days_since_update"], 92)
-        self.assertGreater(later["Main"]["days_since_update"], STALE_AFTER_DAYS)
-        self.assertTrue(later["Main"]["stale"])
-        # A closed account doesn't need updating.
-        self.assertEqual(later["Old"]["status"], "Closed")
-        self.assertFalse(later["Old"]["stale"])
+    def test_account_without_blocks_has_no_coverage_facts(self):
+        main = stats(cov=coverage(Main=[]))["Main"]
+        self.assertIsNone(main["covered_through"])
+        self.assertEqual((main["gaps"], main["gap_days"], main["flag"]), (0, 0, None))
 
     def test_closed_account_age_stops_at_closing(self):
         old = stats()["Old"]
@@ -99,7 +132,7 @@ class AccountStatsTests(unittest.TestCase):
 
 
 class HoldingsRowTests(unittest.TestCase):
-    def test_holdings_entries_are_trades_and_never_stale(self):
+    def test_holdings_entries_are_trades_and_unflagged(self):
         workbook = read_workbook(Path("data/demo_data.xlsx"))
         accounts = create_accounts(workbook)
         holdings = create_holdings(workbook)
@@ -107,23 +140,9 @@ class HoldingsRowTests(unittest.TestCase):
         row = {r["id"]: r for r in account_stats(accounts, holdings)}["Holdings"]
         self.assertEqual(row["entries"], len(holdings))
         self.assertEqual(row["first_entry"], holdings["date"].min().date())
-        self.assertIsNone(row["days_since_update"])
-        self.assertFalse(row["stale"])
+        self.assertIsNone(row["covered_through"])
+        self.assertIsNone(row["flag"])
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class NeverStaleTests(unittest.TestCase):
-    def test_trade_only_account_never_stale(self):
-        accounts = create_accounts(sheets())
-        accounts.calculate_balances()
-        later = date(2026, 1, 1)
-        plain = {r["id"]: r for r in account_stats(accounts, today=later)}
-        exempt = {
-            r["id"]: r
-            for r in account_stats(accounts, today=later, never_stale=frozenset({"Main"}))
-        }
-        self.assertTrue(plain["Main"]["stale"])
-        self.assertFalse(exempt["Main"]["stale"])

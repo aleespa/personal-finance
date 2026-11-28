@@ -7,7 +7,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
-from personal_finance.books.content import BookContent
+from personal_finance.books.content import AccountRecord, BlockRecord, BookContent
 from personal_finance.books.repository import BookRepository
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
@@ -18,6 +18,73 @@ from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 from tests.test_api import workbook_bytes
 
 MISSING = "00000000-0000-0000-0000-000000000000"
+
+
+class CoverageApiTests(unittest.TestCase):
+    """Book with a gap, a trailing "behind" stretch and an account without entries."""
+
+    @classmethod
+    def setUpClass(cls):
+        reset_database().dispose()
+        cls.app = create_app(frontend_dir=None, database_url=test_database_url())
+        cls.client = TestClient(cls.app)
+        cls.addClassCleanup(cls.app.state.books.engine.dispose)
+        book = cls.client.post("/api/books", json={"name": "Cov"}).json()["id"]
+        repo = cls.app.state.books
+        seed = content_from_workbook(simple_sheets()).content
+        repo.apply_update(uuid.UUID(book), "seed", "s", seed, as_of=date(2025, 3, 31))
+        cls.uid = seed.accounts[0].account_uid
+        cls.empty_uid = uuid.uuid4()
+        extra = BookContent(
+            [AccountRecord(cls.empty_uid, "Empty", None, None, "Current", "GBP", None, None, 1)],
+            [], {}, [BlockRecord(cls.uid, date(2025, 3, 11), date(2025, 3, 20))],
+        )
+        repo.apply_update(uuid.UUID(book), "manual", "x", extra, as_of=date(2025, 3, 31))
+        cls.base = f"/api/books/{book}/versions/2"
+
+    def test_coverage_endpoint_shape(self):
+        data = self.client.get(f"{self.base}/coverage").json()
+        self.assertEqual(data["end_date"], "2025-03-31")
+        self.assertEqual([a["id"] for a in data["accounts"]], ["Bank A", "Empty"])
+        bank, empty = data["accounts"]
+        self.assertEqual(bank["uid"], str(self.uid))
+        self.assertEqual((bank["covered_from"], bank["covered_through"]), ("2025-01-01", "2025-03-20"))
+        self.assertEqual([(b["start"], b["end"]) for b in bank["blocks"]],
+                         [("2025-01-01", "2025-03-01"), ("2025-03-11", "2025-03-20")])
+        self.assertEqual(set(bank["blocks"][0]), {"start", "end", "update", "vintage", "assumed"})
+        self.assertEqual(bank["blocks"][1]["update"], 2)
+        self.assertEqual(bank["gaps"], [{"start": "2025-03-02", "end": "2025-03-10", "days": 9}])
+        self.assertEqual(empty["uid"], str(self.empty_uid))
+        self.assertEqual((empty["blocks"], empty["gaps"], empty["covered_through"]), ([], [], None))
+
+    def test_summary_coverage_counts(self):
+        summary = self.client.get(f"{self.base}/summary").json()
+        self.assertEqual((summary["accounts_with_gaps"], summary["accounts_behind"]), (1, 1))
+        row = self.client.get(f"{self.base}/accounts").json()["accounts"][0]
+        self.assertEqual((row["flag"], row["gaps"], row["gap_days"]), ("gaps_behind", 1, 9))
+
+    def test_account_line_shades_uncovered(self):
+        for account in ["Bank A", "total"]:
+            with self.subTest(account=account):
+                fig = self.client.get(
+                    f"{self.base}/charts/account-line", params={"account": account}
+                ).json()
+                shapes = fig["layout"]["shapes"]
+                self.assertEqual(
+                    [(s["x0"][:10], s["x1"][:10]) for s in shapes],
+                    [("2025-03-02", "2025-03-11"), ("2025-03-21", "2025-04-01")],
+                )
+                self.assertTrue(all(s["type"] == "rect" and s["opacity"] == 0.12 for s in shapes))
+                self.assertTrue(all(s["yref"] == "paper" for s in shapes))
+
+    def test_coverage_charts(self):
+        one = self.client.get(f"{self.base}/charts/account-coverage", params={"account": "Bank A"})
+        self.assertEqual(one.status_code, 200, one.text)
+        self.assertEqual(
+            self.client.get(f"{self.base}/charts/account-coverage", params={"account": "x"}).status_code,
+            422,
+        )
+        self.assertEqual(self.client.get(f"{self.base}/charts/coverage").status_code, 200)
 
 
 class BooksApiTests(unittest.TestCase):
