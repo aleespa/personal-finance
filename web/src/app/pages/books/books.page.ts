@@ -1,5 +1,13 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -36,7 +44,14 @@ export class BooksPage {
   protected readonly renaming = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
 
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+
   constructor() {
+    effect(() => {
+      const input = this.renameInput()?.nativeElement;
+      input?.focus();
+      input?.select();
+    });
     this.api.listBooks().subscribe({
       next: (books) => this.books.set(books),
       error: (error: unknown) => {
@@ -46,9 +61,13 @@ export class BooksPage {
     });
   }
 
-  protected open(book: BookInfo): void {
+  protected link(book: BookInfo): string {
     const page = book.latest_update === null ? 'history' : 'overview';
-    void this.router.navigateByUrl(`/books/${book.id}/${page}`);
+    return `/books/${book.id}/${page}`;
+  }
+
+  protected open(book: BookInfo): void {
+    void this.router.navigateByUrl(this.link(book));
   }
 
   protected startRename(book: BookInfo): void {
@@ -56,11 +75,15 @@ export class BooksPage {
   }
 
   protected rename(book: BookInfo, value: string): void {
+    if (this.renaming() !== book.id) {
+      return;
+    }
     const name = value.trim();
     this.renaming.set(null);
     if (!name || name === book.name) {
       return;
     }
+    this.error.set(null);
     this.api.renameBook(book.id, name).subscribe({
       next: (updated) =>
         this.books.update((books) => books?.map((b) => (b.id === updated.id ? updated : b))),
@@ -83,6 +106,7 @@ export class BooksPage {
         if (confirmed !== true) {
           return;
         }
+        this.error.set(null);
         this.api.deleteBook(book.id).subscribe({
           next: () => this.books.update((books) => books?.filter((b) => b.id !== book.id)),
           error: (error: unknown) => this.error.set(errorMessage(error) ?? 'Could not delete.'),

@@ -86,4 +86,57 @@ describe('BooksPage', () => {
 
     expect(element.querySelectorAll('tr.book-row').length).toBe(1);
   });
+
+  describe('rename', () => {
+    async function startRename() {
+      const fixture = await setup();
+      const element = fixture.nativeElement as HTMLElement;
+      (element.querySelector('button.rename-button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const input = element.querySelector('input.rename') as HTMLInputElement;
+      return { fixture, element, input };
+    }
+
+    it('focuses the input', async () => {
+      const { input } = await startRename();
+      expect(document.activeElement).toBe(input);
+    });
+
+    it('sends one PATCH on Enter, and none on the following blur', async () => {
+      const { fixture, input } = await startRename();
+      input.value = 'Renamed';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+      input.dispatchEvent(new Event('blur'));
+      const request = http.expectOne('/api/books/a');
+      expect(request.request.method).toBe('PATCH');
+      request.flush({ ...BOOKS[0], name: 'Renamed' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('.name')?.textContent?.trim(),
+      ).toBe('Renamed');
+    });
+
+    it('sends nothing on Escape and keeps the name', async () => {
+      const { fixture, element, input } = await startRename();
+      input.value = 'Renamed';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      input.dispatchEvent(new Event('blur'));
+      http.expectNone('/api/books/a');
+      expect(element.querySelector('.name')?.textContent?.trim()).toBe('Household');
+    });
+
+    it('saves once on blur', async () => {
+      const { fixture, input } = await startRename();
+      input.value = 'Renamed';
+      input.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      input.dispatchEvent(new Event('blur'));
+      http.expectOne('/api/books/a').flush({ ...BOOKS[0], name: 'Renamed' });
+      await fixture.whenStable();
+    });
+  });
 });

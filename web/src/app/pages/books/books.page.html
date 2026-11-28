@@ -36,6 +36,7 @@
               <td class="name">
                 @if (renaming() === book.id) {
                   <input
+                    #renameInput
                     class="rename"
                     [value]="book.name"
                     aria-label="Book name"
@@ -45,7 +46,7 @@
                     (blur)="rename(book, $any($event.target).value)"
                   />
                 } @else {
-                  {{ book.name }}
+                  <a class="name-link" [routerLink]="link(book)" (click)="$event.stopPropagation()">{{ book.name }}</a>
                 }
               </td>
               <td>{{ book.created_at | date: 'mediumDate' }}</td>
