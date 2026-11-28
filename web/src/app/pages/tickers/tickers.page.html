@@ -1,0 +1,63 @@
+<section class="tickers">
+  <header class="head">
+    <h1>Tickers</h1>
+    <button
+      matButton="filled"
+      type="button"
+      class="save"
+      [disabled]="!dirty() || saving()"
+      (click)="save()"
+    >
+      Save
+    </button>
+  </header>
+
+  @if (error(); as message) {
+    <p class="error" role="alert">
+      {{ message }}
+      @if (stale()) {
+        <button matButton type="button" class="reload" (click)="reloadStale()">Reload</button>
+      }
+    </p>
+  }
+
+  @if (list(); as data) {
+    @if (data.tickers.length === 0) {
+      <p class="empty">No tickers yet.</p>
+    } @else {
+      <table class="table">
+        <thead>
+          <tr>
+            <th>ISIN</th>
+            <th>Name</th>
+            <th>Held</th>
+            <th>Yahoo ticker</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.tickers; track row.isin) {
+            <tr class="ticker-row">
+              <td class="isin">{{ row.isin }}</td>
+              <td>{{ row.name }}</td>
+              <td class="held">{{ row.held ? 'Yes' : 'No' }}</td>
+              <td>
+                <input
+                  class="ticker"
+                  type="text"
+                  [attr.aria-label]="'Yahoo ticker for ' + row.isin"
+                  [value]="value(row)"
+                  (input)="edit(row, $any($event.target).value)"
+                />
+                @if (missing(row)) {
+                  <span class="warning">
+                    <mat-icon>warning</mat-icon>Prices will fall back to the cost basis.
+                  </span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</section>
