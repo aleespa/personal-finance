@@ -44,13 +44,13 @@ describe('bookResolver', () => {
 
   afterEach(() => http.verify());
 
-  function resolve(v?: string) {
+  function resolve(v?: string, page = 'overview') {
     const route = {
       params: { bookId: 'abc' },
       queryParams: v ? { v } : {},
     } as unknown as ActivatedRouteSnapshot;
     const state = {
-      url: v ? `/books/abc/overview?v=${v}` : '/books/abc/overview',
+      url: v ? `/books/abc/${page}?v=${v}` : `/books/abc/${page}`,
     } as RouterStateSnapshot;
     let result: unknown = 'pending';
     TestBed.runInInjectionContext(() =>
@@ -115,5 +115,32 @@ describe('bookResolver', () => {
     expect(books.book()).toEqual(old);
     http.expectOne('/api/books/abc/versions/3/meta').flush(META);
     expect(books.book()).toEqual(BOOK);
+  });
+
+  function unbuildable() {
+    http.expectOne('/api/books/abc').flush(BOOK);
+    http
+      .expectOne('/api/books/abc/versions/3/meta')
+      .flush({ detail: 'No account has entries yet.' }, { status: 409, statusText: 'Conflict' });
+  }
+
+  it('opens History when the latest version cannot be built', () => {
+    const result = resolve();
+    unbuildable();
+    const value = result();
+    expect(value instanceof RedirectCommand).toBe(true);
+    expect(String((value as RedirectCommand).redirectTo)).toBe('/books/abc/history');
+  });
+
+  it('stays on a Manage page when the latest version cannot be built', () => {
+    for (const page of ['manage/accounts', 'manage/accounts/u1/entries', 'manage/tickers']) {
+      const result = resolve(undefined, page);
+      unbuildable();
+      const books = TestBed.inject(BookService);
+      expect(result()).toBe(true);
+      expect(books.book()).toEqual(BOOK);
+      expect(books.meta()).toBeNull();
+      expect(books.loadError()).toBe('No account has entries yet.');
+    }
   });
 });

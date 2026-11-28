@@ -12,7 +12,8 @@ import { BookService } from './book.service';
  * the book's pages render. A version that no longer exists (409) falls back to
  * the same page without `v`. Any other failure to load the version (other
  * than a 404, which means the Book is gone) opens the Book's History with the
- * reason, so the user is never left on a spinner.
+ * reason, so the user is never left on a spinner. The Manage pages need no
+ * version, so they open anyway (with `meta` null and `loadError` set).
  */
 export const bookResolver: ResolveFn<boolean | RedirectCommand> = (route, state) => {
   const api = inject(ApiService);
@@ -61,10 +62,12 @@ export const bookResolver: ResolveFn<boolean | RedirectCommand> = (route, state)
           books.book.set(book);
           books.meta.set(null);
           books.loadError.set(errorMessage(error));
+          const path = state.url.split(/[?#]/)[0];
           const history = `/books/${id}/history`;
-          const onHistory = state.url.split(/[?#]/)[0] === history;
+          // History shows the reason; the Manage pages edit the Book and need no version.
+          const stay = path === history || path.startsWith(`/books/${id}/manage/`);
           return of<boolean | RedirectCommand>(
-            onHistory ? true : new RedirectCommand(router.parseUrl(history)),
+            stay ? true : new RedirectCommand(router.parseUrl(history)),
           );
         }),
       );
