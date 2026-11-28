@@ -153,7 +153,7 @@ Phase 4.)*
 - **Account detail:** a coverage timeline with one bar per block, coloured by vintage
   (newest darkest, with a legend of update dates), gaps marked in a warning colour, and
   hover showing a block's dates and vintage.
-- **Overview:** a compact coverage strip with one row per account, showing blocks and
+- **Coverage page** (see Navigation): a coverage strip with one row per account, showing blocks and
   gaps across the whole history. It shows the Book's completeness at a glance.
 - **Balance charts:** uncovered periods, both gaps and the time after an account's
   covered-through date, are marked: the line is drawn dashed or greyed, with shading on
@@ -169,6 +169,34 @@ system.)*
   covered to 30 Nov 2026 (+1 block)".
 - Viewing an earlier version shows that version's blocks and gaps.
 - Undo removes the latest update's blocks and restores any it trimmed.
+
+### Navigation: a hierarchical side menu (user request)
+
+The top tabs and the "Manage" dropdown are replaced by a menu down the left-hand side,
+organised as a hierarchy:
+
+- **Books:** the list of Books.
+- **The open Book**, shown under its name, when a Book is open:
+  - **Dashboard:** Overview, Accounts, Investments (only when the version has
+    holdings), Transactions;
+  - **Coverage:** the coverage overview for all accounts (see below);
+  - **History;**
+  - **Manage**, only on the latest version: Accounts, Tickers.
+
+Behaviour:
+
+- The current page is highlighted, and its group is expanded.
+- Links keep the chosen version (`?v=`), as the tabs did.
+- The top toolbar keeps the app name, the version picker and the theme toggle. The
+  read-only banner for past versions stays above the content.
+- On narrow screens the menu collapses behind a menu button.
+
+*(Claude's calls:)*
+
+- **Layout:** Material's sidenav component, with nested lists and expandable groups.
+- **A Coverage page:** the Overview coverage strip from "Dashboard" moves to its own
+  page, which shows every account's blocks and gaps. The Overview keeps a one-line
+  summary ("2 accounts have gaps"), linking to it.
 
 ## Existing Books
 
