@@ -45,3 +45,8 @@ class BookContent:
     accounts: list[AccountRecord]
     entries: list[EntryRecord]
     tickers: dict[str, str]  # ISIN -> YF name
+
+
+def entry_sort_key(position: int, date: datetime, transaction_number: float | None, row_id: float):
+    """Order of a Book's entries: account position, date, transaction number (unnumbered last), row id."""
+    return (position, date, transaction_number is None, transaction_number or 0.0, row_id)

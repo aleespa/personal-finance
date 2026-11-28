@@ -10,6 +10,7 @@ from personal_finance.books.content import (
     BookContent,
     EntryRecord,
     TradeDetails,
+    entry_sort_key,
 )
 from personal_finance.db import tables
 
@@ -296,9 +297,8 @@ class BookRepository:
         ]
         position = {a.account_uid: a.position for _, a in accounts}
         rows = conn.execute(sa.select(ent).where(visible(ent))).all()
-        rows.sort(key=lambda r: (
-            position.get(r.account_uid, len(position)), r.date,
-            r.transaction_number is None, r.transaction_number or 0.0, r.id,
+        rows.sort(key=lambda r: entry_sort_key(
+            position.get(r.account_uid, len(position)), r.date, r.transaction_number, r.id,
         ))
         entries = [
             (r.id, EntryRecord(
