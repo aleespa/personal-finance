@@ -77,9 +77,13 @@ export class ManageAccountsPage {
     this.openForm({ bookId: this.bookId, base: this.base, account });
   }
 
+  /** Escape or a click outside would drop the typed fields, so only Cancel closes the form. */
   private openForm(data: AccountFormData): void {
     this.dialog
-      .open<AccountFormDialog, AccountFormData, true | 'reload'>(AccountFormDialog, { data })
+      .open<AccountFormDialog, AccountFormData, true | 'reload'>(AccountFormDialog, {
+        data,
+        disableClose: true,
+      })
       .afterClosed()
       .subscribe((result) => {
         if (result) {
@@ -116,6 +120,7 @@ export class ManageAccountsPage {
     this.dialog
       .open<CloseAccountDialog, unknown, CloseAccountResult>(CloseAccountDialog, {
         data: { account },
+        disableClose: true,
       })
       .afterClosed()
       .subscribe((result) => {

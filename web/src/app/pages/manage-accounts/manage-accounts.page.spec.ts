@@ -135,6 +135,33 @@ describe('ManageAccountsPage', () => {
     http.expectOne('/api/books/a/accounts').flush(LIST);
   });
 
+  it('keeps the dialogs open on Escape and a backdrop click; Cancel closes them', async () => {
+    const fixture = await setup();
+    const escape = () =>
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+      );
+    const backdrop = () =>
+      (overlay().querySelector('.cdk-overlay-backdrop') as HTMLElement | null)?.click();
+    const cancel = () =>
+      Array.from(overlay().querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === 'Cancel')
+        ?.click();
+
+    for (const opener of ['button.add', 'button.toggle-closed']) {
+      (fixture.nativeElement.querySelector(opener) as HTMLButtonElement).click();
+      await settle(fixture);
+      expect(overlay().querySelector('mat-dialog-container')).not.toBeNull();
+      escape();
+      backdrop();
+      await new Promise((resolve) => setTimeout(resolve, 200)); // a dialog closes asynchronously
+      await settle(fixture);
+      expect(overlay().querySelector('mat-dialog-container')).not.toBeNull();
+      cancel();
+      await vi.waitFor(() => expect(overlay().querySelector('mat-dialog-container')).toBeNull());
+    }
+  });
+
   it('shows a 422 message under the matching field', async () => {
     const fixture = await setup();
     (fixture.nativeElement.querySelector('button.add') as HTMLButtonElement).click();
