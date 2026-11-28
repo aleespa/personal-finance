@@ -12,6 +12,7 @@ from personal_finance.books.repository import (
     Closures,
     InvalidClosure,
     NotLatestUpdate,
+    StaleUpdate,
     VersionNotFound,
 )
 from personal_finance.books.seed import content_from_workbook
@@ -238,6 +239,34 @@ class TestBookRepository(unittest.TestCase):
                     sa.select(sa.func.count()).select_from(table).where(table.c.book_id == book.id)
                 ).scalar()
                 self.assertEqual(n, 0, table.name)
+
+
+    def test_load_rows_matches_load_content(self):
+        book, _ = self.seeded()
+        rows = self.repo.load_rows(book.id)
+        content = self.repo.load_content(book.id, 1)
+        self.assertEqual(rows.seq, 1)
+        self.assertEqual([r for _, r in rows.entries], content.entries)
+        self.assertEqual([r for _, r in rows.accounts], content.accounts)
+        self.assertEqual({i: y for _, i, y in rows.tickers}, content.tickers)
+        self.assertEqual(len({i for i, _ in rows.entries}), len(rows.entries))
+
+    def test_load_rows_of_empty_book(self):
+        rows = self.repo.load_rows(self.repo.create_book("Empty").id)
+        self.assertEqual((rows.seq, rows.accounts, rows.entries, rows.tickers), (None, [], [], []))
+
+    def test_stale_expected_latest_writes_nothing(self):
+        book, _ = self.seeded()
+        with self.assertRaises(StaleUpdate):
+            self.repo.apply_update(book.id, "manual edit", "x", EMPTY, expected_latest=99)
+        self.assertEqual(len(self.repo.list_updates(book.id)), 1)
+
+    def test_expected_latest_none_for_empty_book(self):
+        empty = self.repo.create_book("Empty")
+        self.assertEqual(
+            self.repo.apply_update(empty.id, "account change", "x", EMPTY, expected_latest=None).seq, 1)
+        with self.assertRaises(StaleUpdate):
+            self.repo.apply_update(empty.id, "account change", "x", EMPTY, expected_latest=None)
 
 
 if __name__ == "__main__":

@@ -30,6 +30,13 @@ class InvalidClosure(ValueError):
     pass
 
 
+class StaleUpdate(Exception):
+    pass
+
+
+ANY_LATEST = object()
+
+
 @dataclass(frozen=True)
 class BookRow:
     id: UUID
@@ -56,6 +63,15 @@ class Closures:
     accounts: list[int] = field(default_factory=list)
     entries: list[int] = field(default_factory=list)
     tickers: list[int] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BookRows:
+    """The open rows of a Book's latest update, each with its row id."""
+    seq: int | None
+    accounts: list[tuple[int, AccountRecord]]
+    entries: list[tuple[int, EntryRecord]]
+    tickers: list[tuple[int, str, str]]  # row id, isin, yf_name
 
 
 _BOOK_COLUMNS = [
@@ -136,9 +152,14 @@ class BookRepository:
         close: Closures = Closures(),
         as_of: date | None = None,
         file: tuple[str, bytes] | None = None,
+        expected_latest: int | None | object = ANY_LATEST,
     ) -> UpdateRow:
         with self.engine.begin() as conn:
             self._lock_book(conn, book_id)
+            if expected_latest is not ANY_LATEST:
+                latest = self._latest_seq(conn, book_id)
+                if latest != expected_latest:
+                    raise StaleUpdate(f"Latest update is {latest}, expected {expected_latest}")
             seq = (
                 conn.execute(
                     sa.select(sa.func.coalesce(sa.func.max(tables.updates.c.seq), 0))
@@ -231,40 +252,71 @@ class BookRepository:
                     sa.or_(table.c.valid_to.is_(None), table.c.valid_to > seq),
                 )
 
-            acc, ent, tic = tables.accounts, tables.entries, tables.tickers
-            accounts = [
-                AccountRecord(
-                    account_uid=r.account_uid, account_id=r.account_id, bank=r.bank,
-                    account_number=r.account_number, type=r.type, currency=r.currency,
-                    status=r.status, closed_date=r.closed_date, position=r.position,
+            accounts, entries, tickers = self._read_rows(conn, book_id, visible)
+        return BookContent(
+            accounts=[a for _, a in accounts],
+            entries=[e for _, e in entries],
+            tickers={isin: yf for _, isin, yf in tickers},
+        )
+
+    def load_rows(self, book_id: UUID) -> BookRows:
+        with self.engine.connect() as conn:
+            self._require_book(conn, book_id)
+            seq = self._latest_seq(conn, book_id)
+            if seq is None:
+                return BookRows(seq=None, accounts=[], entries=[], tickers=[])
+
+            def visible(table):
+                return sa.and_(
+                    table.c.book_id == book_id,
+                    table.c.valid_from <= seq,
+                    table.c.valid_to.is_(None),
                 )
-                for r in conn.execute(sa.select(acc).where(visible(acc)).order_by(acc.c.position, acc.c.id))
-            ]
-            position = {a.account_uid: a.position for a in accounts}
-            rows = conn.execute(sa.select(ent).where(visible(ent))).all()
-            rows.sort(key=lambda r: (
-                position.get(r.account_uid, len(position)), r.date,
-                r.transaction_number is None, r.transaction_number or 0.0, r.id,
-            ))
-            entries = [
-                EntryRecord(
-                    account_uid=r.account_uid, date=r.date, balance=r.balance,
-                    transaction_number=r.transaction_number, description=r.description,
-                    amount=r.amount, external_id=r.external_id, raw=r.raw,
-                    trade=None if r.trade_isin is None else TradeDetails(
-                        isin=r.trade_isin, name=r.trade_name, type=r.trade_type,
-                        shares=r.trade_shares, price=r.trade_price, amount=r.trade_amount,
-                    ),
-                )
-                for r in rows
-            ]
-            tickers = {
-                r.isin: r.yf_name
-                for r in conn.execute(sa.select(tic).where(visible(tic)).order_by(tic.c.id))
-            }
-        return BookContent(accounts=accounts, entries=entries, tickers=tickers)
+
+            accounts, entries, tickers = self._read_rows(conn, book_id, visible)
+        return BookRows(seq=seq, accounts=accounts, entries=entries, tickers=tickers)
 
     # Helpers
+
+    def _latest_seq(self, conn, book_id: UUID) -> int | None:
+        return conn.execute(
+            sa.select(sa.func.max(tables.updates.c.seq))
+            .where(tables.updates.c.book_id == book_id, tables.updates.c.undone_at.is_(None))
+        ).scalar_one()
+
+    def _read_rows(self, conn, book_id: UUID, visible):
+        acc, ent, tic = tables.accounts, tables.entries, tables.tickers
+        accounts = [
+            (r.id, AccountRecord(
+                account_uid=r.account_uid, account_id=r.account_id, bank=r.bank,
+                account_number=r.account_number, type=r.type, currency=r.currency,
+                status=r.status, closed_date=r.closed_date, position=r.position,
+            ))
+            for r in conn.execute(sa.select(acc).where(visible(acc)).order_by(acc.c.position, acc.c.id))
+        ]
+        position = {a.account_uid: a.position for _, a in accounts}
+        rows = conn.execute(sa.select(ent).where(visible(ent))).all()
+        rows.sort(key=lambda r: (
+            position.get(r.account_uid, len(position)), r.date,
+            r.transaction_number is None, r.transaction_number or 0.0, r.id,
+        ))
+        entries = [
+            (r.id, EntryRecord(
+                account_uid=r.account_uid, date=r.date, balance=r.balance,
+                transaction_number=r.transaction_number, description=r.description,
+                amount=r.amount, external_id=r.external_id, raw=r.raw,
+                trade=None if r.trade_isin is None else TradeDetails(
+                    isin=r.trade_isin, name=r.trade_name, type=r.trade_type,
+                    shares=r.trade_shares, price=r.trade_price, amount=r.trade_amount,
+                ),
+            ))
+            for r in rows
+        ]
+        tickers = [
+            (r.id, r.isin, r.yf_name)
+            for r in conn.execute(sa.select(tic).where(visible(tic)).order_by(tic.c.id))
+        ]
+        return accounts, entries, tickers
 
     def _book(self, conn, book_id: UUID) -> BookRow:
         row = conn.execute(sa.select(*_BOOK_COLUMNS).where(tables.books.c.id == book_id)).one_or_none()
