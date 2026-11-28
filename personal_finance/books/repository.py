@@ -26,6 +26,10 @@ class NotLatestUpdate(Exception):
     pass
 
 
+class InvalidClosure(ValueError):
+    pass
+
+
 @dataclass(frozen=True)
 class BookRow:
     id: UUID
@@ -236,6 +240,12 @@ class BookRepository:
                 )
                 for r in conn.execute(sa.select(acc).where(visible(acc)).order_by(acc.c.position, acc.c.id))
             ]
+            position = {a.account_uid: a.position for a in accounts}
+            rows = conn.execute(sa.select(ent).where(visible(ent))).all()
+            rows.sort(key=lambda r: (
+                position.get(r.account_uid, len(position)), r.date,
+                r.transaction_number is None, r.transaction_number or 0.0, r.id,
+            ))
             entries = [
                 EntryRecord(
                     account_uid=r.account_uid, date=r.date, balance=r.balance,
@@ -246,7 +256,7 @@ class BookRepository:
                         shares=r.trade_shares, price=r.trade_price, amount=r.trade_amount,
                     ),
                 )
-                for r in conn.execute(sa.select(ent).where(visible(ent)).order_by(ent.c.id))
+                for r in rows
             ]
             tickers = {
                 r.isin: r.yf_name
@@ -295,7 +305,7 @@ class BookRepository:
             .values(valid_to=seq)
         )
         if result.rowcount != len(unique):
-            raise ValueError(f"Cannot close {table.name} rows {sorted(unique)}: not all are open in this Book")
+            raise InvalidClosure(f"Cannot close {table.name} rows {sorted(unique)}: not all are open in this Book")
 
     def _insert_content(self, conn, book_id: UUID, content: BookContent, seq: int) -> None:
         if content.accounts:

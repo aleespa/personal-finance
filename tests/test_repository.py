@@ -10,6 +10,7 @@ from personal_finance.books.repository import (
     BookNotFound,
     BookRepository,
     Closures,
+    InvalidClosure,
     NotLatestUpdate,
     VersionNotFound,
 )
@@ -94,6 +95,57 @@ class TestBookRepository(unittest.TestCase):
         self.assertEqual(len(self.entry_ids(book.id)), 2)
         self.assertEqual(self.repo.apply_update(book.id, "seed", "again", EMPTY).seq, 3)
 
+    def ids(self, table, book_id):
+        with self.engine.connect() as conn:
+            return conn.execute(
+                sa.select(table.c.id).where(table.c.book_id == book_id).order_by("id")
+            ).scalars().all()
+
+    def test_undo_reopens_closed_rows_of_every_kind(self):
+        book, content = self.seeded()
+        original = self.repo.load_content(book.id, 1)
+        close = Closures(
+            accounts=self.ids(tables.accounts, book.id),
+            entries=self.ids(tables.entries, book.id),
+            tickers=self.ids(tables.tickers, book.id),
+        )
+        self.repo.apply_update(book.id, "edit", "close all", EMPTY, close=close)
+        self.assertEqual(self.repo.load_content(book.id, 2), EMPTY)
+        self.repo.undo(book.id, 2)
+        self.repo.apply_update(book.id, "edit", "noop", EMPTY)
+        self.assertEqual(self.repo.load_content(book.id, 3), original)
+
+    def test_account_added_then_entries_closed_undo_in_steps(self):
+        book, content = self.seeded()
+        v1 = self.repo.load_content(book.id, 1)
+        extra = replace(content.accounts[0], account_uid=uuid4(), account_id="Extra", position=99)
+        new_entry = replace(content.entries[0], account_uid=extra.account_uid, balance=5.0)
+        self.repo.apply_update(book.id, "add", "a", BookContent([extra], [new_entry], {}))
+        v2 = self.repo.load_content(book.id, 2)
+        self.assertEqual(len(v2.accounts), len(v1.accounts) + 1)
+        close = Closures(
+            entries=[i for i in self.entry_ids(book.id)][-1:],
+            accounts=self.ids(tables.accounts, book.id)[-1:],
+        )
+        self.repo.apply_update(book.id, "edit", "c", EMPTY, close=close)
+        self.assertEqual(self.repo.load_content(book.id, 3), v1)
+        self.repo.undo(book.id, 3)
+        self.repo.apply_update(book.id, "edit", "noop", EMPTY)
+        self.assertEqual(self.repo.load_content(book.id, 4), v2)
+        self.repo.undo(book.id, 4)
+        self.repo.undo(book.id, 2)
+        self.assertEqual(self.repo.load_content(book.id, 1), v1)
+
+    def test_entry_order_is_independent_of_edit_history(self):
+        book, content = self.seeded()
+        before = self.repo.load_content(book.id, 1)
+        first = before.entries[0]
+        first_id = self.entry_ids(book.id)[0]
+        self.repo.apply_update(book.id, "edit", "re-add", BookContent([], [first], {}),
+                               close=Closures(entries=[first_id]))
+        after = self.repo.load_content(book.id, 2)
+        self.assertEqual(after.entries, before.entries)
+
     def test_only_latest_can_be_undone(self):
         book, _ = self.seeded()
         self.repo.apply_update(book.id, "edit", "e", EMPTY)
@@ -169,7 +221,7 @@ class TestBookRepository(unittest.TestCase):
 
     def test_failed_update_rolls_back(self):
         book, content = self.seeded()
-        with self.assertRaises(ValueError):
+        with self.assertRaises(InvalidClosure):
             self.repo.apply_update(book.id, "edit", "e", content, close=Closures(entries=[-1]))
         self.assertEqual(len(self.repo.list_updates(book.id)), 1)
         self.assertEqual(len(self.repo.load_content(book.id, 1).entries), 2)
