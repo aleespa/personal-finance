@@ -82,6 +82,24 @@ class EditApiTests(unittest.TestCase):
         self.assertEqual((third.status_code, third.json()["detail"]), (409, STALE))
         self.assertEqual(len(self.client.get(f"/api/books/{book}/updates").json()), 2)
 
+    def test_stale_request_is_409_even_if_also_invalid(self):
+        book = self.new_book()
+        self.add_account(book)
+        self.add_account(book, ACC2, base=1)
+        r = self.client.post(f"/api/books/{book}/accounts", json={"base_update": 1, "account": ACC2})
+        self.assertEqual((r.status_code, r.json()["detail"]), (409, STALE))
+        uid = self.uid(book)
+        r = self.client.delete(f"/api/books/{book}/accounts/{uid}", params={"base_update": 1})
+        self.assertEqual((r.status_code, r.json()["detail"]), (409, STALE))
+        self.assertEqual(len(self.client.get(f"/api/books/{book}/updates").json()), 2)
+
+    def test_aware_entry_date_is_422(self):
+        book, uid = self.book_with_entries()
+        r = self.put_entries(book, uid, 2, [{"date": "2025-03-31T00:00:00Z", "balance": 1.0}])
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"][0]["loc"], ["body", "entries", 0, "date"])
+        self.assertIn("without a time zone", r.json()["detail"][0]["msg"])
+
     def test_missing_base_update_is_422(self):
         book = self.new_book()
         r = self.client.post(f"/api/books/{book}/accounts", json={"account": ACC})
@@ -111,7 +129,7 @@ class EditApiTests(unittest.TestCase):
             f"/api/books/{book}/accounts", json={"base_update": None, "account": {**ACC, "account_id": "total"}},
         )
         self.assertEqual(r.status_code, 422)
-        self.assertIn(["body", "account_id"], [p["loc"] for p in r.json()["detail"]])
+        self.assertIn(["body", "account", "account_id"], [p["loc"] for p in r.json()["detail"]])
 
     def test_invalid_entries_are_422_with_locations(self):
         book, uid = self.book_with_entries()

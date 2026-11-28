@@ -106,6 +106,13 @@ class EntryIn(BaseModel):
     def blank(cls, value):
         return _blank_to_none(value)
 
+    @field_validator("date")
+    @classmethod
+    def naive(cls, value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            raise ValueError("Send the date without a time zone.")
+        return value
+
 
 class EntryOut(BaseModel):
     id: int

@@ -16,7 +16,7 @@ from personal_finance.books.edit_accounts import (
 )
 from personal_finance.books.edit_entries import EntryInput, TradeInput, set_entries, set_tickers
 from personal_finance.books.editing import Change, EditInvalid, preview
-from personal_finance.books.repository import BookRows
+from personal_finance.books.repository import BookRows, StaleUpdate
 from personal_finance.books.version import build_version
 
 # Every write is one update, saved only if the dashboard can still build the result.
@@ -25,10 +25,21 @@ router = APIRouter()
 
 def _save(
     request: Request, book_id: UUID, base_update: Optional[int], compute: Callable[[BookRows], Change],
+    nest: bool = False,
 ) -> JSONResponse | UpdateInfo:
     repo = _repo(request)
     rows = repo.load_rows(book_id)
-    change = compute(rows)
+    if rows.seq != base_update:
+        raise StaleUpdate(f"Latest update is {rows.seq}, expected {base_update}")
+    try:
+        change = compute(rows)
+    except EditInvalid as error:
+        if not nest:
+            raise
+        raise EditInvalid([
+            (("body", "account") + loc[1:] if loc[0] == "body" and len(loc) > 1 else loc, msg)
+            for loc, msg in error.problems
+        ])
     content = preview(rows, change)
     if content.entries:
         try:
@@ -64,7 +75,7 @@ def list_accounts(request: Request, book_id: UUID) -> AccountsOut:
 
 @router.post("/books/{book_id}/accounts", status_code=201)
 def create_account(request: Request, book_id: UUID, body: AccountBody) -> UpdateInfo:
-    return _save(request, book_id, body.base_update, lambda rows: add_account(rows, _account_input(body)))
+    return _save(request, book_id, body.base_update, lambda rows: add_account(rows, _account_input(body)), nest=True)
 
 
 @router.put("/books/{book_id}/accounts/order", status_code=201)
@@ -76,6 +87,7 @@ def order_accounts(request: Request, book_id: UUID, body: OrderBody) -> UpdateIn
 def update_account(request: Request, book_id: UUID, account_uid: UUID, body: AccountBody) -> UpdateInfo:
     return _save(
         request, book_id, body.base_update, lambda rows: edit_account(rows, account_uid, _account_input(body)),
+        nest=True,
     )
 
 
