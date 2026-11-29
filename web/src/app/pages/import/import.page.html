@@ -163,37 +163,41 @@
           }
         </div>
         <div class="table-scroll">
-          <table class="rows data-table">
-            <thead>
-              <tr>
-                <th class="nowrap">Date</th>
-                <th>Description</th>
-                @if (hasTrades(a.rows)) {
-                  <th>Type</th>
-                  <th>ISIN</th>
-                  <th class="num">Shares</th>
-                  <th class="num">Price</th>
-                }
-                <th class="num">Amount</th>
-                <th class="num">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of visibleRows(a.rows); track $index) {
-                <tr>
-                  <td class="nowrap">{{ row.date | date: 'dd/MM/yyyy' }}</td>
-                  <td>{{ row.description }}</td>
-                  @if (hasTrades(a.rows)) {
-                    <td>{{ row.trade?.type }}</td>
-                    <td>{{ row.trade?.isin }}</td>
-                    <td class="num">{{ row.trade ? (row.trade.shares | number: '1.0-6') : '' }}</td>
-                    <td class="num">{{ row.trade ? (row.trade.price | number: '1.2-4') : '' }}</td>
-                  }
-                  <td class="num">{{ row.amount !== null ? (row.amount | number: '1.2-2') : '' }}</td>
-                  <td class="num">{{ row.balance !== null ? (row.balance | number: '1.2-2') : '' }}</td>
-                </tr>
-              }
-            </tbody>
+          <table mat-table class="rows" [dataSource]="visibleRows(a.rows)">
+            <ng-container matColumnDef="date">
+              <th mat-header-cell *matHeaderCellDef class="nowrap">Date</th>
+              <td mat-cell *matCellDef="let row" class="nowrap">{{ row.date | date: 'dd/MM/yyyy' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="description">
+              <th mat-header-cell *matHeaderCellDef>Description</th>
+              <td mat-cell *matCellDef="let row">{{ row.description }}</td>
+            </ng-container>
+            <ng-container matColumnDef="type">
+              <th mat-header-cell *matHeaderCellDef>Type</th>
+              <td mat-cell *matCellDef="let row">{{ row.trade?.type }}</td>
+            </ng-container>
+            <ng-container matColumnDef="isin">
+              <th mat-header-cell *matHeaderCellDef>ISIN</th>
+              <td mat-cell *matCellDef="let row">{{ row.trade?.isin }}</td>
+            </ng-container>
+            <ng-container matColumnDef="shares">
+              <th mat-header-cell *matHeaderCellDef class="num">Shares</th>
+              <td mat-cell *matCellDef="let row" class="num">{{ row.trade ? (row.trade.shares | number: '1.0-6') : '' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="price">
+              <th mat-header-cell *matHeaderCellDef class="num">Price</th>
+              <td mat-cell *matCellDef="let row" class="num">{{ row.trade ? (row.trade.price | number: '1.2-4') : '' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="amount">
+              <th mat-header-cell *matHeaderCellDef class="num">Amount</th>
+              <td mat-cell *matCellDef="let row" class="num">{{ row.amount !== null ? (row.amount | number: '1.2-2') : '' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="balance">
+              <th mat-header-cell *matHeaderCellDef class="num">Balance</th>
+              <td mat-cell *matCellDef="let row" class="num">{{ row.balance !== null ? (row.balance | number: '1.2-2') : '' }}</td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="rowColumns(a.rows)"></tr>
+            <tr mat-row *matRowDef="let row; columns: rowColumns(a.rows)"></tr>
           </table>
         </div>
         @if (a.row_count > rowLimit) {

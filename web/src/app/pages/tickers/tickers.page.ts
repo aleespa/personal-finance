@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
@@ -17,10 +19,11 @@ import { BookService } from '../../core/book.service';
 import { STALE_MESSAGE, TickerRow, TickersList } from '../../core/models';
 import { routeParam } from '../../core/route-param';
 import { errorMessage } from '../../shared/errors';
+import { sortRows } from '../../shared/table-sort';
 
 @Component({
   selector: 'app-tickers-page',
-  imports: [MatButtonModule, MatIconModule],
+  imports: [MatButtonModule, MatIconModule, MatSortModule, MatTableModule],
   templateUrl: './tickers.page.html',
   styleUrl: './tickers.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +40,14 @@ export class TickersPage {
   protected readonly error = signal<string | null>(null);
   protected readonly stale = signal(false);
   protected readonly saving = signal(false);
+  protected readonly columns = ['isin', 'name', 'held', 'ticker'];
+  protected readonly sort = signal<Sort>({ active: '', direction: '' });
+  protected readonly rows = computed(() =>
+    sortRows(this.list()?.tickers ?? [], this.sort(), {
+      isin: (t) => t.isin,
+      name: (t) => t.name ?? '',
+    }),
+  );
 
   /** ISIN -> new ticker (null to remove), for the rows that differ from the loaded ones. */
   private readonly changes = computed(() => {

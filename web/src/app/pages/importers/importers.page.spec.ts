@@ -113,7 +113,7 @@ describe('ImportersPage', () => {
 
   it('lists importers in a table', async () => {
     const fixture = await setup();
-    const rows = qa(fixture, 'table.data-table tbody tr').map((r) =>
+    const rows = qa(fixture, 'table.mat-mdc-table tbody tr').map((r) =>
       Array.from(r.querySelectorAll('td')).map((c) => c.textContent?.trim()),
     );
     expect(rows[0].slice(0, 2)).toEqual(['Eastbank export', 'Routing, 1 value']);
@@ -125,7 +125,7 @@ describe('ImportersPage', () => {
   it('edit opens the editor in place of the table, and Back returns', async () => {
     const fixture = await setup();
     await pick(fixture, 1);
-    expect(q(fixture, 'table.data-table.importers-table')).toBeNull();
+    expect(q(fixture, 'table.importers-table')).toBeNull();
     expect(q(fixture, 'button.new')).toBeNull();
     expect(q(fixture, '.editor h2').textContent).toContain('Edit Northbank CSV');
     await click(fixture, 'button.back');
@@ -176,7 +176,8 @@ describe('ImportersPage', () => {
       'No importers yet. Create one to turn a bank file into entries.',
     );
     expect(q(fixture, 'table.importers-table')).toBeNull();
-    expect(qa(fixture, 'button.new').length).toBeGreaterThan(0);
+    expect(qa(fixture, 'button.new').length).toBe(1);
+    expect(qa(fixture, 'header button.new').length).toBe(0);
   });
 
   it('fills the template for a new importer', async () => {
@@ -326,5 +327,20 @@ describe('ImportersPage', () => {
     await click(fixture, 'button.save');
     const req = http.expectOne('/api/books/a/importers/i1');
     expect((req.request.body as { base_update: number }).base_update).toBe(9);
+  });
+
+  it('sorts by name through a header, ascending by default', async () => {
+    const fixture = await setup();
+    const names = () => qa(fixture, 'table.importers-table tbody tr').map((r) => r.querySelector('td')?.textContent?.trim());
+    expect(q(fixture, 'th[mat-sort-header]')).not.toBeNull();
+    expect(names()).toEqual(['Eastbank export', 'Northbank CSV']);
+    q(fixture, 'th[mat-sort-header]').click();
+    await settle(fixture);
+    expect(names()).toEqual(['Northbank CSV', 'Eastbank export']);
+  });
+
+  it('shows the header New importer button only when there are importers', async () => {
+    const fixture = await setup();
+    expect(qa(fixture, 'header button.new').length).toBe(1);
   });
 });

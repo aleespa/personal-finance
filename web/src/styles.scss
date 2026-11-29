@@ -5,6 +5,18 @@
 
 html {
   height: 100%;
+  @include mat.table-overrides(
+    (
+      header-headline-color: var(--mat-sys-on-surface-variant),
+      header-headline-font: var(--mat-sys-title-small-font),
+      header-headline-size: var(--mat-sys-title-small-size),
+      header-headline-weight: var(--mat-sys-title-small-weight),
+      header-headline-line-height: var(--mat-sys-title-small-line-height),
+      header-headline-tracking: var(--mat-sys-title-small-tracking),
+      row-item-container-height: 52px,
+      row-item-outline-color: var(--mat-sys-outline-variant),
+    )
+  );
   // Follow the OS until ThemeService sets an explicit mode.
   color-scheme: light dark;
   @include mat.theme(
@@ -88,6 +100,23 @@ body {
   th {
     font: var(--mat-sys-title-small);
     color: var(--mat-sys-on-surface-variant);
+  }
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nowrap {
+    white-space: nowrap;
+  }
+}
+
+// mat-table cells: vertical padding keeps multi-line cells off the dividers.
+.mat-mdc-table {
+  .mat-mdc-cell,
+  .mat-mdc-header-cell {
+    padding-block: 8px;
   }
 
   .num {

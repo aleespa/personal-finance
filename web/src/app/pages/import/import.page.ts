@@ -13,6 +13,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatTableModule } from '@angular/material/table';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -28,6 +29,9 @@ import { errorMessage } from '../../shared/errors';
 const DEBOUNCE_MS = 400;
 export const ROW_LIMIT = 200;
 
+const CASH_COLUMNS = ['date', 'description', 'amount', 'balance'];
+const TRADE_COLUMNS = ['date', 'description', 'type', 'isin', 'shares', 'price', 'amount', 'balance'];
+
 @Component({
   selector: 'app-import-page',
   imports: [
@@ -39,6 +43,7 @@ export const ROW_LIMIT = 200;
     MatIconModule,
     MatInputModule,
     MatSelectModule,
+    MatTableModule,
   ],
   templateUrl: './import.page.html',
   styleUrl: './import.page.scss',
@@ -75,6 +80,7 @@ export class ImportPage {
 
   private timer: ReturnType<typeof setTimeout> | undefined;
   private again = false;
+  private readonly shownRows = new WeakMap<object, unknown[]>();
 
   protected readonly sorted = computed(() =>
     [...(this.list()?.importers ?? [])].sort((a, b) =>
@@ -307,8 +313,18 @@ export class ImportPage {
     return rows.some((r) => r.trade !== null);
   }
 
-  protected visibleRows<T>(rows: T[]): T[] {
-    return rows.slice(0, ROW_LIMIT);
+  /** The shown rows; the same array for the same input, so the table doesn't re-render. */
+  protected visibleRows<T extends object>(rows: T[]): T[] {
+    let shown = this.shownRows.get(rows) as T[] | undefined;
+    if (!shown) {
+      shown = rows.slice(0, ROW_LIMIT);
+      this.shownRows.set(rows, shown);
+    }
+    return shown;
+  }
+
+  protected rowColumns(rows: { trade: unknown }[]): string[] {
+    return this.hasTrades(rows) ? TRADE_COLUMNS : CASH_COLUMNS;
   }
 
   protected confirm(): void {

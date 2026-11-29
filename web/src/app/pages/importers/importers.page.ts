@@ -11,6 +11,8 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -30,6 +32,7 @@ import {
 import { routeParam } from '../../core/route-param';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage } from '../../shared/errors';
+import { sortRows } from '../../shared/table-sort';
 
 export const IMPORTER_TEMPLATE = `import pandas as pd
 from pf_import import ImportFile, clean, dates, money
@@ -61,7 +64,15 @@ type Selection = { uid: string } | 'new' | null;
 
 @Component({
   selector: 'app-importers-page',
-  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatTooltipModule],
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSortModule,
+    MatTableModule,
+    MatTooltipModule,
+  ],
   templateUrl: './importers.page.html',
   styleUrl: './importers.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -91,10 +102,13 @@ export class ImportersPage {
   protected readonly tried = signal<TryResult | null>(null);
   protected readonly tryFailed = signal<string | null>(null);
 
+  protected readonly listColumns = ['name', 'target', 'actions'];
+  protected readonly byIndex = (index: number): number => index;
+  protected readonly routeColumns = ['value', 'account', 'actions'];
+  /** Name ascending until a header is clicked (the sort header cannot be cleared). */
+  protected readonly sort = signal<Sort>({ active: 'name', direction: 'asc' });
   protected readonly sorted = computed(() =>
-    [...(this.list()?.importers ?? [])].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
-    ),
+    sortRows(this.list()?.importers ?? [], this.sort(), { name: (i) => i.name }),
   );
   protected readonly dirty = computed(
     () => this.draft() !== null && JSON.stringify(this.draft()) !== this.baseline(),

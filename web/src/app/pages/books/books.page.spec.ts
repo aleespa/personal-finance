@@ -163,4 +163,19 @@ describe('BooksPage', () => {
       await fixture.whenStable();
     });
   });
+
+  it('renders a mat-table sortable by name and created, in API order by default', async () => {
+    const fixture = await setup();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('table.mat-mdc-table')).not.toBeNull();
+    expect(element.querySelector('table.data-table')).toBeNull();
+    const names = () =>
+      Array.from(element.querySelectorAll('tr.book-row .name')).map((c) => c.textContent?.trim());
+    expect(names()).toEqual(['Household', 'Empty']);
+    expect(element.querySelectorAll('th[mat-sort-header]').length).toBe(2);
+    (element.querySelector('th[mat-sort-header]') as HTMLElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(names()).toEqual(['Empty', 'Household']);
+  });
 });

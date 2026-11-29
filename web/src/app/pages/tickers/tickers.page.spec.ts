@@ -198,4 +198,20 @@ describe('TickersPage', () => {
     TestBed.tick();
     http.match('/api/books/a/updates').forEach((r) => r.flush([]));
   });
+
+  it('renders a mat-table sortable by name and ISIN, in API order by default', async () => {
+    const fixture = await setup();
+    const root = el(fixture);
+    expect(root.querySelector('table.mat-mdc-table')).not.toBeNull();
+    expect(root.querySelector('table.data-table')).toBeNull();
+    const isins = () => Array.from(root.querySelectorAll('tr.ticker-row .isin')).map((c) => c.textContent?.trim());
+    expect(isins()).toEqual(['AA0000000001', 'BB0000000002', 'CC0000000003']);
+    const headers = root.querySelectorAll('th[mat-sort-header]');
+    expect(headers.length).toBe(2);
+    (headers[0] as HTMLElement).click();
+    (headers[0] as HTMLElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(isins()).toEqual(['CC0000000003', 'BB0000000002', 'AA0000000001']);
+  });
 });

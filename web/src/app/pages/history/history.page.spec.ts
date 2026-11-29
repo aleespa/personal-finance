@@ -144,4 +144,21 @@ describe('HistoryPage', () => {
     // The URL has no v, so there is nothing to navigate to.
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
+
+  it('renders a mat-table sortable by # and date, in API order by default', async () => {
+    const fixture = await setup();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('table.mat-mdc-table')).not.toBeNull();
+    expect(element.querySelector('table.data-table')).toBeNull();
+    const seqs = () =>
+      Array.from(element.querySelectorAll('tr.update-row td.num')).map((c) => c.textContent?.trim());
+    expect(seqs()).toEqual(['1', '2', '3']);
+    const headers = element.querySelectorAll('th[mat-sort-header]');
+    expect(headers.length).toBe(2);
+    (headers[0] as HTMLElement).click();
+    (headers[0] as HTMLElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(seqs()).toEqual(['3', '2', '1']);
+  });
 });

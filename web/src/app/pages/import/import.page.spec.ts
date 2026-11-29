@@ -463,4 +463,11 @@ describe('ImportPage', () => {
       await settle(f);
     });
   });
+
+  it('renders the preview rows as a mat-table', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    expect(q(fixture, 'table.rows.mat-mdc-table')).not.toBeNull();
+    expect(q(fixture, 'table.rows.data-table')).toBeNull();
+  });
 });

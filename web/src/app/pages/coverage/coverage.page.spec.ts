@@ -120,4 +120,10 @@ describe('CoveragePage', () => {
       http.match('/api/books/abc/versions/2/charts/coverage');
     }
   });
+
+  it('renders the table as a mat-table', async () => {
+    const element = await render();
+    expect(element.querySelector('table.mat-mdc-table')).not.toBeNull();
+    expect(element.querySelector('table.data-table')).toBeNull();
+  });
 });

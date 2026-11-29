@@ -1,9 +1,11 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
 import { Router, RouterLink } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
@@ -11,10 +13,11 @@ import { BookService } from '../../core/book.service';
 import { BookInfo, UpdateInfo } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage } from '../../shared/errors';
+import { sortRows } from '../../shared/table-sort';
 
 @Component({
   selector: 'app-history-page',
-  imports: [DatePipe, MatButtonModule, MatChipsModule, MatIconModule, RouterLink],
+  imports: [DatePipe, MatButtonModule, MatChipsModule, MatIconModule, MatSortModule, MatTableModule, RouterLink],
   templateUrl: './history.page.html',
   styleUrl: './history.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,6 +29,14 @@ export class HistoryPage {
   protected readonly bookService = inject(BookService);
 
   protected readonly error = signal<string | null>(null);
+  protected readonly columns = ['seq', 'date', 'as_of', 'kind', 'summary', 'actions'];
+  protected readonly sort = signal<Sort>({ active: '', direction: '' });
+  protected readonly rows = computed(() =>
+    sortRows(this.bookService.updates.value() ?? [], this.sort(), {
+      seq: (u) => u.seq,
+      date: (u) => u.created_at,
+    }),
+  );
 
   protected fileUrl(book: BookInfo, update: UpdateInfo): string {
     return `/api/books/${book.id}/updates/${update.seq}/file`;

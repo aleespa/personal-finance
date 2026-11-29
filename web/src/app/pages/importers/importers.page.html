@@ -2,7 +2,7 @@
   <header class="page-header">
     <h1>Importers</h1>
     <p class="page-subtitle">Python scripts that turn a bank file into entries.</p>
-    @if (!draft()) {
+    @if (!draft() && list()?.importers?.length) {
       <button matButton="filled" type="button" class="new" (click)="add()">
         <mat-icon>add</mat-icon>New importer
       </button>
@@ -29,44 +29,51 @@
         </div>
       } @else {
         <div class="table-scroll">
-          <table class="data-table importers-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Target</th>
-                <th><span class="visually-hidden">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of sorted(); track item.importer_uid) {
-                <tr>
-                  <td class="nowrap">{{ item.name }}</td>
-                  <td>{{ targetOf(item) }}</td>
-                  <td class="row-actions">
-                    <button
-                      matIconButton
-                      type="button"
-                      class="edit-importer"
-                      aria-label="Edit importer"
-                      matTooltip="Edit importer"
-                      (click)="pick(item)"
-                    >
-                      <mat-icon>edit</mat-icon>
-                    </button>
-                    <button
-                      matIconButton
-                      type="button"
-                      class="delete-importer"
-                      aria-label="Delete importer"
-                      matTooltip="Delete importer"
-                      (click)="remove(item)"
-                    >
-                      <mat-icon>delete</mat-icon>
-                    </button>
-                  </td>
-                </tr>
-              }
-            </tbody>
+          <table
+            mat-table
+            matSort
+            matSortActive="name"
+            matSortDirection="asc"
+            matSortDisableClear
+            class="importers-table"
+            [dataSource]="sorted()"
+            (matSortChange)="sort.set($event)"
+          >
+            <ng-container matColumnDef="name">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
+              <td mat-cell *matCellDef="let item" class="nowrap">{{ item.name }}</td>
+            </ng-container>
+            <ng-container matColumnDef="target">
+              <th mat-header-cell *matHeaderCellDef>Target</th>
+              <td mat-cell *matCellDef="let item">{{ targetOf(item) }}</td>
+            </ng-container>
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+              <td mat-cell *matCellDef="let item" class="row-actions">
+                <button
+                  matIconButton
+                  type="button"
+                  class="edit-importer"
+                  aria-label="Edit importer"
+                  matTooltip="Edit importer"
+                  (click)="pick(item)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button
+                  matIconButton
+                  type="button"
+                  class="delete-importer"
+                  aria-label="Delete importer"
+                  matTooltip="Delete importer"
+                  (click)="remove(item)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="listColumns"></tr>
+            <tr mat-row *matRowDef="let item; columns: listColumns"></tr>
           </table>
         </div>
       }
@@ -130,53 +137,51 @@
             The script's Account column is looked up here; each value goes to its account.
           </p>
           <div class="table-scroll">
-          <table class="routes data-table">
-            <thead>
-              <tr>
-                <th>Value</th>
-                <th>Account</th>
-                <th><span class="visually-hidden">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of d.routes; track $index) {
-                <tr class="route-row">
-                  <td>
-                    <input
-                      class="route-value"
-                      [attr.aria-label]="'Value of row ' + ($index + 1)"
-                      [value]="row.value"
-                      (input)="setRoute($index, { value: $any($event.target).value })"
-                    />
-                  </td>
-                  <td>
-                    <select
-                      class="route-account"
-                      [attr.aria-label]="'Account for ' + (row.value.trim() || 'row ' + ($index + 1))"
-                      (change)="setRoute($index, { account: $any($event.target).value })"
-                    >
-                      <option value="">Choose an account</option>
-                      @for (a of accounts(); track a.uid) {
-                        <option [value]="a.uid" [selected]="a.uid === row.account">
-                          {{ a.account_id }}
-                        </option>
-                      }
-                    </select>
-                  </td>
-                  <td>
-                    <button
-                      matButton
-                      type="button"
-                      class="remove-route"
-                      [attr.aria-label]="'Remove row ' + ($index + 1)"
-                      (click)="removeRoute($index)"
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              }
-            </tbody>
+          <table mat-table class="routes" [dataSource]="d.routes" [trackBy]="byIndex">
+            <ng-container matColumnDef="value">
+              <th mat-header-cell *matHeaderCellDef>Value</th>
+              <td mat-cell *matCellDef="let row; let i = index">
+                <input
+                  class="route-value"
+                  [attr.aria-label]="'Value of row ' + (i + 1)"
+                  [value]="row.value"
+                  (input)="setRoute(i, { value: $any($event.target).value })"
+                />
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="account">
+              <th mat-header-cell *matHeaderCellDef>Account</th>
+              <td mat-cell *matCellDef="let row; let i = index">
+                <select
+                  class="route-account"
+                  [attr.aria-label]="'Account for ' + (row.value.trim() || 'row ' + (i + 1))"
+                  (change)="setRoute(i, { account: $any($event.target).value })"
+                >
+                  <option value="">Choose an account</option>
+                  @for (a of accounts(); track a.uid) {
+                    <option [value]="a.uid" [selected]="a.uid === row.account">
+                      {{ a.account_id }}
+                    </option>
+                  }
+                </select>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+              <td mat-cell *matCellDef="let row; let i = index">
+                <button
+                  matButton
+                  type="button"
+                  class="remove-route"
+                  [attr.aria-label]="'Remove row ' + (i + 1)"
+                  (click)="removeRoute(i)"
+                >
+                  Remove
+                </button>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="routeColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: routeColumns" class="route-row"></tr>
           </table>
           </div>
           <button matButton type="button" class="add-route" (click)="addRoute()">Add row</button>
@@ -249,23 +254,15 @@
             </p>
             <p class="count">{{ result.row_count }} rows (first {{ result.rows.length }} shown)</p>
             <div class="table-scroll">
-              <table class="try-rows data-table">
-                <thead>
-                  <tr>
-                    @for (column of columns(); track column) {
-                      <th>{{ column }}</th>
-                    }
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of result.rows; track $index) {
-                    <tr>
-                      @for (column of columns(); track column) {
-                        <td class="nowrap">{{ cell(row[column]) }}</td>
-                      }
-                    </tr>
-                  }
-                </tbody>
+              <table mat-table class="try-rows" [dataSource]="result.rows">
+                @for (column of columns(); track column) {
+                  <ng-container [matColumnDef]="column">
+                    <th mat-header-cell *matHeaderCellDef>{{ column }}</th>
+                    <td mat-cell *matCellDef="let row" class="nowrap">{{ cell(row[column]) }}</td>
+                  </ng-container>
+                }
+                <tr mat-header-row *matHeaderRowDef="columns()"></tr>
+                <tr mat-row *matRowDef="let row; columns: columns()"></tr>
               </table>
             </div>
             @if (d.mode === 'routes' && offered().length) {

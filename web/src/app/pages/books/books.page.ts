@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   effect,
   inject,
   signal,
@@ -13,12 +14,15 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
 import { Router, RouterLink } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
 import { BookInfo } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage } from '../../shared/errors';
+import { sortRows } from '../../shared/table-sort';
 import { NameDialog } from '../../shared/name-dialog.component';
 
 @Component({
@@ -29,6 +33,8 @@ import { NameDialog } from '../../shared/name-dialog.component';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatSortModule,
+    MatTableModule,
     RouterLink,
   ],
   templateUrl: './books.page.html',
@@ -42,6 +48,14 @@ export class BooksPage {
 
   /** Undefined while loading. */
   protected readonly books = signal<BookInfo[] | undefined>(undefined);
+  protected readonly columns = ['name', 'created', 'updates', 'actions'];
+  protected readonly sort = signal<Sort>({ active: '', direction: '' });
+  protected readonly rows = computed(() =>
+    sortRows(this.books() ?? [], this.sort(), {
+      name: (b) => b.name,
+      created: (b) => b.created_at,
+    }),
+  );
   protected readonly renaming = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
 

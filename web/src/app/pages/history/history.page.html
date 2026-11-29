@@ -21,49 +21,53 @@
       }
       @if (updates.length > 0) {
         <div class="table-scroll">
-<table class="data-table">
-          <thead>
-            <tr>
-              <th class="num">#</th>
-              <th>Date</th>
-              <th>As of</th>
-              <th>Kind</th>
-              <th>Summary</th>
-              <th><span class="visually-hidden">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (update of updates; track update.seq) {
-              <tr class="update-row" [class.undone]="update.undone">
-                <td class="num">{{ update.seq }}</td>
-                <td class="nowrap">{{ update.created_at | date: 'medium' }}</td>
-                <td class="nowrap">{{ update.as_of | date: 'mediumDate' }}</td>
-                <td>{{ update.kind }}</td>
-                <td>
-                  {{ update.summary }}
-                  @if (update.undone) {
-                    <mat-chip class="undone-chip" disabled>Undone</mat-chip>
+          <table mat-table matSort [dataSource]="rows()" (matSortChange)="sort.set($event)">
+            <ng-container matColumnDef="seq">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header class="num">#</th>
+              <td mat-cell *matCellDef="let update" class="num">{{ update.seq }}</td>
+            </ng-container>
+            <ng-container matColumnDef="date">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header>Date</th>
+              <td mat-cell *matCellDef="let update" class="nowrap">{{ update.created_at | date: 'medium' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="as_of">
+              <th mat-header-cell *matHeaderCellDef>As of</th>
+              <td mat-cell *matCellDef="let update" class="nowrap">{{ update.as_of | date: 'mediumDate' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="kind">
+              <th mat-header-cell *matHeaderCellDef>Kind</th>
+              <td mat-cell *matCellDef="let update">{{ update.kind }}</td>
+            </ng-container>
+            <ng-container matColumnDef="summary">
+              <th mat-header-cell *matHeaderCellDef>Summary</th>
+              <td mat-cell *matCellDef="let update">
+                {{ update.summary }}
+                @if (update.undone) {
+                  <mat-chip class="undone-chip" disabled>Undone</mat-chip>
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+              <td mat-cell *matCellDef="let update" class="actions">
+                @if (update.has_file) {
+                  <a matButton class="download" [href]="fileUrl(book, update)">Download file</a>
+                  @if (update.file_name) {
+                    <span class="file-name">{{ update.file_name }}</span>
                   }
-                </td>
-                <td class="actions">
-                  @if (update.has_file) {
-                    <a matButton class="download" [href]="fileUrl(book, update)">Download file</a>
-                    @if (update.file_name) {
-                      <span class="file-name">{{ update.file_name }}</span>
-                    }
-                  }
-                  @if (!update.undone) {
-                    <a matButton class="view" [routerLink]="['/books', book.id, 'overview']" [queryParams]="{ v: update.seq }">View</a>
-                  }
-                  @if (update.can_undo) {
-                    <button matButton class="undo" (click)="undo(book, update)">Undo</button>
-                  }
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-</div>
+                }
+                @if (!update.undone) {
+                  <a matButton class="view" [routerLink]="['/books', book.id, 'overview']" [queryParams]="{ v: update.seq }">View</a>
+                }
+                @if (update.can_undo) {
+                  <button matButton class="undo" (click)="undo(book, update)">Undo</button>
+                }
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="columns"></tr>
+            <tr mat-row *matRowDef="let update; columns: columns" class="update-row" [class.undone]="update.undone"></tr>
+          </table>
+        </div>
       }
     }
   }

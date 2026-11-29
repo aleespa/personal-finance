@@ -28,49 +28,49 @@
       </div>
     } @else {
       <div class="table-scroll">
-<table class="data-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Created</th>
-            <th class="num">Updates</th>
-            <th><span class="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (book of list; track book.id) {
-            <tr class="book-row" (click)="open(book)">
-              <td class="name">
-                @if (renaming() === book.id) {
-                  <input
-                    #renameInput
-                    class="rename"
-                    [value]="book.name"
-                    aria-label="Book name"
-                    (click)="$event.stopPropagation()"
-                    (keydown.enter)="rename(book, $any($event.target).value)"
-                    (keydown.escape)="renaming.set(null)"
-                    (blur)="rename(book, $any($event.target).value)"
-                  />
-                } @else {
-                  <a class="name-link" [routerLink]="link(book)" (click)="$event.stopPropagation()">{{ book.name }}</a>
-                }
-              </td>
-              <td class="nowrap">{{ book.created_at | date: 'mediumDate' }}</td>
-              <td class="num">{{ book.updates }}</td>
-              <td class="actions" (click)="$event.stopPropagation()">
-                <button matIconButton class="rename-button" aria-label="Rename" (click)="startRename(book)">
-                  <mat-icon>edit</mat-icon>
-                </button>
-                <button matIconButton class="delete" aria-label="Delete" (click)="remove(book)">
-                  <mat-icon>delete</mat-icon>
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-</div>
+        <table mat-table matSort [dataSource]="rows()" (matSortChange)="sort.set($event)">
+          <ng-container matColumnDef="name">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
+            <td mat-cell *matCellDef="let book" class="name">
+              @if (renaming() === book.id) {
+                <input
+                  #renameInput
+                  class="rename"
+                  [value]="book.name"
+                  aria-label="Book name"
+                  (click)="$event.stopPropagation()"
+                  (keydown.enter)="rename(book, $any($event.target).value)"
+                  (keydown.escape)="renaming.set(null)"
+                  (blur)="rename(book, $any($event.target).value)"
+                />
+              } @else {
+                <a class="name-link" [routerLink]="link(book)" (click)="$event.stopPropagation()">{{ book.name }}</a>
+              }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="created">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header>Created</th>
+            <td mat-cell *matCellDef="let book" class="nowrap">{{ book.created_at | date: 'mediumDate' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="updates">
+            <th mat-header-cell *matHeaderCellDef class="num">Updates</th>
+            <td mat-cell *matCellDef="let book" class="num">{{ book.updates }}</td>
+          </ng-container>
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+            <td mat-cell *matCellDef="let book" class="actions" (click)="$event.stopPropagation()">
+              <button matIconButton class="rename-button" aria-label="Rename" (click)="startRename(book)">
+                <mat-icon>edit</mat-icon>
+              </button>
+              <button matIconButton class="delete" aria-label="Delete" (click)="remove(book)">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="columns"></tr>
+          <tr mat-row *matRowDef="let book; columns: columns" class="book-row" (click)="open(book)"></tr>
+        </table>
+      </div>
     }
   }
 </section>
