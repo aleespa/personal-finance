@@ -108,6 +108,38 @@ class TestRejections(SplitTestCase):
         frame = pd.DataFrame({"Date": [day(d) for d in dates], "Amount": [1.0] * 6})
         self.assertIn("Rows must be oldest first; row 6 is earlier than row 5.", self.problems(frame))
 
+    def test_mixed_offsets_reported_not_raised(self):
+        frame = pd.DataFrame({
+            "Date": ["2026-08-01T10:00:00+01:00", "2026-08-02T10:00:00+00:00"], "Amount": [1.0, 2.0]
+        })
+        text = self.problems(frame)
+        self.assertTrue("time zone" in text or "'Date' is blank or not a date" in text)
+
+    def test_blank_account_values(self):
+        a = account("Current")
+        imp = importer(routes={"c": a.account_uid})
+        text = self.problems(self.cash(Account=["c", None]), acc=a, imp=imp)
+        self.assertIn("Account is blank in row(s) 2", text)
+        self.assertNotIn("''", text)
+
+    def test_missing_account_reported_once(self):
+        a = account("Current")
+        imp = importer(routes={"c": a.account_uid, "d": a.account_uid})
+        frame = self.cash(Account=["c", "d"])
+        with self.assertRaises(ImportProblems) as caught:
+            split_output(frame, imp, {})
+        self.assertEqual(len([l for l in caught.exception.lines if "no longer exists" in l]), 1)
+
+    def test_row_with_neither_amount_nor_balance(self):
+        frame = pd.DataFrame({
+            "Date": [day("2026-08-01"), day("2026-08-02")], "Amount": [1.0, None], "Balance": [1.0, None]
+        })
+        self.assertIn("Amount and Balance are both blank in row(s) 2", self.problems(frame))
+
+    def test_subject_has_no_nested_quotes(self):
+        text = self.problems(self.cash(Amount=["x", "y"]))
+        self.assertIn("Output for account 'Main' has problems:", text)
+
     def test_problems_from_all_accounts_collected(self):
         a, b = account("Current"), account("Savings")
         imp = importer(routes={"c": a.account_uid, "s": b.account_uid})
@@ -116,8 +148,8 @@ class TestRejections(SplitTestCase):
         with self.assertRaises(ImportProblems) as caught:
             split_output(frame, imp, {a.account_uid: a, b.account_uid: b})
         text = "\n".join(caught.exception.lines)
-        self.assertIn("Output for 'Current'", text)
-        self.assertIn("Output for 'Savings'", text)
+        self.assertIn("Output for account 'Current'", text)
+        self.assertIn("Output for account 'Savings'", text)
 
 
 class TestInvestment(SplitTestCase):

@@ -84,13 +84,14 @@ def validate_sheet(
     sheet: str,
     where: str = "Excel row(s)",
     offset: int = 2,
+    subject: str = "Sheet",
 ) -> pd.DataFrame:
     """Validate a normalized sheet, raising WorkbookValidationError listing every problem."""
     try:
         return schema.validate(df, lazy=True)
     except pa.errors.SchemaErrors as errors:
         raise WorkbookValidationError(
-            format_failures(errors.failure_cases, sheet, schema, where, offset)
+            format_failures(errors.failure_cases, sheet, schema, where, offset, subject)
         ) from None
 
 
@@ -128,6 +129,7 @@ def format_failures(
     schema: pa.DataFrameSchema | None = None,
     where: str = "Excel row(s)",
     offset: int = 2,
+    subject: str = "Sheet",
 ) -> str:
     lines = []
     failures = failures.copy()
@@ -163,7 +165,7 @@ def format_failures(
         else:
             lines.append(f"'{header}' fails {check}{at} (got {values})")
 
-    return f"Sheet '{sheet}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
+    return f"{subject} '{sheet}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
 
 
 def _header(column) -> str:

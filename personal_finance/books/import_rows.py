@@ -49,7 +49,15 @@ def _check_frame(frame: pd.DataFrame, importer: ImporterRecord) -> list[str]:
     if "date" not in frame.columns:
         return ["The output has no 'Date' column."]
     frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
-    bad = frame["date"].isna()
+    if not pd.api.types.is_datetime64_any_dtype(frame["date"]):
+        # Mixed time zone offsets leave an object column of Timestamps.
+        naive = frame["date"].map(lambda v: isinstance(v, pd.Timestamp) and v.tzinfo is None)
+        aware = frame["date"].map(lambda v: isinstance(v, pd.Timestamp) and v.tzinfo is not None)
+        bad = ~(naive | aware)
+        if not bad.any():
+            return ["'Date' has a time zone; use .dt.tz_localize(None)."]
+    else:
+        bad = frame["date"].isna()
     if bad.any():
         problems.append(f"'Date' is blank or not a date in {_ROWS} {excel_rows(frame.index[bad], 1)}")
     elif frame["date"].dt.tz is not None:
@@ -59,8 +67,16 @@ def _check_frame(frame: pd.DataFrame, importer: ImporterRecord) -> list[str]:
         if earlier.any():
             i = int(earlier.idxmax())
             problems.append(f"Rows must be oldest first; row {i + 1} is earlier than row {i}.")
-    if "amount" not in frame.columns and "balance" not in frame.columns:
+    present = [c for c in ("amount", "balance") if c in frame.columns]
+    if not present:
         problems.append("The output needs an 'Amount' or a 'Balance' column.")
+    else:
+        numbers = frame[present].apply(pd.to_numeric, errors="coerce")
+        empty = frame[present].isna().all(axis=1) & ~numbers.notna().any(axis=1)
+        if empty.any():
+            problems.append(
+                f"Amount and Balance are both blank in {_ROWS} {excel_rows(frame.index[empty], 1)}"
+            )
     if importer.routes is None and "account" in frame.columns:
         problems.append(
             "The output has an 'Account' column, but the importer sends rows to one account."
@@ -87,7 +103,10 @@ def _split(
     else:
         routes = {_text(key): uid for key, uid in importer.routes.items()}
         keys = frame["account"].map(_text)
-        unknown = list(dict.fromkeys(keys[~keys.isin(routes)]))
+        blank = keys == ""
+        if blank.any():
+            problems.append(f"Account is blank in {_ROWS} {excel_rows(frame.index[blank], 1)}")
+        unknown = list(dict.fromkeys(keys[~keys.isin(routes) & ~blank]))
         if unknown:
             shown = ", ".join(f"'{v}'" for v in unknown)
             problems.append(f"Account value(s) {shown} are not in the importer's routing table.")
@@ -96,14 +115,12 @@ def _split(
             for uid in dict.fromkeys(routes.values())
         }
         targets = {uid: rows for uid, rows in targets.items() if not rows.empty}
-    for uid in targets:
-        if uid not in accounts:
-            problems.append("The importer sends rows to an account that no longer exists.")
+    if any(uid not in accounts for uid in targets):
+        problems.append("The importer sends rows to an account that no longer exists.")
     return {uid: rows for uid, rows in targets.items() if uid in accounts}, problems
 
 
 def _entries(account: AccountRecord, rows: pd.DataFrame) -> list[EntryRecord]:
-    label = f"Output for '{account.account_id}'"
     investment = account.type == "Investment"
     rows = rows.copy()
     rows["transaction_number"] = rows.groupby(rows["date"].dt.normalize()).cumcount() + 1.0
@@ -112,11 +129,12 @@ def _entries(account: AccountRecord, rows: pd.DataFrame) -> list[EntryRecord]:
     rows = validate_sheet(
         rows,
         IMPORT_INVESTMENT_SCHEMA if investment else IMPORT_CASH_SCHEMA,
-        label,
+        account.account_id,
         where=_ROWS,
         offset=1,
+        subject="Output for account",
     )
     if investment:
         rows = clean_trade_text(rows)
-        _check_trades(rows, label, _ROWS, 1)
+        _check_trades(rows, account.account_id, _ROWS, 1, "Output for account")
     return entries_from_rows(account.account_uid, rows, investment)

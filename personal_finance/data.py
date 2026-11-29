@@ -152,7 +152,10 @@ def clean_trade_text(rows: pd.DataFrame) -> pd.DataFrame:
 
 
 def _check_trades(
-    rows: pd.DataFrame, label: str, where: str = "Excel row(s)", offset: int = 2
+    rows: pd.DataFrame, label: str,
+    where: str = "Excel row(s)",
+    offset: int = 2,
+    subject: str = "Sheet",
 ) -> None:
     trade = rows["type"].isin(["Buy", "Sell"])
     checks = [
@@ -168,7 +171,7 @@ def _check_trades(
     ]
     if lines:
         raise WorkbookValidationError(
-            f"Sheet '{label}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
+            f"{subject} '{label}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
         )
 
 
