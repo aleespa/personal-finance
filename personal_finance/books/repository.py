@@ -324,14 +324,14 @@ class BookRepository:
         blk, upd = tables.blocks, tables.updates
         block_rows = conn.execute(
             sa.select(blk, upd.c.as_of)
-            .join(upd, sa.and_(upd.c.book_id == blk.c.book_id, upd.c.seq == blk.c.valid_from), isouter=True)
+            .join(upd, sa.and_(upd.c.book_id == blk.c.book_id, upd.c.seq == blk.c.origin_update), isouter=True)
             .where(visible(blk))
         ).all()
         block_rows.sort(key=lambda r: (position.get(r.account_uid, len(position)), r.start_date, r.id))
         blocks = [
             (r.id, BlockRecord(
                 account_uid=r.account_uid, start=r.start_date, end=r.end_date,
-                assumed=r.assumed, update=r.valid_from, vintage=r.as_of,
+                assumed=r.assumed, update=r.origin_update, vintage=r.as_of, origin=r.origin_update,
             ))
             for r in block_rows
         ]
@@ -411,6 +411,7 @@ class BookRepository:
                 {
                     "book_id": book_id, "account_uid": b.account_uid, "start_date": b.start,
                     "end_date": b.end, "assumed": b.assumed, "valid_from": seq,
+                    "origin_update": seq if b.origin is None else b.origin,
                 }
                 for b in content.blocks
             ])

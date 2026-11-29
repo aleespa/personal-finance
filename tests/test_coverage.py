@@ -65,6 +65,12 @@ class TestCoverage(unittest.TestCase):
         with self.assertRaises(ValueError):
             place_block(rows, UID, date(2025, 2, 1), date(2025, 1, 1))
 
+    def test_place_block_remainders_keep_origin(self):
+        read = BlockRecord(UID, date(2025, 1, 1), date(2025, 12, 31), True, 3, date(2026, 1, 2), 3)
+        add, _ = place_block(rows_with_blocks([read]), UID, date(2025, 6, 1), date(2025, 6, 30))
+        self.assertEqual(sorted((b.start, b.origin, b.assumed) for b in add), [
+            (date(2025, 1, 1), 3, True), (date(2025, 6, 1), None, False), (date(2025, 7, 1), 3, True)])
+
     def test_place_block_other_accounts_untouched(self):
         rows = rows_with_blocks([blk("2025-01-01", "2025-12-31", OTHER)])
         add, close = place_block(rows, UID, date(2025, 6, 1), date(2025, 6, 30))

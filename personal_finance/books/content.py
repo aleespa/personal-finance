@@ -47,8 +47,9 @@ class BlockRecord:
     start: date
     end: date
     assumed: bool = False
-    update: int | None = None  # valid_from seq; filled only when read from the database
+    update: int | None = None  # seq of the update that first added this coverage; filled only when read
     vintage: date | None = None  # as_of of that update; filled only when read
+    origin: int | None = None  # seq of the update that first added this coverage; None = the applying update
 
 
 @dataclass(frozen=True)

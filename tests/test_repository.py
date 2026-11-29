@@ -80,6 +80,36 @@ class TestBookRepository(unittest.TestCase):
         self.repo.undo(book.id, 2)
         self.assertEqual(self.repo.load_rows(book.id).blocks, before)
 
+    def test_trimmed_remainders_keep_their_vintage_and_undo_restores(self):
+        from personal_finance.books.edit_coverage import declare_coverage
+        content = content_from_workbook(simple_sheets()).content
+        uid = content.accounts[0].account_uid
+        original = BlockRecord(uid, date(2025, 1, 1), date(2025, 3, 1))
+        book = self.repo.create_book("Vintage")
+        self.repo.apply_update(book.id, "seed", "s", replace(content, blocks=[original]), as_of=date(2026, 1, 2))
+        before = self.repo.load_rows(book.id).blocks
+        change = declare_coverage(self.repo.load_rows(book.id), uid, date(2025, 2, 10), date(2025, 2, 10), True)
+        self.repo.apply_update(
+            book.id, change.kind, change.summary, change.add, change.close, as_of=date(2026, 6, 1),
+        )
+        got = [(b.start, b.end, b.update, b.vintage) for b in self.repo.load_content(book.id, 2).blocks]
+        self.assertEqual(got, [
+            (date(2025, 1, 1), date(2025, 2, 9), 1, date(2026, 1, 2)),
+            (date(2025, 2, 10), date(2025, 2, 10), 2, date(2026, 6, 1)),
+            (date(2025, 2, 11), date(2025, 3, 1), 1, date(2026, 1, 2)),
+        ])
+        # Splitting again keeps the first update's vintage on what is left of it.
+        change = declare_coverage(self.repo.load_rows(book.id), uid, date(2025, 1, 15), date(2025, 1, 15), True)
+        self.repo.apply_update(
+            book.id, change.kind, change.summary, change.add, change.close, as_of=date(2026, 7, 1),
+        )
+        vintages = {(b.start, b.vintage) for b in self.repo.load_content(book.id, 3).blocks}
+        self.assertIn((date(2025, 1, 1), date(2026, 1, 2)), vintages)
+        self.assertIn((date(2025, 1, 16), date(2026, 1, 2)), vintages)
+        self.repo.undo(book.id, 3)
+        self.repo.undo(book.id, 2)
+        self.assertEqual(self.repo.load_rows(book.id).blocks, before)
+
     def test_delete_book_cascades_blocks(self):
         content = content_from_workbook(simple_sheets()).content
         uid = content.accounts[0].account_uid

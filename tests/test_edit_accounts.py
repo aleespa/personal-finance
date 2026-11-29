@@ -197,5 +197,17 @@ class TestCoverageEdits(unittest.TestCase):
         edit_account(self.rows, self.uid_a, replace(data, closed_date=date(2025, 3, 1)))
 
 
+    def test_renaming_a_closed_account_skips_the_unchanged_closed_date_check(self):
+        # A migrated Book may hold a closed date after the coverage; editing other fields must still work.
+        row_id, old = self.rows.accounts[0]
+        closed = replace(old, status="Closed", closed_date=date(2025, 4, 1))
+        rows = replace(self.rows, accounts=[(row_id, closed)])
+        data = AccountInput("Bank A Renamed", "Northbank", None, "Current", "GBP", True, date(2025, 4, 1))
+        change = edit_account(rows, self.uid_a, data)
+        self.assertEqual(change.add.accounts[0].account_id, "Bank A Renamed")
+        with self.assertRaises(EditInvalid):
+            edit_account(rows, self.uid_a, replace(data, closed_date=date(2025, 4, 2)))
+
+
 if __name__ == "__main__":
     unittest.main()

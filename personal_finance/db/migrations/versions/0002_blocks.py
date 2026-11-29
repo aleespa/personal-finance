@@ -24,19 +24,26 @@ def upgrade() -> None:
         sa.Column("start_date", sa.Date, nullable=False),
         sa.Column("end_date", sa.Date, nullable=False),
         sa.Column("assumed", sa.Boolean, nullable=False, server_default=sa.false()),
+        sa.Column("origin_update", sa.Integer, nullable=False),
         sa.Column("valid_from", sa.Integer, nullable=False),
         sa.Column("valid_to", sa.Integer, nullable=True),
     )
     op.create_index("ix_blocks_book_valid_from", "blocks", ["book_id", "valid_from"])
     op.create_index("ix_blocks_book_valid_to", "blocks", ["book_id", "valid_to"])
-    # Existing Books: one assumed block per account row, spanning all of its entries.
+    # Existing Books: one assumed block per account row, from its first entry to its last entry or
+    # closed date, whichever is later. Only entries whose validity overlaps the row's count.
     op.execute(
         """
-        INSERT INTO blocks (book_id, account_uid, start_date, end_date, assumed, valid_from, valid_to)
-        SELECT a.book_id, a.account_uid, MIN(e.date)::date, MAX(e.date)::date, true, a.valid_from, a.valid_to
+        INSERT INTO blocks (
+            book_id, account_uid, start_date, end_date, assumed, origin_update, valid_from, valid_to
+        )
+        SELECT a.book_id, a.account_uid, MIN(e.date)::date, GREATEST(MAX(e.date)::date, a.closed_date), true,
+               a.valid_from, a.valid_from, a.valid_to
         FROM accounts a
         JOIN entries e ON e.book_id = a.book_id AND e.account_uid = a.account_uid
-        GROUP BY a.id, a.book_id, a.account_uid, a.valid_from, a.valid_to
+            AND e.valid_from < COALESCE(a.valid_to, 2147483647)
+            AND COALESCE(e.valid_to, 2147483647) > a.valid_from
+        GROUP BY a.id, a.book_id, a.account_uid, a.closed_date, a.valid_from, a.valid_to
         """
     )
 

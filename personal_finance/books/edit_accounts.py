@@ -115,7 +115,8 @@ def _validate(rows: BookRows, data: AccountInput, own: AccountRecord | None) -> 
             if last is not None and data.closed_date < last:
                 problems.append((("body", "closed_date"), f"Closed date is before the last entry ({last:%d/%m/%Y})."))
             through = coverage.covered_through(coverage.account_blocks((b for _, b in rows.blocks), own.account_uid))
-            if through is not None and data.closed_date > through:
+            # Checked only when the date changes, so other edits of an existing account still save.
+            if through is not None and data.closed_date != own.closed_date and data.closed_date > through:
                 problems.append((
                     ("body", "closed_date"),
                     f"Closed date can't be after the account's coverage ({through:%d/%m/%Y}).",
