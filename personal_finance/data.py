@@ -182,6 +182,7 @@ def read_tickers(data: dict[str, pd.DataFrame]) -> dict[str, str | None] | None:
     sheet = _clean(data["Tickers"])
     if "isin" in sheet.columns:
         sheet["isin"] = sheet["isin"].astype("string").str.strip().str.upper()
+        sheet["isin"] = sheet["isin"].replace("", pd.NA)
     tickers = validate_sheet(sheet, TICKERS_SCHEMA, "Tickers")
     names = tickers["yf_name"].astype("string").str.strip()
     return {

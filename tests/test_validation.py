@@ -206,10 +206,6 @@ class TestClosedAccounts(WorkbookTestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 TYPES = ["Buy", "Sell", "Deposit", "Withdrawal", "Dividend", "Interest", "Fee"]
 
 
@@ -319,6 +315,12 @@ class TestInvestmentSheets(unittest.TestCase):
         self.assertIn("'ISIN' must be unique", str(ctx.exception))
         self.assertIsNone(read_tickers({}))
 
+    def test_tickers_blank_isin_rejected(self):
+        sheet = pd.DataFrame({"ISIN": ["XS0000000001", "  "], "YF name": ["A", "B"]})
+        with self.assertRaises(WorkbookValidationError) as ctx:
+            read_tickers({"Tickers": sheet})
+        self.assertIn("'ISIN' is blank in Excel row(s) 3", str(ctx.exception))
+
     def test_account_type_message_still_lists_account_types(self):
         with self.assertRaises(WorkbookValidationError) as ctx:
             create_accounts({"Accounts": accounts_sheet(Type="Brokerage"), "Bank A": balances_sheet()})
@@ -326,3 +328,7 @@ class TestInvestmentSheets(unittest.TestCase):
 
     def test_investment_types_order(self):
         self.assertEqual(INVESTMENT_TYPES, TYPES)
+
+
+if __name__ == "__main__":
+    unittest.main()
