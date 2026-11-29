@@ -12,9 +12,14 @@
   text-decoration: none;
 }
 
+.toolbar-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .toolbar-link {
   border-radius: 9999px;
-  margin-right: -12px; // 4px gap inside the toolbar's 16px gap
 
   &.active {
     background: var(--mat-sys-secondary-container);

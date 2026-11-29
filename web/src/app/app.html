@@ -14,6 +14,7 @@
   <span class="spacer"></span>
 
   @if (books.book(); as book) {
+    <span class="toolbar-links">
       @if (narrow()) {
         <a
           matIconButton
@@ -66,6 +67,7 @@
           History
         </a>
       }
+    </span>
   }
   @if (books.meta(); as meta) {
     <mat-form-field class="version-picker" subscriptSizing="dynamic" appearance="outline">
@@ -119,7 +121,13 @@
         >
           <mat-icon matListItemIcon>dashboard</mat-icon>
           <span matListItemTitle>Dashboard</span>
-          <mat-icon matListItemMeta class="group-arrow" [class.open]="dashboardOpen()" aria-hidden="true">expand_more</mat-icon>
+          <mat-icon
+            matListItemMeta
+            class="group-arrow"
+            [class.open]="dashboardOpen()"
+            aria-hidden="true"
+            >expand_more</mat-icon
+          >
         </button>
         <div id="nav-dashboard" role="group" aria-label="Dashboard">
           @if (dashboardOpen()) {
@@ -152,7 +160,13 @@
           >
             <mat-icon matListItemIcon>tune</mat-icon>
             <span matListItemTitle>Manage</span>
-            <mat-icon matListItemMeta class="group-arrow" [class.open]="manageOpen()" aria-hidden="true">expand_more</mat-icon>
+            <mat-icon
+              matListItemMeta
+              class="group-arrow"
+              [class.open]="manageOpen()"
+              aria-hidden="true"
+              >expand_more</mat-icon
+            >
           </button>
           <div id="nav-manage" role="group" aria-label="Manage">
             @if (manageOpen()) {

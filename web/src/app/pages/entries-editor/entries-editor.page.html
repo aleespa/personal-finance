@@ -38,7 +38,7 @@
             (invalidChange)="fromBad.set($event)"
             placeholder="dd/mm/yyyy"
             [matDatepicker]="fromPicker"
-            [value]="asDate(coveredFrom())"
+            [value]="coveredFromDate()"
             (dateChange)="setCoveredFrom($event.value)"
           />
           <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
@@ -58,7 +58,7 @@
           (invalidChange)="toBad.set($event)"
           placeholder="dd/mm/yyyy"
           [matDatepicker]="toPicker"
-          [value]="asDate(coveredTo())"
+          [value]="coveredToDate()"
           (dateChange)="setCoveredTo($event.value)"
         />
         <mat-datepicker-toggle matIconSuffix [for]="toPicker" />

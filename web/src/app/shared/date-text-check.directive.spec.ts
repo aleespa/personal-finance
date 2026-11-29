@@ -39,6 +39,21 @@ describe('DateTextCheck', () => {
     expect(el.querySelector('mat-error')?.textContent).toContain(DATE_TEXT_ERROR);
   });
 
+  it('waits for blur or change before showing the error', async () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('mat-error')).toBeNull();
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('mat-error')).not.toBeNull();
+  });
+
   it('shows no error for a date or an empty box', async () => {
     expect((await type('05/01/2026')).querySelector('mat-error')).toBeNull();
     expect((await type('')).querySelector('mat-error')).toBeNull();

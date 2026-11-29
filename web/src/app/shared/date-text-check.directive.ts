@@ -14,6 +14,8 @@ import { MatInput } from '@angular/material/input';
   host: {
     '(input)': 'check($any($event.target).value)',
     '(dateChange)': 'picked($any($event).value)',
+    '(blur)': 'touch()',
+    '(change)': 'touch()',
   },
 })
 export class DateTextCheck implements ErrorStateMatcher {
@@ -23,10 +25,17 @@ export class DateTextCheck implements ErrorStateMatcher {
   private readonly injector = inject(Injector);
 
   readonly invalid = signal(false);
+  private readonly touched = signal(false);
   readonly invalidChange = output<boolean>();
 
   isErrorState(): boolean {
-    return this.invalid();
+    return this.invalid() && this.touched();
+  }
+
+  /** The error shows once the user leaves the field or commits the text, not while typing. */
+  touch(): void {
+    this.touched.set(true);
+    this.injector.get(MatInput).updateErrorState();
   }
 
   /** A date was chosen or typed correctly; an unreadable one reports null, which isn't a pick. */
@@ -49,6 +58,9 @@ export class DateTextCheck implements ErrorStateMatcher {
   private set(bad: boolean): void {
     if (bad !== this.invalid()) {
       this.invalid.set(bad);
+      if (!bad) {
+        this.touched.set(false);
+      }
       this.invalidChange.emit(bad);
       // Without a forms control the field only re-reads the error state when asked.
       this.injector.get(MatInput).updateErrorState();

@@ -35,7 +35,16 @@ const DEBOUNCE_MS = 400;
 export const ROW_LIMIT = 200;
 
 const CASH_COLUMNS = ['date', 'description', 'amount', 'balance'];
-const TRADE_COLUMNS = ['date', 'description', 'type', 'isin', 'shares', 'price', 'amount', 'balance'];
+const TRADE_COLUMNS = [
+  'date',
+  'description',
+  'type',
+  'isin',
+  'shares',
+  'price',
+  'amount',
+  'balance',
+];
 
 @Component({
   selector: 'app-import-page',
@@ -167,7 +176,9 @@ export class ImportPage {
 
   protected readonly zoneLabel = computed(() => {
     const chosen = this.file();
-    return chosen ? `Change bank file, ${chosen.name} chosen` : 'Drop a bank file here or choose one';
+    return chosen
+      ? `Change bank file, ${chosen.name} chosen`
+      : 'Drop a bank file here or choose one';
   });
 
   protected dragLeave(event: DragEvent): void {

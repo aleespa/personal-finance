@@ -62,7 +62,7 @@ export interface DeclareCoverageData {
           (invalidChange)="startBad.set($event)"
           placeholder="dd/mm/yyyy"
           [matDatepicker]="startPicker"
-          [value]="asDate(start())"
+          [value]="startDate()"
           (dateChange)="startBad() && !$event.value ? null : start.set(iso($event.value))"
         />
         <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
@@ -81,7 +81,7 @@ export interface DeclareCoverageData {
           (invalidChange)="endBad.set($event)"
           placeholder="dd/mm/yyyy"
           [matDatepicker]="endPicker"
-          [value]="asDate(end())"
+          [value]="endDate()"
           (dateChange)="endBad() && !$event.value ? null : end.set(iso($event.value))"
         />
         <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
@@ -149,9 +149,9 @@ export class DeclareCoverageDialog {
     return other ? [...messages, other] : messages;
   });
 
-  protected asDate(value: string): Date | null {
-    return value ? parseIsoDate(value) : null;
-  }
+  // Stable Date objects: a new one per change detection would rewrite the typed text.
+  protected readonly startDate = computed(() => (this.start() ? parseIsoDate(this.start()) : null));
+  protected readonly endDate = computed(() => (this.end() ? parseIsoDate(this.end()) : null));
 
   protected iso(date: Date | null): string {
     return date ? toIsoDate(date) : '';

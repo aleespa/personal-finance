@@ -107,7 +107,11 @@ function isAccountField(error: FieldError): boolean {
 
       <mat-form-field>
         <mat-label>Currency</mat-label>
-        <mat-select name="currency" [value]="currency()" (selectionChange)="currency.set($event.value)">
+        <mat-select
+          name="currency"
+          [value]="currency()"
+          (selectionChange)="currency.set($event.value)"
+        >
           @for (option of currencies; track option) {
             <mat-option [value]="option">{{ option }}</mat-option>
           }
@@ -251,8 +255,10 @@ export interface CloseAccountResult {
             (invalidChange)="dateBad.set($event)"
             placeholder="dd/mm/yyyy"
             [matDatepicker]="picker"
-            [value]="date() ? parse(date()) : null"
-            (dateChange)="dateBad() && !$event.value ? null : date.set($event.value ? iso($event.value) : '')"
+            [value]="dateValue()"
+            (dateChange)="
+              dateBad() && !$event.value ? null : date.set($event.value ? iso($event.value) : '')
+            "
           />
           <mat-datepicker-toggle matIconSuffix [for]="picker" />
           <mat-datepicker #picker />
@@ -263,7 +269,13 @@ export interface CloseAccountResult {
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button matButton type="button" mat-dialog-close>Cancel</button>
-      <button matButton="filled" type="button" class="confirm" [disabled]="dateBad()" (click)="confirm()">
+      <button
+        matButton="filled"
+        type="button"
+        class="confirm"
+        [disabled]="dateBad()"
+        (click)="confirm()"
+      >
         {{ data.account.closed ? 'Reopen' : 'Close account' }}
       </button>
     </mat-dialog-actions>
@@ -274,6 +286,8 @@ export class CloseAccountDialog {
   private readonly dialogRef =
     inject<MatDialogRef<CloseAccountDialog, CloseAccountResult>>(MatDialogRef);
   protected readonly date = signal('');
+  // Stable Date: a new one per change detection would rewrite the typed text.
+  protected readonly dateValue = computed(() => (this.date() ? this.parse(this.date()) : null));
   protected readonly dateBad = signal(false);
   protected readonly parse = parseIsoDate;
   protected readonly iso = toIsoDate;

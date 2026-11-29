@@ -48,7 +48,9 @@
               <td mat-cell *matCellDef="let item">{{ targetOf(item) }}</td>
             </ng-container>
             <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+              <th mat-header-cell *matHeaderCellDef>
+                <span class="visually-hidden">Actions</span>
+              </th>
               <td mat-cell *matCellDef="let item" class="row-actions">
                 <button
                   matIconButton
@@ -132,57 +134,67 @@
             The script's Account column is looked up here; each value goes to its account.
           </p>
           <div class="table-scroll">
-          <table mat-table class="routes" [dataSource]="d.routes" [trackBy]="byIndex">
-            <ng-container matColumnDef="value">
-              <th mat-header-cell *matHeaderCellDef>Value</th>
-              <td mat-cell *matCellDef="let row; let i = index">
-                <mat-form-field appearance="outline" class="compact-field" subscriptSizing="dynamic">
-                  <input
-                    matInput
-                    class="route-value"
-                    autocomplete="off"
-                    [attr.aria-label]="'Value of row ' + (i + 1)"
-                    [value]="row.value"
-                    (input)="setRoute(i, { value: $any($event.target).value })"
-                  />
-                </mat-form-field>
-              </td>
-            </ng-container>
-            <ng-container matColumnDef="account">
-              <th mat-header-cell *matHeaderCellDef>Account</th>
-              <td mat-cell *matCellDef="let row; let i = index">
-                <mat-form-field appearance="outline" class="compact-field" subscriptSizing="dynamic">
-                  <mat-select
-                    class="route-account"
-                    [aria-label]="'Account for ' + (row.value.trim() || 'row ' + (i + 1))"
-                    [value]="row.account"
-                    (selectionChange)="setRoute(i, { account: $event.value })"
+            <table mat-table class="routes" [dataSource]="d.routes" [trackBy]="byIndex">
+              <ng-container matColumnDef="value">
+                <th mat-header-cell *matHeaderCellDef>Value</th>
+                <td mat-cell *matCellDef="let row; let i = index">
+                  <mat-form-field
+                    appearance="outline"
+                    class="compact-field"
+                    subscriptSizing="dynamic"
                   >
-                    <mat-option value="">Choose an account</mat-option>
-                    @for (a of accounts(); track a.uid) {
-                      <mat-option [value]="a.uid">{{ a.account_id }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
-              </td>
-            </ng-container>
-            <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
-              <td mat-cell *matCellDef="let row; let i = index">
-                <button
-                  matButton
-                  type="button"
-                  class="remove-route"
-                  [attr.aria-label]="'Remove row ' + (i + 1)"
-                  (click)="removeRoute(i)"
-                >
-                  Remove
-                </button>
-              </td>
-            </ng-container>
-            <tr mat-header-row *matHeaderRowDef="routeColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: routeColumns" class="route-row"></tr>
-          </table>
+                    <input
+                      matInput
+                      class="route-value"
+                      autocomplete="off"
+                      [attr.aria-label]="'Value of row ' + (i + 1)"
+                      [value]="row.value"
+                      (input)="setRoute(i, { value: $any($event.target).value })"
+                    />
+                  </mat-form-field>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="account">
+                <th mat-header-cell *matHeaderCellDef>Account</th>
+                <td mat-cell *matCellDef="let row; let i = index">
+                  <mat-form-field
+                    appearance="outline"
+                    class="compact-field"
+                    subscriptSizing="dynamic"
+                  >
+                    <mat-select
+                      class="route-account"
+                      [aria-label]="'Account for ' + (row.value.trim() || 'row ' + (i + 1))"
+                      [value]="row.account"
+                      (selectionChange)="setRoute(i, { account: $event.value })"
+                    >
+                      <mat-option value="">Choose an account</mat-option>
+                      @for (a of accounts(); track a.uid) {
+                        <mat-option [value]="a.uid">{{ a.account_id }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="actions">
+                <th mat-header-cell *matHeaderCellDef>
+                  <span class="visually-hidden">Actions</span>
+                </th>
+                <td mat-cell *matCellDef="let row; let i = index">
+                  <button
+                    matButton
+                    type="button"
+                    class="remove-route"
+                    [attr.aria-label]="'Remove row ' + (i + 1)"
+                    (click)="removeRoute(i)"
+                  >
+                    Remove
+                  </button>
+                </td>
+              </ng-container>
+              <tr mat-header-row *matHeaderRowDef="routeColumns"></tr>
+              <tr mat-row *matRowDef="let row; columns: routeColumns" class="route-row"></tr>
+            </table>
           </div>
           <button matButton type="button" class="add-route" (click)="addRoute()">Add row</button>
         }
@@ -216,7 +228,13 @@
       }
 
       <div class="actions">
-        <button matButton="filled" type="button" class="save" [disabled]="!canSave()" (click)="save()">
+        <button
+          matButton="filled"
+          type="button"
+          class="save"
+          [disabled]="!canSave()"
+          (click)="save()"
+        >
           Save importer
         </button>
         @if (selection() !== 'new') {

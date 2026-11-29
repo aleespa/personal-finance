@@ -195,12 +195,12 @@ The alternatives were `mat-table` only where sorting helps, or keeping the hand-
    - **The "One account / Routing table" switch** is a `mat-button-toggle-group`.
 5. **Dates.** Every date field uses `mat-datepicker` with a toggle:
    - Import From/To;
-   - the entries editor's Covered from/to and entry dates;
+   - the entries editor's Covered from/to (entry dates inside the AG Grid are the exception);
    - any dialog still using a native date.
 
-   Pages or dialogs that need one use `provideNativeDateAdapter()`, as Transactions does, with
-   `MAT_DATE_LOCALE` staying `en-GB` (app.config). Values sent to the API keep their current
-   formats.
+   Pages or dialogs that need one provide the day-first adapter (`provideDayFirstDateAdapter()` in
+   `shared/day-first-date-adapter.ts`), as Transactions does, with `MAT_DATE_LOCALE` staying
+   `en-GB` (app.config). Values sent to the API keep their current   formats.
 6. **Side menu through supported overrides.**
    - Use `mat.list-overrides(...)` and `mat.sidenav-overrides(...)` where an override token
      exists, instead of CSS aimed at MDC internals.

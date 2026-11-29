@@ -219,6 +219,20 @@ describe('EntriesEditorPage', () => {
     expect(none.element.querySelector('input[name="covered_from"]')).not.toBeNull();
   });
 
+  it('keeps partly typed coverage text instead of snapping back', async () => {
+    const { fixture, element } = await setup();
+    const input = element.querySelector('input[name="covered_to"]') as HTMLInputElement;
+    input.value = '30/04/2025';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    input.value = '30/0';
+    input.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    await fixture.whenStable();
+    expect(input.value).toBe('30/0');
+  });
+
   it('sends covered_to as a date-only value and counts it as a change', async () => {
     const { fixture, editor, element } = await setup();
     expect(editor.hasUnsavedChanges()).toBe(false);
@@ -639,7 +653,9 @@ describe('EntriesEditorPage', () => {
     input.dispatchEvent(new Event('input'));
     input.dispatchEvent(new Event('change'));
     await settle(fixture);
-    expect(element.querySelector('mat-error')?.textContent).toContain('Enter a date as dd/mm/yyyy.');
+    expect(element.querySelector('mat-error')?.textContent).toContain(
+      'Enter a date as dd/mm/yyyy.',
+    );
     expect((element.querySelector('button.save') as HTMLButtonElement).disabled).toBe(true);
     expect(editor.hasUnsavedChanges()).toBe(false);
   });

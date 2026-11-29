@@ -548,6 +548,10 @@ export class EntriesEditorPage {
     return value ? parseIsoDate(value) : null;
   }
 
+  // Stable Date objects: a new one per change detection would rewrite the typed text.
+  protected readonly coveredFromDate = computed(() => this.asDate(this.coveredFrom()));
+  protected readonly coveredToDate = computed(() => this.asDate(this.coveredTo()));
+
   /** An unreadable typed date (null) keeps the last good value; saving waits for a fix. */
   protected setCoveredFrom(date: Date | null): void {
     if (date !== null || !this.fromBad()) {
