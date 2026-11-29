@@ -103,7 +103,8 @@ class ImportApiTests(unittest.TestCase):
 
     def test_try_returns_rows_and_error(self):
         (name, data), source = fx.card_xlsx()
-        r = self.client.post(f"/api/books/{ANY_BOOK}/importers/try", data={"source": source},
+        ANY = self.book(CARD)
+        r = self.client.post(f"/api/books/{ANY}/importers/try", data={"source": source},
                              files={"file": (name, data)})
         self.assertEqual(r.status_code, 200, r.text)
         out = r.json()
@@ -111,7 +112,7 @@ class ImportApiTests(unittest.TestCase):
         self.assertEqual(out["row_count"], 2)
         self.assertEqual(out["columns"], ["Date", "Description", "Amount", "Reference"])
         self.assertEqual(out["rows"][0]["Date"], "2026-08-19T00:00:00")
-        r = self.client.post(f"/api/books/{ANY_BOOK}/importers/try", data={"source": RAISES},
+        r = self.client.post(f"/api/books/{ANY}/importers/try", data={"source": RAISES},
                              files={"file": (name, data)})
         out = r.json()
         self.assertEqual(out["error"]["line"], 3)
@@ -120,7 +121,7 @@ class ImportApiTests(unittest.TestCase):
 
     def test_try_unmapped_values(self):
         (name, data), source = fx.multi_account_csv()
-        r = self.client.post(f"/api/books/{ANY_BOOK}/importers/try",
+        r = self.client.post(f"/api/books/{self.book(CARD)}/importers/try",
                              data={"source": source, "routes": json.dumps({"Current": ANY_BOOK})},
                              files={"file": (name, data)})
         self.assertEqual(r.json()["unmapped_values"], ["Savings"])
@@ -207,6 +208,51 @@ class ImportApiTests(unittest.TestCase):
         self.assertEqual(entries["tickers"], {"XS0000000001": "DEMO.L"})
         self.assertEqual(len(entries["entries"]), 2)
         self.assertEqual(entries["entries"][1]["trade"]["shares"], 1.0)
+
+    def test_try_unknown_book_is_404(self):
+        (name, data), source = fx.card_xlsx()
+        r = self.client.post(f"/api/books/{ANY_BOOK}/importers/try", data={"source": source},
+                             files={"file": (name, data)})
+        self.assertEqual(r.status_code, 404)
+
+    def test_try_json_safe_cells(self):
+        source = (
+            "import pandas as pd\n"
+            "def parse(file):\n"
+            "    return pd.DataFrame({'A': [float('nan'), float('inf'), -float('inf')],\n"
+            "        'B': [pd.Timestamp('2026-01-02'), pd.NaT, pd.Timestamp('2026-01-03')],\n"
+            "        'C': [[1, 2], {'k': 1}, None]})\n"
+        )
+        r = self.client.post(f"/api/books/{self.book(CARD)}/importers/try", data={"source": source},
+                             files={"file": ("x.csv", b"a")})
+        self.assertEqual(r.status_code, 200, r.text)
+        rows = r.json()["rows"]
+        self.assertEqual([x["A"] for x in rows], [None, None, None])
+        self.assertEqual([x["B"] and x["B"][:19] for x in rows], ["2026-01-02T00:00:00", None, "2026-01-03T00:00:00"])
+        self.assertEqual(rows[0]["C"], "[1, 2]")
+
+    def test_unknown_importer_is_422(self):
+        book, uid, importer, upload = self.card_book()
+        for call in (self.preview, self.confirm):
+            r = call(book, ANY_BOOK, upload)
+            self.assertEqual(r.status_code, 422, r.text)
+            self.assertEqual(r.json()["detail"][0]["loc"], ["path", "importer_uid"])
+
+    def test_preview_script_error(self):
+        book = self.book(CARD)
+        self.add_importer(book, "Bad", RAISES, self.uids(book)["Demo Card"])
+        r = self.preview(book, self.first_importer(book), ("x.csv", b"a"))
+        self.assertEqual(r.status_code, 200)
+        out = r.json()
+        self.assertEqual(out["accounts"], [])
+        self.assertTrue(out["errors"][0].startswith("Line 3: "))
+
+    def test_bad_opening_balances_is_422(self):
+        book, uid, importer, upload = self.card_book()
+        for call in (self.preview, self.confirm):
+            r = call(book, importer, upload, opening_balances="{nope")
+            self.assertEqual(r.status_code, 422)
+            self.assertEqual(r.json()["detail"][0]["loc"], ["body", "opening_balances"])
 
 
 if __name__ == "__main__":

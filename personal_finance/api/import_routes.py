@@ -106,9 +106,15 @@ def _row_out(entry: EntryRecord) -> ImportRowOut:
 def _json_value(value):
     if isinstance(value, (pd.Timestamp, datetime)):
         return None if pd.isna(value) else value.isoformat()
-    if value is None or (not isinstance(value, (str, bool)) and pd.isna(value)):
+    if value is None:
         return None
-    return value.item() if hasattr(value, "item") else value
+    if hasattr(value, "item") and getattr(value, "ndim", None) == 0:
+        value = value.item()
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, (str, bool, int)):
+        return value
+    return str(value)
 
 
 @router.get("/books/{book_id}/importers")
@@ -144,9 +150,10 @@ def remove_importer(request: Request, book_id: UUID, importer_uid: UUID, base_up
 
 @router.post("/books/{book_id}/importers/try")
 def try_importer(
-    book_id: UUID, source: Annotated[str, Form()], file: UploadFile,
+    request: Request, book_id: UUID, source: Annotated[str, Form()], file: UploadFile,
     routes: Annotated[Optional[str], Form()] = None,
 ) -> TryOut:
+    _repo(request).load_rows(book_id)  # an unknown Book is a 404
     data = file.file.read()
     try:
         frame = run_script(source, file.filename or "file", data)
