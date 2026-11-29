@@ -254,6 +254,17 @@ class TestTrades(unittest.TestCase):
             set_entries(rows, self.uid, items, {})
         self.assertIn(("body", "entries", k, "trade"), locs_of(ctx))
 
+    def test_edited_trade_syncs_raw(self):
+        items = current_items(self.rows, self.uid)
+        old = items[self.buy]
+        self.assertEqual(self.content.entries[self.buy].raw["type"], "Buy")
+        items[self.buy] = replace(old, trade=replace(old.trade, type="Sell", shares=7.0))
+        change = set_entries(self.rows, self.uid, items, {})
+        new = next(e for e in change.add.entries if e.trade is not None)
+        self.assertEqual(new.raw["type"], "Sell")
+        self.assertEqual(new.raw["shares"], 7.0)
+        self.assertEqual(new.trade.shares, -7.0)
+
     def test_description_updates_raw(self):
         entries = list(self.content.entries)
         entries[0] = replace(entries[0], description="old", raw={"description": "old", "k": 1})

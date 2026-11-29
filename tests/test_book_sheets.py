@@ -12,12 +12,11 @@ from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.sheets import content_to_sheets, workbook_to_sheets
 from personal_finance.books.version import build_version
 from personal_finance.data import (
-    create_accounts,
     create_holdings,
     normalize_column_names,
     read_workbook,
 )
-from personal_finance.summary import active_tickers, compute_summary
+from personal_finance.summary import active_tickers
 from tests.book_fixtures import simple_sheets
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 

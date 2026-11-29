@@ -115,8 +115,8 @@ Has a name. Contains, all versioned by update:
   still has a balance, which is the account's *cash* balance after the trade (for a
   broker's cash account, a buy takes cash out). Dividends, deposits and withdrawals are
   plain entries. The Investments tab and the synthetic `Holdings` account are built
-  from all trade entries in the Book, exactly as today's pipeline builds them from the
-  `Holdings` sheet, so cost basis and valuation are not double counted with cash.
+  from all trade entries in the Book, from the internal Holdings frame built from trade
+  entries, so cost basis and valuation are not double counted with cash.
 - **Ticker list**: ISIN → Yahoo Finance ticker (today's `YF name`). The holdings price
   lookup uses this list.
 - **Recipes**, and which recipe each account (or file source) uses by default.
@@ -200,11 +200,11 @@ version (and a `recipe change` update); every import records which version it us
 ### Create a Book
 
 - **Empty**: name it; then add accounts in the UI.
-- **From workbook**: upload an `.xlsx` in today's format. It is validated with the
-  existing `read_workbook` + Pandera schemas (same 422 messages, same upload-page
-  error list). Accounts, entries and the ticker list (from `YF name`) become update #1
-  (`seed`). No recipes are created. If one ISIN has different `YF name` values across
-  rows, the first one is kept (what the price lookup does today). Undoing the seed
+- **From workbook**: upload an `.xlsx` in the strict layout
+  (`docs/specs/2026-11-29-books-strict-layout-design.md`). It is validated with the
+  `read_workbook` + Pandera schemas (422 with the upload-page error list). Accounts,
+  entries and the ticker list (from the `Tickers` sheet, one row per ISIN) become update #1
+  (`seed`). No recipes are created. Undoing the seed
   leaves an empty Book. *(Claude's calls.)*
 
   Workbook layout, `Tickers` and the rejection of a `Holdings` sheet are in
@@ -277,7 +277,7 @@ good acceptance tests, with anonymised fixtures):
 | Bank export saved as `.xls` that is really an HTML table | latin-1, header on row 4, newest first, amounts like `£2,542.09` | `Balance` column; chain check with `Money in` / `Money Out` | date + description + amounts + balance |
 | Bank CSV covering several accounts | newest first, `Memo` with tabs/padding, `Number` mostly 0, rows routed by an `Account` column (sort code + number) | computed from signed `Amount` | date + amount + memo, by count |
 | Bank CSV with products | oldest first, timestamps, rows routed by `Product` (`Current` / `Savings`), filtered `State = COMPLETED` | `Balance` column; chain = amount − `Fee` | completed time + amount + description + balance |
-| Broker CSV, one row per action | all rows into the broker's cash account; `Market buy` / `Market sell` rows carry trade details | computed: deposits, dividends and sells (+), buys and withdrawals (−) | `ID`; dividends (no ID) by time + ISIN + total |
+| Broker CSV, one row per action | all rows into the broker's investment account (target layout: Type Buy/Sell/Deposit/..., see 2026-11-29-books-strict-layout-design.md); `Market buy` / `Market sell` rows carry trade details | computed: deposits, dividends and sells (+), buys and withdrawals (−) | `ID`; dividends (no ID) by time + ISIN + total |
 | Broker cash-account export | separate export with `Id` | computed from `Amount` | `Id` |
 
 ## API (shape)
@@ -344,7 +344,7 @@ Each phase ends working and usable:
    data already covered in that range after a warning (the bank and card export kinds
    listed above). Supersedes the row-matching conflict flow in "Import a bank file";
    see the coverage design's "Effect on Phase 4".
-5. Trade rows in recipes (broker exports).
+5. Trade rows in recipes (broker exports); the recipe target is the investment-account layout (Type Buy/Sell/Deposit/..., see 2026-11-29-books-strict-layout-design.md).
 
 ## Left to the builder
 

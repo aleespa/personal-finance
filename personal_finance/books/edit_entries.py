@@ -136,6 +136,10 @@ def set_entries(
         raw = dict(o.raw) if o else {}
         if o is not None and "description" in raw and descriptions[k] != _text(o.description):
             raw["description"] = descriptions[k]
+        t = trades[k]
+        if o is not None and t is not None and "type" in raw:
+            raw.update(type=t.type, isin=t.isin, name=t.name, shares=abs(t.shares),
+                       price=t.price, amount=abs(t.amount))
         add.append(EntryRecord(
             account_uid=account_uid, date=item.date, balance=item.balance,
             transaction_number=assigned[k], description=descriptions[k], amount=item.balance - previous,
