@@ -113,6 +113,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/importers/importers.page').then((m) => m.ImportersPage),
       },
+      {
+        path: 'manage/import',
+        title: 'Import · Personal Finance',
+        ...manage,
+        loadComponent: () => import('./pages/import/import.page').then((m) => m.ImportPage),
+      },
       { path: '', pathMatch: 'full', redirectTo: 'overview' },
     ],
   },

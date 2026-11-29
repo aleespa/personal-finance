@@ -1,0 +1,324 @@
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { ActivatedRoute, Router } from '@angular/router';
+
+import { ApiService } from '../../core/api.service';
+import { BookService } from '../../core/book.service';
+import { FieldError, ImportPreview, ImportersList, STALE_MESSAGE } from '../../core/models';
+import { routeParam } from '../../core/route-param';
+import { ConfirmDialog } from '../../shared/confirm-dialog.component';
+import { errorMessage } from '../../shared/errors';
+
+const DEBOUNCE_MS = 400;
+export const ROW_LIMIT = 200;
+
+@Component({
+  selector: 'app-import-page',
+  imports: [DatePipe, DecimalPipe, MatButtonModule],
+  templateUrl: './import.page.html',
+  styleUrl: './import.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ImportPage {
+  private readonly api = inject(ApiService);
+  private readonly books = inject(BookService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
+
+  protected readonly bookId = routeParam(inject(ActivatedRoute), 'bookId');
+  protected readonly rowLimit = ROW_LIMIT;
+
+  /** Undefined while loading. */
+  protected readonly list = signal<ImportersList | undefined>(undefined);
+  protected readonly importerUid = signal('');
+  protected readonly file = signal<File | null>(null);
+  protected readonly start = signal('');
+  protected readonly end = signal('');
+  protected readonly openings = signal<Record<string, string>>({});
+  protected readonly tickers = signal<Record<string, string>>({});
+
+  protected readonly result = signal<ImportPreview | null>(null);
+  protected readonly previewing = signal(false);
+  protected readonly confirming = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly stale = signal(false);
+  protected readonly problems = signal<string[]>([]);
+
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private again = false;
+
+  protected readonly sorted = computed(() =>
+    [...(this.list()?.importers ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+    ),
+  );
+  protected readonly errors = computed(() => [
+    ...(this.result()?.errors ?? []),
+    ...this.problems(),
+  ]);
+  protected readonly canConfirm = computed(() => {
+    const result = this.result();
+    return (
+      !!result &&
+      !this.previewing() &&
+      !this.confirming() &&
+      this.errors().length === 0 &&
+      result.accounts.length > 0 &&
+      !result.accounts.some((a) => a.needs_opening_balance) &&
+      result.missing_tickers.every((isin) => !!this.tickers()[isin]?.trim())
+    );
+  });
+
+  constructor() {
+    this.loadList(false);
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+  }
+
+  private loadList(thenPreview: boolean): void {
+    this.api.importers(this.bookId).subscribe({
+      next: (list) => {
+        this.list.set(list);
+        if (thenPreview) {
+          this.run();
+        }
+      },
+      error: (e: unknown) => {
+        this.list.set({ base_update: null, importers: [] });
+        this.error.set(errorMessage(e) ?? 'Could not load importers.');
+      },
+    });
+  }
+
+  protected chooseImporter(event: Event): void {
+    this.importerUid.set((event.target as HTMLSelectElement).value);
+    this.resetInputs();
+    this.run();
+  }
+
+  protected chooseFile(event: Event): void {
+    this.file.set((event.target as HTMLInputElement).files?.[0] ?? null);
+    this.resetInputs();
+    this.run();
+  }
+
+  private resetInputs(): void {
+    this.start.set('');
+    this.end.set('');
+    this.openings.set({});
+    this.tickers.set({});
+  }
+
+  protected setStart(value: string): void {
+    this.start.set(value);
+    this.schedule();
+  }
+
+  protected setEnd(value: string): void {
+    this.end.set(value);
+    this.schedule();
+  }
+
+  protected setOpening(uid: string, value: string): void {
+    this.openings.update((o) => ({ ...o, [uid]: value }));
+    this.schedule();
+  }
+
+  protected setTicker(isin: string, value: string): void {
+    this.tickers.update((t) => ({ ...t, [isin]: value }));
+    this.schedule();
+  }
+
+  private schedule(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      this.run();
+    }, DEBOUNCE_MS);
+  }
+
+  private form(): FormData | null {
+    const file = this.file();
+    const importer = this.importerUid();
+    if (!file || !importer) {
+      return null;
+    }
+    const form = new FormData();
+    form.append('file', file);
+    form.append('importer_uid', importer);
+    const base = this.list()?.base_update;
+    if (base !== null && base !== undefined) {
+      form.append('base_update', String(base));
+    }
+    if (this.start()) {
+      form.append('start', this.start());
+    }
+    if (this.end()) {
+      form.append('end', this.end());
+    }
+    const openings: Record<string, number> = {};
+    for (const [uid, text] of Object.entries(this.openings())) {
+      if (text.trim() !== '' && Number.isFinite(Number(text))) {
+        openings[uid] = Number(text);
+      }
+    }
+    if (Object.keys(openings).length) {
+      form.append('opening_balances', JSON.stringify(openings));
+    }
+    const tickers: Record<string, string> = {};
+    for (const [isin, name] of Object.entries(this.tickers())) {
+      if (name.trim()) {
+        tickers[isin] = name.trim();
+      }
+    }
+    if (Object.keys(tickers).length) {
+      form.append('tickers', JSON.stringify(tickers));
+    }
+    return form;
+  }
+
+  /** Previews now; while one is in flight the newest inputs wait for it, then run. */
+  private run(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    const form = this.form();
+    if (!form) {
+      this.result.set(null);
+      return;
+    }
+    if (this.previewing()) {
+      this.again = true;
+      return;
+    }
+    this.previewing.set(true);
+    this.error.set(null);
+    this.stale.set(false);
+    this.problems.set([]);
+    this.api.previewImport(this.bookId, form).subscribe({
+      next: (result) => {
+        this.previewing.set(false);
+        if (this.rerun()) {
+          return;
+        }
+        this.result.set(result);
+        if (this.timer === undefined) {
+          this.start.set(result.start ?? '');
+          this.end.set(result.end ?? '');
+        }
+      },
+      error: (e: unknown) => {
+        this.previewing.set(false);
+        if (this.rerun()) {
+          return;
+        }
+        this.result.set(null);
+        this.fail(e, 'Could not preview the import.');
+      },
+    });
+  }
+
+  private rerun(): boolean {
+    if (!this.again) {
+      return false;
+    }
+    this.again = false;
+    this.run();
+    return true;
+  }
+
+  protected visibleRows<T>(rows: T[]): T[] {
+    return rows.slice(0, ROW_LIMIT);
+  }
+
+  protected confirm(): void {
+    const result = this.result();
+    if (!result || !this.canConfirm()) {
+      return;
+    }
+    if (!result.overlaps) {
+      this.send(false);
+      return;
+    }
+    const messages = result.accounts
+      .map((a) => a.overlap_message)
+      .filter((m): m is string => !!m)
+      .join('\n');
+    this.dialog
+      .open(ConfirmDialog, {
+        data: {
+          title: 'Replace existing entries?',
+          message: messages || 'The import overlaps existing coverage or entries.',
+          confirmLabel: 'Import',
+        },
+      })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed === true) {
+          this.send(true);
+        }
+      });
+  }
+
+  private send(confirm: boolean): void {
+    const form = this.form();
+    if (!form) {
+      return;
+    }
+    form.append('confirm', confirm ? 'true' : 'false');
+    this.confirming.set(true);
+    this.error.set(null);
+    this.stale.set(false);
+    this.problems.set([]);
+    this.api.confirmImport(this.bookId, form).subscribe({
+      next: (info) => {
+        this.confirming.set(false);
+        this.books.afterSave(this.bookId).subscribe({
+          complete: () => {
+            this.snackBar.open(info.summary, 'Dismiss', { duration: 6000 });
+            void this.router.navigate(['/books', this.bookId, 'history']);
+          },
+        });
+      },
+      error: (e: unknown) => {
+        this.confirming.set(false);
+        this.fail(e, 'Could not import.');
+      },
+    });
+  }
+
+  private fail(error: unknown, fallback: string): void {
+    if (error instanceof HttpErrorResponse) {
+      const detail = (error.error as { detail?: unknown } | null)?.detail;
+      if (error.status === 422 && Array.isArray(detail)) {
+        this.problems.set(
+          (detail as FieldError[]).flatMap((p) => p.msg.split('\n').filter((l) => l.trim())),
+        );
+        return;
+      }
+      if (error.status === 409 && detail === STALE_MESSAGE) {
+        this.stale.set(true);
+        this.error.set('This Book changed since the preview.');
+        return;
+      }
+    }
+    this.error.set(errorMessage(error) ?? fallback);
+  }
+
+  /** The Reload button of a stale error: fresh base_update, then a new preview. */
+  protected reloadStale(): void {
+    this.error.set(null);
+    this.stale.set(false);
+    this.loadList(true);
+  }
+}

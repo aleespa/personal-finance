@@ -1,0 +1,71 @@
+.import {
+  max-width: 1040px;
+  margin: 32px auto;
+  padding: 0 16px;
+}
+
+h1 {
+  font: var(--mat-sys-headline-small);
+  margin: 0 0 16px;
+}
+
+h2 {
+  font: var(--mat-sys-title-medium);
+}
+
+.inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+
+.error {
+  color: var(--mat-sys-error);
+}
+
+.empty,
+.hint,
+.overlap {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.balances {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 4px 16px;
+
+  dd {
+    margin: 0;
+  }
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.rows {
+  border-collapse: collapse;
+  width: 100%;
+
+  th,
+  td {
+    padding: 4px 8px;
+    text-align: left;
+  }
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.actions {
+  margin-top: 16px;
+}

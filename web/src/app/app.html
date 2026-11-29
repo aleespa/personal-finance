@@ -149,6 +149,16 @@
               >
                 Importers
               </a>
+              <a
+                mat-list-item
+                class="child"
+                [routerLink]="['/books', book.id, 'manage', 'import']"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+                (click)="closeIfOver()"
+              >
+                Import
+              </a>
             }
           </div>
         }

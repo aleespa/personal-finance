@@ -1,0 +1,276 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+
+import { BookService } from '../../core/book.service';
+import {
+  AccountImportPreview,
+  ImportPreview,
+  ImportersList,
+  STALE_MESSAGE,
+} from '../../core/models';
+import { ImportPage } from './import.page';
+
+const LIST: ImportersList = {
+  base_update: 4,
+  importers: [
+    { importer_uid: 'i1', name: 'Northbank CSV', source: '', account_uid: 'u1', routes: null },
+  ],
+};
+
+const INFO = { seq: 5, kind: 'import', summary: 'Imported 1 entry', created_at: '', as_of: '', undone: false };
+
+function account(extra: Partial<AccountImportPreview> = {}): AccountImportPreview {
+  return {
+    account_uid: 'u1',
+    account_id: 'Current A',
+    rows: [
+      {
+        date: '2026-01-02',
+        description: 'Coffee',
+        amount: -3.5,
+        balance: 96.5,
+        external_id: null,
+        trade: null,
+      },
+    ],
+    row_count: 1,
+    replaced: 2,
+    overlap_message: null,
+    opening_balance: 100,
+    needs_opening_balance: false,
+    closing_balance: 96.5,
+    next_entry_balance: 90,
+    ...extra,
+  };
+}
+
+function preview(extra: Partial<ImportPreview> = {}): ImportPreview {
+  return {
+    start: '2026-01-01',
+    end: '2026-01-31',
+    accounts: [account()],
+    missing_tickers: [],
+    errors: [],
+    overlaps: false,
+    ...extra,
+  };
+}
+
+describe('ImportPage', () => {
+  let http: HttpTestingController;
+  const afterSave = vi.fn(() => of(undefined));
+  const snack = vi.fn();
+  const navigate = vi.fn(() => Promise.resolve(true));
+
+  beforeEach(() => {
+    afterSave.mockClear();
+    snack.mockClear();
+    navigate.mockClear();
+    TestBed.configureTestingModule({
+      imports: [ImportPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: BookService, useValue: { afterSave } },
+        { provide: MatSnackBar, useValue: { open: snack } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ bookId: 'a' }), parent: null } },
+        },
+      ],
+    });
+    TestBed.inject(Router).navigate = navigate as never;
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  type F = { nativeElement: unknown; detectChanges(): void; whenStable(): Promise<unknown> };
+  const el = (f: F) => f.nativeElement as HTMLElement;
+  const q = <T extends HTMLElement>(f: F, sel: string) => el(f).querySelector(sel) as T;
+
+  async function settle(f: F) {
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+  }
+
+  async function setup() {
+    const fixture = TestBed.createComponent(ImportPage);
+    fixture.detectChanges();
+    http.expectOne('/api/books/a/importers').flush(LIST);
+    await settle(fixture);
+    return fixture;
+  }
+
+  async function choose(f: F, result: ImportPreview) {
+    const select = q<HTMLSelectElement>(f, 'select.importer');
+    select.value = 'i1';
+    select.dispatchEvent(new Event('change'));
+    const input = q<HTMLInputElement>(f, 'input.file');
+    Object.defineProperty(input, 'files', {
+      value: [new File(['a,b'], 'x.csv')],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+    await settle(f);
+    const req = http.expectOne('/api/books/a/imports/preview');
+    const body = req.request.body as FormData;
+    expect(body.get('importer_uid')).toBe('i1');
+    expect(body.get('base_update')).toBe('4');
+    expect((body.get('file') as File).name).toBe('x.csv');
+    req.flush(result);
+    await settle(f);
+  }
+
+  async function typeInto(f: F, sel: string, value: string) {
+    const input = q<HTMLInputElement>(f, sel);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 450));
+  }
+
+  it('previews when an importer and a file are chosen, and fills the range', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    expect(q<HTMLInputElement>(fixture, 'input.start').value).toBe('2026-01-01');
+    expect(q<HTMLInputElement>(fixture, 'input.end').value).toBe('2026-01-31');
+  });
+
+  it('previews again when the range changes', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    await typeInto(fixture, 'input.start', '2026-01-05');
+    const req = http.expectOne('/api/books/a/imports/preview');
+    expect((req.request.body as FormData).get('start')).toBe('2026-01-05');
+    expect((req.request.body as FormData).get('end')).toBe('2026-01-31');
+    req.flush(preview({ start: '2026-01-05' }));
+    await settle(fixture);
+  });
+
+  it('shows each account section', async () => {
+    const fixture = await setup();
+    await choose(
+      fixture,
+      preview({ accounts: [account({ overlap_message: 'Replaces 2 entries.' })], overlaps: true }),
+    );
+    const text = q(fixture, 'section.account').textContent ?? '';
+    expect(text).toContain('Current A');
+    expect(text).toContain('1 row');
+    expect(text).toContain('2 replaced');
+    expect(text).toContain('Replaces 2 entries.');
+    expect(text).toContain('100.00');
+    expect(text).toContain('96.50');
+    expect(text).toContain('90.00');
+    expect(text).toContain('02/01/2026');
+    expect(text).toContain('-3.50');
+  });
+
+  it('asks for a missing opening balance and previews again with it', async () => {
+    const fixture = await setup();
+    await choose(
+      fixture,
+      preview({ accounts: [account({ opening_balance: null, needs_opening_balance: true })] }),
+    );
+    expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(true);
+    await typeInto(fixture, 'input.opening', '50');
+    const req = http.expectOne('/api/books/a/imports/preview');
+    expect(JSON.parse((req.request.body as FormData).get('opening_balances') as string)).toEqual({
+      u1: 50,
+    });
+    req.flush(preview());
+    await settle(fixture);
+  });
+
+  it('shows fields for missing tickers and sends them', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview({ missing_tickers: ['XX0000000001'] }));
+    await typeInto(fixture, 'input.ticker', 'FAKE.L');
+    const req = http.expectOne('/api/books/a/imports/preview');
+    expect(JSON.parse((req.request.body as FormData).get('tickers') as string)).toEqual({
+      XX0000000001: 'FAKE.L',
+    });
+    req.flush(preview());
+    await settle(fixture);
+  });
+
+  it('lists errors and disables Confirm', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview({ errors: ['row(s) 3: bad date'] }));
+    expect(q(fixture, '.errors').textContent).toContain('row(s) 3: bad date');
+    expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(true);
+  });
+
+  it('confirms, reloads the Book, shows the summary and opens History', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    q<HTMLButtonElement>(fixture, 'button.confirm').click();
+    await settle(fixture);
+    const req = http.expectOne('/api/books/a/imports');
+    expect((req.request.body as FormData).get('confirm')).toBe('false');
+    req.flush(INFO);
+    await settle(fixture);
+    expect(afterSave).toHaveBeenCalledWith('a');
+    expect(snack).toHaveBeenCalledWith('Imported 1 entry', 'Dismiss', expect.anything());
+    expect(navigate).toHaveBeenCalledWith(['/books', 'a', 'history']);
+  });
+
+  it('asks before confirming over overlaps and then sends confirm=true', async () => {
+    const fixture = await setup();
+    await choose(
+      fixture,
+      preview({ accounts: [account({ overlap_message: 'Replaces 2 entries.' })], overlaps: true }),
+    );
+    const spy = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(true) } as never);
+    q<HTMLButtonElement>(fixture, 'button.confirm').click();
+    await settle(fixture);
+    expect(JSON.stringify(spy.mock.calls[0][1])).toContain('Replaces 2 entries.');
+    const req = http.expectOne('/api/books/a/imports');
+    expect((req.request.body as FormData).get('confirm')).toBe('true');
+    req.flush(INFO);
+    await settle(fixture);
+  });
+
+  it('offers a reload when the Book changed since the preview', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    q<HTMLButtonElement>(fixture, 'button.confirm').click();
+    await settle(fixture);
+    http
+      .expectOne('/api/books/a/imports')
+      .flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+    expect(q(fixture, '.error').textContent).toContain('This Book changed since the preview.');
+    q<HTMLButtonElement>(fixture, 'button.reload').click();
+    await settle(fixture);
+    http.expectOne('/api/books/a/importers').flush({ ...LIST, base_update: 5 });
+    await settle(fixture);
+    const req = http.expectOne('/api/books/a/imports/preview');
+    expect((req.request.body as FormData).get('base_update')).toBe('5');
+    req.flush(preview());
+    await settle(fixture);
+  });
+
+  it('shows 422 messages from confirm', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    q<HTMLButtonElement>(fixture, 'button.confirm').click();
+    await settle(fixture);
+    http
+      .expectOne('/api/books/a/imports')
+      .flush(
+        { detail: [{ loc: ['body'], msg: 'row(s) 2: bad' }] },
+        { status: 422, statusText: 'Unprocessable' },
+      );
+    await settle(fixture);
+    expect(q(fixture, '.errors').textContent).toContain('row(s) 2: bad');
+  });
+});
