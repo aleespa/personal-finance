@@ -67,10 +67,13 @@
 }
 
 mat-nav-list {
-  --mat-list-list-item-container-shape: 999px;
   padding-inline: 12px;
+}
 
-
+// Material's trailing-meta rule comes after the leading-icon one and restores
+// 16px of left padding; no token covers it, so beat it here.
+.group.mdc-list-item.mdc-list-item--with-trailing-meta {
+  padding-left: 0;
 }
 
 .book-name {
@@ -87,6 +90,8 @@ mat-sidenav mat-divider {
 .group .group-arrow {
   font-family: 'Material Symbols Outlined';
   font-size: 24px;
+  font-weight: normal;
+  white-space: nowrap;
   line-height: 1;
   letter-spacing: normal;
   text-transform: none;

@@ -68,6 +68,11 @@ describe('App', () => {
   const text = (el: Element) =>
     (el.querySelector('[matListItemTitle]') ?? el).textContent?.trim();
   const settle = () => new Promise((resolve) => setTimeout(resolve));
+  // Polls until the condition holds (drawer animations finish on their own clock).
+  async function until(condition: () => boolean) {
+    for (let i = 0; i < 100 && !condition(); i++) await settle();
+    expect(condition()).toBe(true);
+  }
   const labels = (element: HTMLElement) =>
     Array.from(
       element.querySelectorAll('mat-nav-list a, mat-nav-list button, mat-nav-list h2'),
@@ -269,12 +274,21 @@ describe('App', () => {
     expect(drawer(element).classList).not.toContain('mat-drawer-opened');
 
     element.querySelector<HTMLButtonElement>('button[aria-label="Open navigation"]')!.click();
-    await settle();
-    expect(drawer(element).classList).toContain('mat-drawer-opened');
+    await until(() => drawer(element).classList.contains('mat-drawer-opened'));
 
     link(element, 'Books')!.click();
-    await settle();
-    expect(drawer(element).classList).not.toContain('mat-drawer-opened');
+    await until(() => !drawer(element).classList.contains('mat-drawer-opened'));
+  });
+
+  it('zeroes the group rows left padding to line up with Books', async () => {
+    // jsdom does not resolve Material's cascade, so check the rule that beats
+    // the trailing-meta padding is present in the component styles.
+    load(META);
+    await render();
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent)
+      .join('');
+    expect(css).toMatch(/\.group\.mdc-list-item\.mdc-list-item--with-trailing-meta[^{]*\{[^}]*padding-left:\s*0/);
   });
 
   it('shows no banner on the latest version', async () => {

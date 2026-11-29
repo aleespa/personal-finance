@@ -34,7 +34,7 @@
     } @else {
       <mat-icon class="drop-icon">upload_file</mat-icon>
       <p>Drag an <code>.xlsx</code> file here, or</p>
-      <button mat-flat-button type="button" (click)="fileInput.click()">Choose file</button>
+      <button matButton="filled" type="button" (click)="fileInput.click()">Choose file</button>
     }
     <input
       #fileInput

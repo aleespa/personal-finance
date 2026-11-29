@@ -1,7 +1,7 @@
 <mat-toolbar class="toolbar">
   @if (narrow()) {
     <button
-      mat-icon-button
+      matIconButton
       type="button"
       aria-label="Open navigation"
       (click)="navOpen.set(!navOpen())"
@@ -80,7 +80,7 @@
     </mat-form-field>
   }
   <button
-    mat-icon-button
+    matIconButton
     type="button"
     (click)="theme.toggle()"
     [matTooltip]="theme.mode() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
@@ -212,7 +212,7 @@
               meta.update
             }}). Read-only.
           </span>
-          <button mat-button type="button" class="go-latest" (click)="goToLatest()">
+          <button matButton type="button" class="go-latest" (click)="goToLatest()">
             Go to latest
           </button>
         </div>
