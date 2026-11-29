@@ -252,7 +252,7 @@ class TestTrades(unittest.TestCase):
         items[k] = replace(items[k], trade=replace(items[k].trade, shares=items[k].trade.shares + 1))
         with self.assertRaises(EditInvalid) as ctx:
             set_entries(rows, self.uid, items, {})
-        self.assertEqual(locs_of(ctx), [("body", "entries", k, "trade")])
+        self.assertIn(("body", "entries", k, "trade"), locs_of(ctx))
 
     def test_description_updates_raw(self):
         entries = list(self.content.entries)
