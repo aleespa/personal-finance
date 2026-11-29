@@ -1,4 +1,4 @@
-import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
+import { CdkDragDrop, CdkDragStart, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
@@ -196,6 +196,25 @@ export class ManageAccountsPage {
 
   protected move(index: number, offset: -1 | 1): void {
     this.moveTo(index, index + offset);
+  }
+
+  protected gapsTip(account: AccountListItem): string {
+    return `${account.gap_days} ${account.gap_days === 1 ? 'day' : 'days'} uncovered`;
+  }
+
+  /** The preview stays in the table; give each of its cells the width of the source cell. */
+  protected dragStarted(event: Pick<CdkDragStart, 'source'>): void {
+    const row = event.source.element.nativeElement;
+    const preview = row.parentElement?.querySelector(':scope > .cdk-drag-preview');
+    if (!preview) {
+      return;
+    }
+    const widths = Array.from(row.children).map((c) => (c as HTMLElement).offsetWidth);
+    Array.from(preview.children).forEach((cell, i) => {
+      (cell as HTMLElement).style.width = `${widths[i]}px`;
+      (cell as HTMLElement).style.boxSizing = 'border-box';
+    });
+    (preview as HTMLElement).style.width = `${row.offsetWidth}px`;
   }
 
   /** Drag and drop: saves the new order unless the row stayed where it was. */

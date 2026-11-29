@@ -113,7 +113,6 @@ body {
 
 /* Drag and drop of table rows (the preview lives outside the component). */
 .cdk-drag-preview {
-  display: table;
   background: var(--mat-sys-surface-container-high);
   box-shadow: var(--mat-sys-level3);
   color: var(--mat-sys-on-surface);

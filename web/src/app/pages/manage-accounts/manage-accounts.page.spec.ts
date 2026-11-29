@@ -144,7 +144,10 @@ describe('ManageAccountsPage', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row .status-badge'),
     );
     expect(badges.map((b) => b.textContent?.trim())).toEqual(['Active', 'Closed', 'Closed']);
-    expect(tooltipOf(badges[0])).toBeFalsy();
+    const active = currentFixture.debugElement
+      .queryAll(By.directive(MatTooltip))
+      .find((d) => d.nativeElement === badges[0])!;
+    expect(active.injector.get(MatTooltip).disabled).toBe(true);
     expect(tooltipOf(badges[1])).toBe('Closed at last entry');
     expect(tooltipOf(badges[2])).toBe('Closed on 30/06/2025');
   });
@@ -169,6 +172,25 @@ describe('ManageAccountsPage', () => {
     request.flush({ seq: 5 });
     await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
     http.expectOne('/api/books/a/accounts').flush(LIST);
+  });
+
+  it('drag start copies cell widths onto the preview', () => {
+    const body = document.createElement('tbody');
+    body.innerHTML =
+      '<tr id="src"><td>a</td><td>b</td></tr><tr class="cdk-drag-preview"><td>a</td><td>b</td></tr>';
+    document.body.append(body);
+    const src = body.querySelector('#src') as HTMLElement;
+    Array.from(src.children).forEach((c, i) => {
+      Object.defineProperty(c, 'offsetWidth', { value: 40 + i * 10 });
+    });
+    const fixture = TestBed.createComponent(ManageAccountsPage);
+    (
+      fixture.componentInstance as unknown as { dragStarted(e: object): void }
+    ).dragStarted({ source: { element: { nativeElement: src } } });
+    const cells = Array.from(body.querySelectorAll('.cdk-drag-preview > td')) as HTMLElement[];
+    expect(cells.map((c) => c.style.width)).toEqual(['40px', '50px']);
+    body.remove();
+    http.expectOne('/api/books/a/accounts');
   });
 
   it('drop onto the same place saves nothing', async () => {

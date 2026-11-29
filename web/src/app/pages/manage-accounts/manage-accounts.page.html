@@ -44,7 +44,12 @@
               let first = $first;
               let last = $last
             ) {
-              <tr class="account-row" cdkDrag>
+              <tr
+                class="account-row"
+                cdkDrag
+                cdkDragPreviewContainer="parent"
+                (cdkDragStarted)="dragStarted($event)"
+              >
                 <td class="handle">
                   <button
                     matIconButton
@@ -65,7 +70,8 @@
                   <span
                     class="status-badge"
                     [class.closed]="account.closed"
-                    [matTooltip]="account.closed ? closedDetail(account) : ''"
+                    [matTooltip]="closedDetail(account)"
+                    [matTooltipDisabled]="!account.closed"
                     >{{ account.closed ? 'Closed' : 'Active' }}</span
                   >
                 </td>
@@ -73,7 +79,7 @@
                 <td class="covered nowrap">{{ dmy(account.covered_through) }}</td>
                 <td class="gaps">
                   @if (account.gaps) {
-                    <span class="gaps-count" [matTooltip]="account.gap_days + ' days uncovered'">
+                    <span class="gaps-count" [matTooltip]="gapsTip(account)">
                       <mat-icon aria-hidden="true">warning</mat-icon>{{ account.gaps }}
                     </span>
                   } @else {
