@@ -414,6 +414,46 @@ describe('ImportPage', () => {
       expect(click).toHaveBeenCalledTimes(3);
     });
 
+    it('keeps the highlight when the pointer moves onto a child, clears it when leaving', async () => {
+      const f = await ready();
+      const zone = q(f, '.drop-zone');
+      drop(f, undefined, 'dragover');
+      const leave = (related: Node | null) => {
+        const e = new Event('dragleave', { bubbles: true });
+        Object.defineProperty(e, 'relatedTarget', { value: related });
+        zone.dispatchEvent(e);
+      };
+      leave(zone.firstElementChild);
+      await settle(f);
+      expect(zone.classList).toContain('over');
+      leave(document.body);
+      await settle(f);
+      expect(zone.classList).not.toContain('over');
+    });
+
+    it('resets the file input so the same file can be chosen again', async () => {
+      const f = await ready();
+      const input = q<HTMLInputElement>(f, 'input.file');
+      const set = vi.fn();
+      Object.defineProperty(input, 'value', { set, get: () => '', configurable: true });
+      Object.defineProperty(input, 'files', { value: [new File(['a'], 'a.csv')], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      expect(set).toHaveBeenCalledWith('');
+      await settle(f);
+      http.expectOne('/api/books/a/imports/preview').flush(preview());
+      await settle(f);
+    });
+
+    it('labels the zone with the chosen file', async () => {
+      const f = await ready();
+      expect(q(f, '.drop-zone').getAttribute('aria-label')).toBe('Choose a bank file');
+      drop(f, [new File(['a'], 'd.csv')]);
+      await settle(f);
+      expect(q(f, '.drop-zone').getAttribute('aria-label')).toBe('Change bank file, d.csv chosen');
+      http.expectOne('/api/books/a/imports/preview').flush(preview());
+      await settle(f);
+    });
+
     it('shows the file name and size', async () => {
       const f = await ready();
       drop(f, [new File(['x'.repeat(1536)], 'data.csv')]);

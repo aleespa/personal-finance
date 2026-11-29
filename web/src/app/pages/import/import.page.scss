@@ -60,6 +60,10 @@ h2 {
   }
 }
 
+.drop-zone > * {
+  pointer-events: none;
+}
+
 .zone-icon {
   width: 40px;
   height: 40px;

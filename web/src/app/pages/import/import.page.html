@@ -29,12 +29,12 @@
         [class.has-file]="file()"
         role="button"
         tabindex="0"
-        aria-label="Choose a bank file"
+        [attr.aria-label]="zoneLabel()"
         (click)="picker.click()"
         (keydown.enter)="$event.preventDefault(); picker.click()"
         (keydown.space)="$event.preventDefault(); picker.click()"
         (dragover)="dragOver($event)"
-        (dragleave)="over.set(false)"
+        (dragleave)="dragLeave($event)"
         (drop)="dropFile($event)"
       >
         @if (file(); as chosen) {
@@ -133,7 +133,6 @@
           </div>
           @if (a.needs_opening_balance || openings()[a.account_uid] !== undefined) {
             <div class="stat">
-              <span class="stat-label">Opening balance</span>
               <mat-form-field class="opening-field" subscriptSizing="dynamic">
                 <mat-label>Opening balance</mat-label>
                 <input

@@ -129,7 +129,23 @@ export class ImportPage {
   }
 
   protected chooseFile(event: Event): void {
-    this.setFile((event.target as HTMLInputElement).files?.[0] ?? null);
+    const input = event.target as HTMLInputElement;
+    const chosen = input.files?.[0] ?? null;
+    input.value = '';
+    this.setFile(chosen);
+  }
+
+  protected readonly zoneLabel = computed(() => {
+    const chosen = this.file();
+    return chosen ? `Change bank file, ${chosen.name} chosen` : 'Choose a bank file';
+  });
+
+  protected dragLeave(event: DragEvent): void {
+    const zone = event.currentTarget as HTMLElement;
+    if (event.relatedTarget instanceof Node && zone.contains(event.relatedTarget)) {
+      return;
+    }
+    this.over.set(false);
   }
 
   protected dragOver(event: DragEvent): void {
