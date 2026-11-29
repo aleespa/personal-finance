@@ -10,6 +10,7 @@ import pandera.pandas as pa
 ACCOUNT_TYPES = ["Current", "Savings", "Credit Card", "Loan", "Investment"]
 CURRENCIES = ["GBP", "MXN"]
 STATUSES = ["Active", "Closed"]
+INVESTMENT_TYPES = ["Buy", "Sell", "Deposit", "Withdrawal", "Dividend", "Interest", "Fee"]
 
 
 class WorkbookValidationError(ValueError):
@@ -53,6 +54,29 @@ HOLDINGS_SCHEMA = pa.DataFrameSchema(
     strict=False,
 )
 
+INVESTMENT_SCHEMA = pa.DataFrameSchema(
+    {
+        "date": pa.Column(pa.DateTime),
+        "transaction_number": pa.Column(float, coerce=True, nullable=True),
+        "type": pa.Column(str, pa.Check.isin(INVESTMENT_TYPES)),
+        "isin": pa.Column(nullable=True),
+        "name": pa.Column(nullable=True),
+        "shares": pa.Column(float, coerce=True, nullable=True),
+        "price": pa.Column(float, coerce=True, nullable=True),
+        "amount": pa.Column(float, pa.Check.ge(0), coerce=True),
+        "balance": pa.Column(float, coerce=True),
+    },
+    strict=False,
+)
+
+TICKERS_SCHEMA = pa.DataFrameSchema(
+    {
+        "isin": pa.Column(str, coerce=True, unique=True),
+        "yf_name": pa.Column(nullable=True),
+    },
+    strict=False,
+)
+
 
 def validate_sheet(df: pd.DataFrame, schema: pa.DataFrameSchema, sheet: str) -> pd.DataFrame:
     """Validate a normalized sheet, raising WorkbookValidationError listing every problem."""
@@ -60,7 +84,7 @@ def validate_sheet(df: pd.DataFrame, schema: pa.DataFrameSchema, sheet: str) -> 
         return schema.validate(df, lazy=True)
     except pa.errors.SchemaErrors as errors:
         raise WorkbookValidationError(
-            format_failures(errors.failure_cases, sheet)
+            format_failures(errors.failure_cases, sheet, schema)
         ) from None
 
 
@@ -92,7 +116,9 @@ def parse_dates(
     return df
 
 
-def format_failures(failures: pd.DataFrame, sheet: str) -> str:
+def format_failures(
+    failures: pd.DataFrame, sheet: str, schema: pa.DataFrameSchema | None = None
+) -> str:
     lines = []
     failures = failures.copy()
     failures["check"] = failures["check"].astype(str)
@@ -118,7 +144,7 @@ def format_failures(failures: pd.DataFrame, sheet: str) -> str:
         elif check.startswith("coerce_dtype") or check.startswith("dtype"):
             lines.append(f"'{header}' must be a {_kind(check)}{where} (got {values})")
         elif check.startswith("isin"):
-            allowed = _allowed(column)
+            allowed = _allowed(schema, column)
             lines.append(f"'{header}' must be one of {allowed}{where} (got {values})")
         elif check == "field_uniqueness":
             lines.append(f"'{header}' must be unique; duplicated value(s) {values}{where}")
@@ -158,6 +184,11 @@ def _kind(check: str) -> str:
     return "text"
 
 
-def _allowed(column) -> str:
-    options = {"type": ACCOUNT_TYPES, "currency": CURRENCIES, "status": STATUSES}
-    return ", ".join(options.get(column, []))
+def _allowed(schema: pa.DataFrameSchema | None, column) -> str:
+    if schema is None or column not in schema.columns:
+        return ""
+    for check in schema.columns[column].checks:
+        allowed = (check.statistics or {}).get("allowed_values")
+        if allowed is not None:
+            return ", ".join(str(v) for v in allowed)
+    return ""

@@ -9,6 +9,8 @@ from personal_finance.schemas import (
     ACCOUNTS_SCHEMA,
     BALANCES_SCHEMA,
     HOLDINGS_SCHEMA,
+    INVESTMENT_SCHEMA,
+    TICKERS_SCHEMA,
     WorkbookValidationError,
     excel_rows,
     parse_dates,
@@ -133,6 +135,59 @@ def read_historical_data(data: dict[str, pd.DataFrame], account_id: str) -> pd.D
     if transactions.empty:
         raise WorkbookValidationError(f"Sheet '{account_id}' has no balance entries.")
     return validate_sheet(transactions, BALANCES_SCHEMA, account_id)
+
+
+def read_investment_data(data: dict[str, pd.DataFrame], account_id: str) -> pd.DataFrame:
+    """Read an investment account's sheet: trades and cash rows in one fixed layout."""
+    if account_id not in data:
+        raise WorkbookValidationError(
+            f"Account '{account_id}' is listed in the Accounts sheet but has no "
+            f"sheet named '{account_id}'."
+        )
+    rows = parse_dates(_clean(data[account_id]), account_id)
+    if rows.empty:
+        raise WorkbookValidationError(f"Sheet '{account_id}' has no entries.")
+    rows = validate_sheet(rows, INVESTMENT_SCHEMA, account_id)
+    for column in ("isin", "name"):
+        text = rows[column].astype("string").str.strip()
+        rows[column] = text.str.upper().astype(object) if column == "isin" else text.astype(object)
+        rows[column] = rows[column].where(rows[column].notna() & (rows[column] != ""), float("nan"))
+    _check_trades(rows, account_id)
+    return rows
+
+
+def _check_trades(rows: pd.DataFrame, account_id: str) -> None:
+    trade = rows["type"].isin(["Buy", "Sell"])
+    checks = [
+        ("'ISIN' is blank on Buy/Sell rows", trade & rows["isin"].isna()),
+        ("'Name' is blank on Buy/Sell rows", trade & rows["name"].isna()),
+        ("'Shares' must be more than 0 on Buy/Sell rows", trade & ~(rows["shares"] > 0)),
+        ("'Price' must be 0 or more on Buy/Sell rows", trade & ~(rows["price"] >= 0)),
+    ]
+    lines = [
+        f"{message} in Excel row(s) {excel_rows(rows.index[bad])}"
+        for message, bad in checks
+        if bad.any()
+    ]
+    if lines:
+        raise WorkbookValidationError(
+            f"Sheet '{account_id}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
+        )
+
+
+def read_tickers(data: dict[str, pd.DataFrame]) -> dict[str, str | None] | None:
+    """ISIN -> Yahoo Finance name from the Tickers sheet, or None when there is none."""
+    if "Tickers" not in data:
+        return None
+    sheet = _clean(data["Tickers"])
+    if "isin" in sheet.columns:
+        sheet["isin"] = sheet["isin"].astype("string").str.strip().str.upper()
+    tickers = validate_sheet(sheet, TICKERS_SCHEMA, "Tickers")
+    names = tickers["yf_name"].astype("string").str.strip()
+    return {
+        isin: (None if pd.isna(name) or name == "" else str(name))
+        for isin, name in zip(tickers["isin"], names)
+    }
 
 
 def _clean(sheet: pd.DataFrame) -> pd.DataFrame:

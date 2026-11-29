@@ -4,8 +4,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from personal_finance.data import create_accounts, create_holdings
-from personal_finance.schemas import WorkbookValidationError
+from personal_finance.data import (
+    create_accounts,
+    create_holdings,
+    read_investment_data,
+    read_tickers,
+)
+from personal_finance.schemas import INVESTMENT_TYPES, WorkbookValidationError
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
@@ -203,3 +208,121 @@ class TestClosedAccounts(WorkbookTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+TYPES = ["Buy", "Sell", "Deposit", "Withdrawal", "Dividend", "Interest", "Fee"]
+
+
+def investment_rows(**overrides):
+    rows = {
+        "Date": ["01/01/2025"] * 7,
+        "Transaction number": list(range(1, 8)),
+        "Type": TYPES,
+        "ISIN": [" xs0000000002 ", "XS0000000002", None, None, None, None, None],
+        "Name": ["Fund", "Fund", None, None, None, None, None],
+        "Shares": [10, 5, None, None, None, None, None],
+        "Price": [3.5, 4.0, None, None, None, None, None],
+        "Amount": [35, 20, 100, 10, 1, 1, 2],
+        "Balance": [0.0] * 7,
+    }
+    rows.update(overrides)
+    return {"Broker": pd.DataFrame(rows)}
+
+
+def read_error(data):
+    with unittest.TestCase().assertRaises(WorkbookValidationError) as ctx:
+        read_investment_data(data, "Broker")
+    return str(ctx.exception)
+
+
+class TestInvestmentSheets(unittest.TestCase):
+    def test_reads_investment_sheet(self):
+        result = read_investment_data(investment_rows(), "Broker")
+        self.assertEqual(len(result), 7)
+        self.assertEqual(list(result["type"]), TYPES)
+        self.assertEqual(result["isin"].iloc[0], "XS0000000002")
+        self.assertTrue(pd.isna(result["isin"].iloc[2]))
+        self.assertTrue(pd.isna(result["name"].iloc[2]))
+
+    def test_missing_investment_columns(self):
+        data = investment_rows()
+        data["Broker"] = data["Broker"].drop(columns=["Shares", "Price"])
+        message = read_error(data)
+        self.assertIn("Sheet 'Broker'", message)
+        self.assertIn("missing required column(s) 'Shares', 'Price'", message)
+
+    def test_broker_export_sheet_rejected(self):
+        sheet = pd.DataFrame(
+            {
+                "Action": ["Market buy"],
+                "Time": ["2025-01-01"],
+                "ISIN": ["XS0000000002"],
+                "Ticker": ["DEMO1"],
+                "Name": ["Fund"],
+                "No. of shares": [1],
+                "Total": [3.5],
+                "Balance": [0.0],
+                "Date": ["01/01/2025"],
+                "Transaction number": [1],
+            }
+        )
+        message = read_error({"Broker": sheet})
+        self.assertIn("Sheet 'Broker'", message)
+        self.assertIn("'Type'", message)
+
+    def test_unknown_type_rejected(self):
+        types = ["Market buy"] + TYPES[1:]
+        message = read_error(investment_rows(Type=types))
+        self.assertIn(
+            "'Type' must be one of Buy, Sell, Deposit, Withdrawal, Dividend, Interest, Fee",
+            message,
+        )
+        self.assertIn("Excel row(s) 2", message)
+
+    def test_negative_amount_rejected(self):
+        message = read_error(investment_rows(Amount=[-35, 20, 100, 10, 1, 1, 2]))
+        self.assertIn("'Amount' must not be negative", message)
+
+    def test_buy_with_blank_isin_rejected(self):
+        isin = ["XS0000000002", None, None, None, None, None, None]
+        message = read_error(investment_rows(ISIN=isin))
+        self.assertIn("'ISIN' is blank on Buy/Sell rows in Excel row(s) 3", message)
+
+    def test_trade_needs_name_shares_price(self):
+        message = read_error(
+            investment_rows(
+                Name=["Fund", None, None, None, None, None, None],
+                Shares=[10, 0, None, None, None, None, None],
+                Price=[3.5, None, None, None, None, None, None],
+            )
+        )
+        self.assertIn("'Name' is blank on Buy/Sell rows", message)
+        self.assertIn("'Shares' must be more than 0 on Buy/Sell rows", message)
+        self.assertIn("'Price' must be 0 or more on Buy/Sell rows", message)
+
+    def test_non_trade_rows_may_leave_trade_columns_blank(self):
+        data = investment_rows()
+        data["Broker"] = data["Broker"].iloc[2:]
+        self.assertEqual(len(read_investment_data(data, "Broker")), 5)
+
+    def test_tickers_sheet_rules(self):
+        sheet = pd.DataFrame(
+            {"ISIN": ["XS0000000001", "xs0000000002 "], "YF name": ["DEMO1.L", float("nan")]}
+        )
+        self.assertEqual(
+            read_tickers({"Tickers": sheet}),
+            {"XS0000000001": "DEMO1.L", "XS0000000002": None},
+        )
+        duplicated = pd.DataFrame({"ISIN": ["XS0000000001", "xs0000000001"], "YF name": ["A", "B"]})
+        with self.assertRaises(WorkbookValidationError) as ctx:
+            read_tickers({"Tickers": duplicated})
+        self.assertIn("'ISIN' must be unique", str(ctx.exception))
+        self.assertIsNone(read_tickers({}))
+
+    def test_account_type_message_still_lists_account_types(self):
+        with self.assertRaises(WorkbookValidationError) as ctx:
+            create_accounts({"Accounts": accounts_sheet(Type="Brokerage"), "Bank A": balances_sheet()})
+        self.assertIn("must be one of Current, Savings, Credit Card, Loan, Investment", str(ctx.exception))
+
+    def test_investment_types_order(self):
+        self.assertEqual(INVESTMENT_TYPES, TYPES)
