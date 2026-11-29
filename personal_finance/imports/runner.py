@@ -34,6 +34,8 @@ def main(folder: Path) -> None:
         for frame in traceback.extract_tb(error.__traceback__):
             if frame.filename == "importer":
                 line = frame.lineno
+        if isinstance(error, SyntaxError) and line is None:
+            line = error.lineno
         if isinstance(error, TypeError) and str(error).startswith("parse must return"):
             message = str(error)
         else:

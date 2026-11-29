@@ -42,7 +42,15 @@ def run_script(
         if done.returncode != 0 or not result.exists():
             lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
             raise ScriptFailed(lines[-1] if lines else "The importer stopped without a result.")
-        frame = pd.read_json(StringIO(result.read_text(encoding="utf-8")), orient="split")
+        frame = pd.read_json(
+            StringIO(result.read_text(encoding="utf-8")),
+            orient="split",
+            dtype=False,
+            precise_float=True,
+        ).reset_index(drop=True)
         if "Date" in frame.columns:
             frame["Date"] = pd.to_datetime(frame["Date"])
+        for name in ("Amount", "Balance", "Shares", "Price"):
+            if name in frame.columns:
+                frame[name] = pd.to_numeric(frame[name])
         return frame

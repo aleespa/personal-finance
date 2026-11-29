@@ -55,7 +55,7 @@ def card_xlsx():
         "Date": dates(table["Date"], "%Y-%m-%d"),
         "Description": clean(table["Description"]),
         "Amount": -table["Amount"].astype(float),
-        "Reference": table["Reference"],
+        "Reference": table["Reference"].astype(str),
     })
     return rows.iloc[::-1]
 '''
@@ -103,14 +103,14 @@ def products_csv():
 def broker_csv():
     text = (
         "Action,Time,ID,ISIN,Name,No. of shares,Price,Total\n"
-        "Market buy,2026-08-16 11:09:08,T1,XS0000000001,Demo Fund,2,10.50,21.00\n"
-        "Market sell,2026-08-17 09:00:00,T2,XS0000000001,Demo Fund,1,11.00,11.00\n"
+        "Market buy,2026-08-16T11:09:08Z,T1,XS0000000001,Demo Fund,2,10.50,21.00\n"
+        "Market sell,2026-08-17T09:00:00Z,T2,XS0000000001,Demo Fund,1,11.00,11.00\n"
     )
     source = HEADER + '''def parse(file: ImportFile) -> pd.DataFrame:
     table = file.csv()
     kind = table["Action"].map({"Market buy": "Buy", "Market sell": "Sell"})
     return pd.DataFrame({
-        "Date": dates(table["Time"], "ISO8601"),
+        "Date": dates(table["Time"], "ISO8601").dt.tz_localize(None),
         "Type": kind,
         "ISIN": table["ISIN"],
         "Name": table["Name"],

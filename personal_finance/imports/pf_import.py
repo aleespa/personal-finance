@@ -54,9 +54,14 @@ def _from_header(rows: list[list], header: str | None) -> pd.DataFrame:
     start = 0
     if header is not None:
         start = next(
-            i for i, row in enumerate(rows)
-            if any(str(cell).strip() == header for cell in row if cell is not None)
+            (
+                i for i, row in enumerate(rows)
+                if any(str(cell).strip() == header for cell in row if cell is not None)
+            ),
+            None,
         )
+        if start is None:
+            raise ValueError(f"No row contains the header '{header}'.")
     names = [str(c).strip() if c not in (None, "") else None for c in rows[start]]
     width = len(names)
     body = [list(r[:width]) + [None] * (width - len(r)) for r in rows[start + 1:]]

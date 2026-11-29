@@ -52,9 +52,11 @@ class TestRunner(unittest.TestCase):
     def test_run_returns_dataframe(self):
         f = self.check(fx.html_statement, ["Date", "Description", "Amount", "Balance"], 2)
         self.assertEqual(f["Amount"].tolist(), [1234.56, -4.5])
-        self.check(fx.card_xlsx, ["Date", "Description", "Amount", "Reference"], 2)
+        f = self.check(fx.card_xlsx, ["Date", "Description", "Amount", "Reference"], 2)
+        self.assertEqual(f["Amount"].tolist(), [-40.0, -12.5])
         f = self.check(fx.multi_account_csv, ["Date", "Account", "Description", "Amount"], 3)
         self.assertEqual(f["Description"][0], "Rent July")
+        self.assertEqual(f["Account"].tolist(), ["Current", "Savings", "Current"])
         self.check(fx.products_csv, ["Date", "Description", "Amount", "Balance"], 2)
         f = self.check(
             fx.broker_csv,
@@ -87,6 +89,46 @@ class TestRunner(unittest.TestCase):
             run_script(source, "a.csv", b"")
         self.assertIn("SystemExit: 3", ctx.exception.message)
         self.assertEqual(ctx.exception.line, 4)
+
+    def test_reference_text_and_index_survive(self):
+        source = (
+            "import pandas as pd\n\ndef parse(file):\n"
+            "    f = pd.DataFrame({'Date': pd.to_datetime(['2026-01-01', '2026-01-02']),"
+            " 'Reference': ['007', '008'], 'Amount': [1.1, 2.2]})\n"
+            "    return f.iloc[::-1]\n"
+        )
+        f = run_script(source, "a.csv", b"")
+        self.assertEqual(f["Reference"].tolist(), ["008", "007"])
+        self.assertEqual(list(f.index), [0, 1])
+        self.assertEqual(f["Amount"].tolist(), [2.2, 1.1])
+
+    def test_syntax_error_has_line(self):
+        with self.assertRaises(ScriptFailed) as ctx:
+            run_script("def parse(file):\n    return (\n", "a.csv", b"")
+        self.assertIsNotNone(ctx.exception.line)
+        self.assertIn("SyntaxError", ctx.exception.message)
+
+    def test_missing_header_is_value_error(self):
+        with self.assertRaises(ValueError) as ctx:
+            ImportFile("a.html", b"<table><tr><td>x</td></tr></table>").html_table("Date")
+        self.assertEqual(str(ctx.exception), "No row contains the header 'Date'.")
+
+    def test_child_dying_is_script_failed(self):
+        with self.assertRaises(ScriptFailed):
+            run_script("import os\n\ndef parse(file):\n    os._exit(1)\n", "a.csv", b"")
+
+    def test_missing_parse(self):
+        with self.assertRaises(ScriptFailed) as ctx:
+            run_script("x = 1\n", "a.csv", b"")
+        self.assertIn("The importer must define parse(file).", ctx.exception.message)
+
+    def test_tz_aware_dates_survive(self):
+        source = (
+            "import pandas as pd\n\ndef parse(file):\n"
+            "    return pd.DataFrame({'Date': pd.to_datetime(['2026-01-01T10:00:00Z'])})\n"
+        )
+        f = run_script(source, "a.csv", b"")
+        self.assertIsNotNone(f["Date"].dt.tz)
 
     def test_temporary_folder_removed(self):
         seen = []
