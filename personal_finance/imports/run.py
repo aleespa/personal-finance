@@ -48,9 +48,13 @@ def run_script(
             dtype=False,
             precise_float=True,
         ).reset_index(drop=True)
+        frame.columns = [str(c) for c in frame.columns]
         if "Date" in frame.columns:
-            frame["Date"] = pd.to_datetime(frame["Date"])
+            frame["Date"] = pd.to_datetime(frame["Date"], format="ISO8601")
         for name in ("Amount", "Balance", "Shares", "Price"):
             if name in frame.columns:
-                frame[name] = pd.to_numeric(frame[name])
+                try:
+                    frame[name] = pd.to_numeric(frame[name])
+                except (ValueError, TypeError):
+                    pass  # text stays text; the schema reports the rows
         return frame

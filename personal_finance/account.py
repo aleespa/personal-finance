@@ -58,9 +58,9 @@ class AccountList(UserDict):
             return
             
         if start_date is None:
-            start_date = min([min(acc.transactions.date.to_list()) for acc in self.data.values()])
+            start_date = min(pd.to_datetime(acc.transactions.date).min() for acc in self.data.values()).normalize()
         if end_date is None:
-            end_date = max([max(acc.transactions.date.to_list()) for acc in self.data.values()])
+            end_date = max(pd.to_datetime(acc.transactions.date).max() for acc in self.data.values()).normalize()
             
         for account in self.data.values():
             account.calculate_balance(start_date, end_date)

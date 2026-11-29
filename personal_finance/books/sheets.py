@@ -36,7 +36,7 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
         rows = [e for e in content.entries if e.account_uid == account.account_uid]
         sheets[account.account_id] = pd.DataFrame(
             {
-                "Date": pd.to_datetime([e.date for e in rows]),
+                "Date": pd.to_datetime([e.date for e in rows]).normalize(),
                 "Balance": [e.balance for e in rows],
                 "Transaction number": [e.transaction_number for e in rows],
             }
@@ -53,7 +53,7 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
     if trades:
         sheets["Holdings"] = pd.DataFrame(
             {
-                "Date": pd.to_datetime([e.date for e in trades]),
+                "Date": pd.to_datetime([e.date for e in trades]).normalize(),
                 "Full name": [e.trade.name for e in trades],
                 "ISIN": [e.trade.isin for e in trades],
                 # NaN, like a blank cell read from Excel, so a missing ticker

@@ -254,6 +254,93 @@ class ImportApiTests(unittest.TestCase):
             self.assertEqual(r.status_code, 422)
             self.assertEqual(r.json()["detail"][0]["loc"], ["body", "opening_balances"])
 
+    # --- final review fixes -------------------------------------------------
+    TIMED_CASH = (
+        "import pandas as pd\nfrom pf_import import ImportFile, dates\n"
+        "def parse(file):\n    t = file.csv()\n"
+        "    return pd.DataFrame({'Date': dates(t['Time'], 'ISO8601'), 'Amount': t['Amount'], 'Balance': t['Balance']})\n"
+    )
+    TIMED_DATA = (b"Time,Amount,Balance\n2026-08-01T10:30:00,100,100\n"
+                  b"2026-08-02T09:00:00,-20,80\n2026-08-03T12:00:00,5,85\n")
+    CURRENT = {**CARD, "type": "Current"}
+
+    def version_url(self, book):
+        return f"/api/books/{book}/versions/{self.base(book)}"
+
+    def test_timestamped_cash_import_builds_the_dashboard(self):
+        book = self.book(self.CURRENT)
+        uid = self.uids(book)["Demo Card"]
+        self.add_importer(book, "T", self.TIMED_CASH, uid)
+        r = self.confirm(book, self.first_importer(book), ("a.csv", self.TIMED_DATA))
+        self.assertEqual(r.status_code, 201, r.text)
+        v = self.version_url(book)
+        for path in ("summary", "accounts", "balances", "charts/balances-by-bank"):
+            self.assertEqual(self.client.get(f"{v}/{path}").status_code, 200, path)
+        self.assertEqual(self.client.get(f"{v}/summary").json()["total_balance"], 85.0)
+        self.assertEqual(self.client.get(f"{v}/accounts").json()["accounts"][0]["balance"], 85.0)
+        rows = self.client.get(f"{v}/balances").json()["rows"]
+        self.assertEqual(rows[0]["Demo Card"], 85.0)
+
+    def test_timestamped_broker_import_builds_holdings(self):
+        book = self.book(BROKER)
+        uid = self.uids(book)["Broker Pot"]
+        upload, source = fx.broker_csv()
+        self.add_importer(book, "Broker", source, uid)
+        r = self.confirm(book, self.first_importer(book), upload, opening_balances=json.dumps({uid: 0}),
+                         tickers=json.dumps({"XS0000000001": "DEMO.L"}))
+        self.assertEqual(r.status_code, 201, r.text)
+        v = self.version_url(book)
+        for path in ("summary", "accounts", "balances", "charts/holdings-pnl"):
+            self.assertEqual(self.client.get(f"{v}/{path}").status_code, 200, path)
+        # 2 bought at 10.50, 1 sold: one share (10.50 cost) is still held.
+        self.assertEqual(self.client.get(f"{v}/summary").json()["unrealized_gains"], 0.5)
+
+    def test_string_dates_are_not_guessed(self):
+        src = "import pandas as pd\ndef parse(file):\n    return pd.DataFrame({'Date': ['01/02/2026'], 'Amount': [1.0]})\n"
+        book = self.book(self.CURRENT)
+        uid = self.uids(book)["Demo Card"]
+        self.add_importer(book, "S", src, uid)
+        r = self.preview(book, self.first_importer(book), ("a.csv", b"x"))
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["accounts"], [])
+        self.assertIn("'Date' must be datetime values; use dates(...).", r.json()["errors"][0])
+
+    def test_text_in_numeric_columns_is_reported(self):
+        src = ("import pandas as pd\nfrom pf_import import dates\ndef parse(file):\n"
+               "    return pd.DataFrame({'Date': dates(['2026-01-01','2026-01-02'], '%Y-%m-%d'), 'Amount': ['1.00', '£1.00']})\n")
+        book = self.book(self.CURRENT)
+        uid = self.uids(book)["Demo Card"]
+        self.add_importer(book, "N", src, uid)
+        r = self.preview(book, self.first_importer(book), ("a.csv", b"x"))
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["accounts"], [])
+        self.assertTrue(any("Amount" in e and "2" in e for e in r.json()["errors"]), r.json()["errors"])
+
+    def test_non_string_column_names_are_handled(self):
+        src = ("import pandas as pd\nfrom pf_import import dates\ndef parse(file):\n"
+               "    f = pd.DataFrame({'Date': dates(['2026-01-01'], '%Y-%m-%d'), 'Amount': [1.0]})\n"
+               "    f[5] = 1\n    return f\n")
+        book = self.book(self.CURRENT)
+        uid = self.uids(book)["Demo Card"]
+        self.add_importer(book, "C", src, uid)
+        r = self.preview(book, self.first_importer(book), ("a.csv", b"x"))
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def test_empty_output_needs_an_explicit_range(self):
+        src = "import pandas as pd\ndef parse(file):\n    return pd.DataFrame({'Date': pd.to_datetime([]), 'Amount': [], 'Balance': []})\n"
+        book = self.book(self.CURRENT)
+        uid = self.uids(book)["Demo Card"]
+        self.add_importer(book, "E", src, uid)
+        imp = self.first_importer(book)
+        r = self.confirm(book, imp, ("a.csv", b"x"))
+        self.assertEqual(r.status_code, 422, r.text)
+        self.assertIn("The importer returned no rows.", r.text)
+        p = self.preview(book, imp, ("a.csv", b"x"))
+        self.assertIn("The importer returned no rows.", p.json()["errors"])
+        r = self.confirm(book, imp, ("a.csv", b"x"), start="2026-01-01", end="2026-01-31",
+                         opening_balances=json.dumps({uid: 0}))
+        self.assertEqual(r.status_code, 201, r.text)
+
 
 if __name__ == "__main__":
     unittest.main()

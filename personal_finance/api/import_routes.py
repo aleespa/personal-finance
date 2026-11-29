@@ -218,6 +218,8 @@ def _plan(
     try:
         frame = run_script(importer.source, file_name, data)
         parsed = split_output(frame, importer, {a.account_uid: a for _, a in rows.accounts})
+        if not any(parsed.values()) and (start is None or end is None):
+            raise ImportProblems(["The importer returned no rows."])
     except ScriptFailed as error:
         message = error.message if error.line is None else f"Line {error.line}: {error.message}"
         return ImportPlan(start or date.today(), end or date.today(), [], [], [message], False, None)

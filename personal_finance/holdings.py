@@ -158,6 +158,7 @@ def get_historical_holdings(
         end_date = datetime.now()
 
     table = table.assign(Date=pd.to_datetime(table["date"]))
+    table["date"] = pd.to_datetime(table["date"]).dt.normalize()
     start_date = table["date"].min()
     date_range = pd.date_range(start_date, end_date, freq="D")
     

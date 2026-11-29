@@ -10,6 +10,18 @@ import traceback
 from pathlib import Path
 
 
+DATE_MESSAGE = "'Date' must be datetime values; use dates(...)."
+
+
+def _is_datetime(column) -> bool:
+    import pandas as pd
+
+    if pd.api.types.is_datetime64_any_dtype(column):
+        return True
+    # Mixed time zone offsets leave an object column of Timestamps.
+    return column.dtype == object and bool(column.map(lambda v: isinstance(v, pd.Timestamp)).all())
+
+
 def main(folder: Path) -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
@@ -26,6 +38,9 @@ def main(folder: Path) -> None:
         result = namespace["parse"](ImportFile(name, data))
         if not isinstance(result, pd.DataFrame):
             raise TypeError(f"parse must return a pandas DataFrame (got {type(result).__name__}).")
+        for column in result.columns:
+            if str(column).strip().lower() == "date" and not _is_datetime(result[column]):
+                raise TypeError(DATE_MESSAGE)
         (folder / "result.json").write_text(
             result.to_json(orient="split", date_format="iso", date_unit="us"), encoding="utf-8"
         )
@@ -36,7 +51,7 @@ def main(folder: Path) -> None:
                 line = frame.lineno
         if isinstance(error, SyntaxError) and line is None:
             line = error.lineno
-        if isinstance(error, TypeError) and str(error).startswith("parse must return"):
+        if isinstance(error, TypeError) and str(error).startswith(("parse must return", DATE_MESSAGE)):
             message = str(error)
         else:
             message = f"{type(error).__name__}: {error}"

@@ -69,7 +69,7 @@ def _holdings_entries(holdings: Optional[pd.DataFrame], daily: pd.Series) -> pd.
             "balance": pd.Series(dtype=float),
             "change": pd.Series(dtype=float),
         })
-    dates = pd.to_datetime(holdings["date"]).sort_values().reset_index(drop=True)
+    dates = pd.to_datetime(holdings["date"]).dt.normalize().sort_values().reset_index(drop=True)
     balance = pd.Series(daily.reindex(dates).to_numpy())
     return pd.DataFrame({"date": dates, "balance": balance, "change": balance.diff()})
 
