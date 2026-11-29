@@ -3,7 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 
 import { ApiService } from '../../core/api.service';
 import {
@@ -14,6 +16,8 @@ import {
   FieldError,
   STALE_MESSAGE,
 } from '../../core/models';
+import { parseIsoDate, toIsoDate } from '../../shared/dates';
+import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
 
 export interface AccountFormData {
@@ -30,7 +34,7 @@ function isAccountField(error: FieldError): boolean {
 /** Closes with `true` after a save, `'reload'` when the Book changed, else undefined. */
 @Component({
   selector: 'app-account-form-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.account ? 'Edit account' : 'Add account' }}</h2>
@@ -90,11 +94,11 @@ function isAccountField(error: FieldError): boolean {
 
       <mat-form-field>
         <mat-label>Type</mat-label>
-        <select matNativeControl name="type" (change)="type.set(value($event))">
+        <mat-select name="type" [value]="type()" (selectionChange)="type.set($event.value)">
           @for (option of types; track option) {
-            <option [value]="option" [selected]="option === type()">{{ option }}</option>
+            <mat-option [value]="option">{{ option }}</mat-option>
           }
-        </select>
+        </mat-select>
       </mat-form-field>
       @for (message of fieldErrors()['type'] ?? []; track message) {
         <p class="error field-error">{{ message }}</p>
@@ -102,11 +106,11 @@ function isAccountField(error: FieldError): boolean {
 
       <mat-form-field>
         <mat-label>Currency</mat-label>
-        <select matNativeControl name="currency" (change)="currency.set(value($event))">
+        <mat-select name="currency" [value]="currency()" (selectionChange)="currency.set($event.value)">
           @for (option of currencies; track option) {
-            <option [value]="option" [selected]="option === currency()">{{ option }}</option>
+            <mat-option [value]="option">{{ option }}</mat-option>
           }
-        </select>
+        </mat-select>
       </mat-form-field>
       @for (message of fieldErrors()['currency'] ?? []; track message) {
         <p class="error field-error">{{ message }}</p>
@@ -219,7 +223,14 @@ export interface CloseAccountResult {
 /** Closes or reopens an account; closes with the new state, or undefined when cancelled. */
 @Component({
   selector: 'app-close-account-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  imports: [
+    MatButtonModule,
+    MatDatepickerModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+  ],
+  providers: [provideDayFirstDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>
@@ -233,11 +244,14 @@ export interface CloseAccountResult {
           <mat-label>Closed date (optional)</mat-label>
           <input
             matInput
-            type="date"
             name="closed_date"
-            [value]="date()"
-            (input)="date.set($any($event.target).value)"
+            placeholder="dd/mm/yyyy"
+            [matDatepicker]="picker"
+            [value]="date() ? parse(date()) : null"
+            (dateChange)="date.set($event.value ? iso($event.value) : '')"
           />
+          <mat-datepicker-toggle matIconSuffix [for]="picker" />
+          <mat-datepicker #picker />
           <mat-hint>Leave blank to close at the last entry.</mat-hint>
         </mat-form-field>
       }
@@ -255,6 +269,8 @@ export class CloseAccountDialog {
   private readonly dialogRef =
     inject<MatDialogRef<CloseAccountDialog, CloseAccountResult>>(MatDialogRef);
   protected readonly date = signal('');
+  protected readonly parse = parseIsoDate;
+  protected readonly iso = toIsoDate;
 
   protected confirm(): void {
     if (this.data.account.closed) {

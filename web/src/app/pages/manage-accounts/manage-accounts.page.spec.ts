@@ -309,9 +309,12 @@ describe('ManageAccountsPage', () => {
       const input = overlay().querySelector(`[name="${name}"]`) as HTMLInputElement;
       input.value = value;
       input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
     };
-    type('start', '2025-01-01');
-    type('end', '2025-02-01');
+    const picker = overlay().querySelector('[name="start"]') as HTMLInputElement;
+    expect(picker.closest('mat-form-field')?.querySelector('mat-datepicker-toggle')).toBeTruthy();
+    type('start', '01/01/2025');
+    type('end', '01/02/2025');
     await settle(fixture);
     expect(save().disabled).toBe(false);
     save().click();
@@ -371,8 +374,13 @@ describe('ManageAccountsPage', () => {
       overlay().querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLSelectElement;
     field('account_id').value = 'Bank D';
     field('account_id').dispatchEvent(new Event('input'));
-    field('type').value = 'Savings';
-    field('type').dispatchEvent(new Event('change'));
+    (overlay().querySelector('mat-select[name="type"] .mat-mdc-select-trigger') as HTMLElement).click();
+    await settle(fixture);
+    const savings = Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find((o) =>
+      o.textContent?.includes('Savings'),
+    );
+    savings!.click();
+    await settle(fixture);
     (overlay().querySelector('button.save') as HTMLButtonElement).click();
 
     const request = http.expectOne('/api/books/a/accounts');
@@ -519,5 +527,22 @@ describe('ManageAccountsPage', () => {
     const next = http.expectOne('/api/books/a/accounts/order');
     expect(next.request.body.base_update).toBe(7);
     next.flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
+  });
+
+  it('uses mat-select for type and currency, and a datepicker for the closed date', async () => {
+    const fixture = await setup();
+    (fixture.nativeElement.querySelector('button.add') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(overlay().querySelector('mat-form-field mat-select[name="type"]')).toBeTruthy();
+    expect(overlay().querySelector('mat-form-field mat-select[name="currency"]')).toBeTruthy();
+    expect(overlay().querySelector('select')).toBeNull();
+    (overlay().querySelector('button[mat-dialog-close]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(overlay().querySelector('mat-dialog-container')).toBeNull());
+    await openMenu(fixture, 0);
+    menuItem('toggle-closed')!.click();
+    await settle(fixture);
+    const closed = overlay().querySelector('input[name="closed_date"]') as HTMLInputElement;
+    expect(closed.type).toBe('text');
+    expect(closed.closest('mat-form-field')?.querySelector('mat-datepicker-toggle')).toBeTruthy();
   });
 });

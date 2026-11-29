@@ -7,12 +7,15 @@ import {
   MatDialogModule,
   MatDialogRef,
 } from '@angular/material/dialog';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 
 import { ApiService } from '../../core/api.service';
 import { FieldError, STALE_MESSAGE } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
+import { parseIsoDate, toIsoDate } from '../../shared/dates';
+import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
 
 export interface DeclareCoverageData {
@@ -25,7 +28,14 @@ export interface DeclareCoverageData {
 /** Closes with `true` after a save, `'reload'` when the Book changed, else undefined. */
 @Component({
   selector: 'app-declare-coverage-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  imports: [
+    MatButtonModule,
+    MatDatepickerModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+  ],
+  providers: [provideDayFirstDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>Declare coverage · {{ data.accountId }}</h2>
@@ -45,18 +55,30 @@ export interface DeclareCoverageData {
         <mat-label>Start</mat-label>
         <input
           matInput
-          type="date"
           name="start"
-          [value]="start()"
-          (input)="start.set(value($event))"
+          placeholder="dd/mm/yyyy"
+          [matDatepicker]="startPicker"
+          [value]="asDate(start())"
+          (dateChange)="start.set(iso($event.value))"
         />
+        <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
+        <mat-datepicker #startPicker />
       </mat-form-field>
       @for (message of fieldErrors()['start'] ?? []; track message) {
         <p class="error field-error">{{ message }}</p>
       }
       <mat-form-field>
         <mat-label>End</mat-label>
-        <input matInput type="date" name="end" [value]="end()" (input)="end.set(value($event))" />
+        <input
+          matInput
+          name="end"
+          placeholder="dd/mm/yyyy"
+          [matDatepicker]="endPicker"
+          [value]="asDate(end())"
+          (dateChange)="end.set(iso($event.value))"
+        />
+        <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
+        <mat-datepicker #endPicker />
       </mat-form-field>
       @for (message of fieldErrors()['end'] ?? []; track message) {
         <p class="error field-error">{{ message }}</p>
@@ -117,8 +139,12 @@ export class DeclareCoverageDialog {
     return other ? [...messages, other] : messages;
   });
 
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement).value;
+  protected asDate(value: string): Date | null {
+    return value ? parseIsoDate(value) : null;
+  }
+
+  protected iso(date: Date | null): string {
+    return date ? toIsoDate(date) : '';
   }
 
   protected save(confirm: boolean): void {
