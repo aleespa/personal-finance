@@ -80,6 +80,10 @@ describe('App', () => {
     Array.from(element.querySelectorAll<HTMLAnchorElement>('mat-nav-list a')).find(
       (a) => text(a) === label,
     );
+  const toolbarLink = (element: HTMLElement, label: string) =>
+    Array.from(element.querySelectorAll<HTMLAnchorElement>('mat-toolbar a')).find(
+      (a) => (a.textContent?.trim().endsWith(label) || a.getAttribute('aria-label') === label),
+    );
   const drawer = (element: HTMLElement) => element.querySelector('mat-sidenav') as HTMLElement;
 
   it('shows only Books and the app name before a Book is open', async () => {
@@ -91,7 +95,7 @@ describe('App', () => {
   it('shows the Book tree with groups collapsed until opened', async () => {
     load(META);
     const element = await render();
-    expect(labels(element)).toEqual(['Books', 'Demo', 'Dashboard', 'Coverage', 'History', 'Manage']);
+    expect(labels(element)).toEqual(['Books', 'Demo', 'Dashboard', 'Manage']);
 
     groupButton(element, 'Dashboard')!.click();
     groupButton(element, 'Manage')!.click();
@@ -103,8 +107,6 @@ describe('App', () => {
       'Overview',
       'Accounts',
       'Transactions',
-      'Coverage',
-      'History',
       'Manage',
       'Accounts',
       'Tickers',
@@ -138,9 +140,42 @@ describe('App', () => {
       )!.querySelector('mat-icon[matListItemIcon]')?.textContent?.trim();
     expect(icon('Books')).toBe('library_books');
     expect(icon('Dashboard')).toBe('dashboard');
-    expect(icon('Coverage')).toBe('event_available');
-    expect(icon('History')).toBe('history');
     expect(icon('Manage')).toBe('tune');
+  });
+
+  it('shows Coverage and History in the toolbar, left of the version picker', async () => {
+    load(META);
+    const element = await render();
+    const coverage = toolbarLink(element, 'Coverage')!;
+    const history = toolbarLink(element, 'History')!;
+    expect(coverage.getAttribute('href')).toBe('/books/abc/coverage');
+    expect(history.getAttribute('href')).toBe('/books/abc/history');
+    expect(coverage.querySelector('mat-icon')?.textContent?.trim()).toBe('event_available');
+    expect(history.querySelector('mat-icon')?.textContent?.trim()).toBe('history');
+    const picker = element.querySelector('.version-picker')!;
+    const before = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(coverage.compareDocumentPosition(history) & before).toBeTruthy();
+    expect(history.compareDocumentPosition(picker) & before).toBeTruthy();
+  });
+
+  it('shows no toolbar links without a Book', async () => {
+    const element = await render();
+    expect(toolbarLink(element, 'Coverage')).toBeUndefined();
+    expect(toolbarLink(element, 'History')).toBeUndefined();
+  });
+
+  it('shows icon-only toolbar links with labels on narrow screens', async () => {
+    narrow.next({ matches: true });
+    load(META);
+    const element = await render();
+    for (const [label, icon] of [
+      ['Coverage', 'event_available'],
+      ['History', 'history'],
+    ]) {
+      const a = toolbarLink(element, label)!;
+      expect(a.getAttribute('aria-label')).toBe(label);
+      expect(a.textContent?.trim()).toBe(icon);
+    }
   });
 
   it('shows Investments with holdings', async () => {
@@ -199,8 +234,8 @@ describe('App', () => {
     groupButton(element, 'Manage')!.click();
     await settle();
     expect(link(element, 'Overview')!.getAttribute('href')).toBe('/books/abc/overview?v=1');
-    expect(link(element, 'History')!.getAttribute('href')).toBe('/books/abc/history?v=1');
-    expect(link(element, 'Coverage')!.getAttribute('href')).toBe('/books/abc/coverage?v=1');
+    expect(toolbarLink(element, 'History')!.getAttribute('href')).toBe('/books/abc/history?v=1');
+    expect(toolbarLink(element, 'Coverage')!.getAttribute('href')).toBe('/books/abc/coverage?v=1');
     expect(link(element, 'Tickers')!.getAttribute('href')).toBe('/books/abc/manage/tickers');
   });
 
@@ -237,7 +272,7 @@ describe('App', () => {
     await settle();
     expect(drawer(element).classList).toContain('mat-drawer-opened');
 
-    link(element, 'History')!.click();
+    link(element, 'Books')!.click();
     await settle();
     expect(drawer(element).classList).not.toContain('mat-drawer-opened');
   });

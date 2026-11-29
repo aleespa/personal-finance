@@ -13,6 +13,60 @@
 
   <span class="spacer"></span>
 
+  @if (books.book(); as book) {
+      @if (narrow()) {
+        <a
+          matIconButton
+          [routerLink]="['/books', book.id, 'coverage']"
+          queryParamsHandling="preserve"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          class="toolbar-link"
+          aria-label="Coverage"
+          matTooltip="Coverage"
+        >
+          <mat-icon>event_available</mat-icon>
+        </a>
+      } @else {
+        <a
+          matButton
+          [routerLink]="['/books', book.id, 'coverage']"
+          queryParamsHandling="preserve"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          class="toolbar-link"
+        >
+          <mat-icon>event_available</mat-icon>
+          Coverage
+        </a>
+      }
+      @if (narrow()) {
+        <a
+          matIconButton
+          [routerLink]="['/books', book.id, 'history']"
+          queryParamsHandling="preserve"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          class="toolbar-link"
+          aria-label="History"
+          matTooltip="History"
+        >
+          <mat-icon>history</mat-icon>
+        </a>
+      } @else {
+        <a
+          matButton
+          [routerLink]="['/books', book.id, 'history']"
+          queryParamsHandling="preserve"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          class="toolbar-link"
+        >
+          <mat-icon>history</mat-icon>
+          History
+        </a>
+      }
+  }
   @if (books.meta(); as meta) {
     <mat-form-field class="version-picker" subscriptSizing="dynamic" appearance="outline">
       <mat-label>Version</mat-label>
@@ -86,29 +140,6 @@
             }
           }
         </div>
-
-        <a
-          mat-list-item
-          [routerLink]="['/books', book.id, 'coverage']"
-          queryParamsHandling="preserve"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          (click)="closeIfOver()"
-        >
-          <mat-icon matListItemIcon>event_available</mat-icon>
-          <span matListItemTitle>Coverage</span>
-        </a>
-        <a
-          mat-list-item
-          [routerLink]="['/books', book.id, 'history']"
-          queryParamsHandling="preserve"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          (click)="closeIfOver()"
-        >
-          <mat-icon matListItemIcon>history</mat-icon>
-          <span matListItemTitle>History</span>
-        </a>
 
         @if (canManage()) {
           <button

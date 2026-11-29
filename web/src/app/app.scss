@@ -12,6 +12,21 @@
   text-decoration: none;
 }
 
+.toolbar-link {
+  border-radius: 9999px;
+  margin-right: -12px; // 4px gap inside the toolbar's 16px gap
+
+  &.active {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
 .version-picker {
   width: 320px;
   max-width: 40vw;
