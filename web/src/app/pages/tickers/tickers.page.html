@@ -26,7 +26,8 @@
     @if (data.tickers.length === 0) {
       <p class="empty">No tickers yet.</p>
     } @else {
-      <table class="data-table">
+      <div class="table-scroll">
+<table class="data-table">
         <thead>
           <tr>
             <th>ISIN</th>
@@ -38,7 +39,7 @@
         <tbody>
           @for (row of data.tickers; track row.isin) {
             <tr class="ticker-row">
-              <td class="isin">{{ row.isin }}</td>
+              <td class="isin nowrap">{{ row.isin }}</td>
               <td>{{ row.name }}</td>
               <td class="held">{{ row.held ? 'Yes' : 'No' }}</td>
               <td>
@@ -59,6 +60,7 @@
           }
         </tbody>
       </table>
+</div>
     }
   }
 </section>

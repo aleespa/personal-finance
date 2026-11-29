@@ -6,7 +6,7 @@
     <h1>
       Entries
       @if (data(); as d) {
-        · {{ d.account.account_id }}
+        for {{ d.account.account_id }}
       }
     </h1>
     @if (data(); as d) {

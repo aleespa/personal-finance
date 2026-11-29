@@ -20,10 +20,11 @@
         </a>
       }
       @if (updates.length > 0) {
-        <table class="data-table">
+        <div class="table-scroll">
+<table class="data-table">
           <thead>
             <tr>
-              <th>#</th>
+              <th class="num">#</th>
               <th>Date</th>
               <th>As of</th>
               <th>Kind</th>
@@ -34,9 +35,9 @@
           <tbody>
             @for (update of updates; track update.seq) {
               <tr class="update-row" [class.undone]="update.undone">
-                <td>{{ update.seq }}</td>
-                <td>{{ update.created_at | date: 'medium' }}</td>
-                <td>{{ update.as_of | date: 'mediumDate' }}</td>
+                <td class="num">{{ update.seq }}</td>
+                <td class="nowrap">{{ update.created_at | date: 'medium' }}</td>
+                <td class="nowrap">{{ update.as_of | date: 'mediumDate' }}</td>
                 <td>{{ update.kind }}</td>
                 <td>
                   {{ update.summary }}
@@ -62,6 +63,7 @@
             }
           </tbody>
         </table>
+</div>
       }
     }
   }

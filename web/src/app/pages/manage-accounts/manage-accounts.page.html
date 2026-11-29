@@ -20,7 +20,8 @@
     @if (data.accounts.length === 0) {
       <p class="empty">No accounts yet.</p>
     } @else {
-      <table class="data-table">
+      <div class="table-scroll">
+<table class="data-table">
         <thead>
           <tr>
             <th>Account id</th>
@@ -43,13 +44,13 @@
             let last = $last
           ) {
             <tr class="account-row">
-              <td class="id">{{ account.account_id }}</td>
+              <td class="id nowrap">{{ account.account_id }}</td>
               <td>{{ account.bank }}</td>
               <td>{{ account.type }}</td>
               <td>{{ account.currency }}</td>
               <td class="status">{{ status(account) }}</td>
               <td class="num">{{ account.entries }}</td>
-              <td class="covered">{{ dmy(account.covered_through) }}</td>
+              <td class="covered nowrap">{{ dmy(account.covered_through) }}</td>
               <td class="gaps">{{ gaps(account) }}</td>
               <td class="actions">
                 @if (!first) {
@@ -107,6 +108,7 @@
           }
         </tbody>
       </table>
+</div>
     }
   }
 </section>

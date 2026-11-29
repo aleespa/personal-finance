@@ -99,3 +99,14 @@ body {
     white-space: nowrap;
   }
 }
+
+// Tables scroll inside their container on narrow screens instead of squeezing.
+.table-scroll {
+  overflow-x: auto;
+}
+
+// Visible keyboard focus on page content.
+.page :is(a, button, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
