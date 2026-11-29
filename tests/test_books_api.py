@@ -75,7 +75,7 @@ class CoverageApiTests(unittest.TestCase):
                     [(s["x0"][:10], s["x1"][:10]) for s in shapes],
                     [("2025-03-02", "2025-03-11"), ("2025-03-21", "2025-04-01")],
                 )
-                self.assertTrue(all(s["type"] == "rect" and s["opacity"] == 0.12 for s in shapes))
+                self.assertTrue(all(s["type"] == "rect" and s["opacity"] == 0.18 for s in shapes))
                 self.assertTrue(all(s["yref"] == "paper" for s in shapes))
 
     def test_balances_by_bank_shades_uncovered(self):

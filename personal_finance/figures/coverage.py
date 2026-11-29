@@ -11,7 +11,11 @@ from personal_finance.figures.colors import NEGATIVE, OTHER, SEQUENTIAL
 _DAY_MS = 86_400_000
 _DAY = timedelta(days=1)
 # Shading of uncovered periods behind balance charts; one value for every chart that shades them.
-UNCOVERED_OPACITY = 0.12
+# 0.18 keeps the shading visible on the dark surface as well as the light one.
+UNCOVERED_OPACITY = 0.18
+# Lowest vintage rank: the oldest vintage still stands out from the surface. Must match
+# VINTAGE_FLOOR in web/src/app/shared/chart-theme.ts.
+VINTAGE_FLOOR = 0.35
 
 
 def shade_uncovered(fig: go.Figure, uncovered: list[Gap] | None) -> None:
@@ -29,14 +33,17 @@ def _fmt(d: date) -> str:
 
 
 def vintage_ranks(vintages: set[date | None]) -> dict[date | None, float]:
-    """Rank vintages 0..1 (oldest 0, newest 1); one vintage is 1, none is 0.
+    """Rank vintages onto [VINTAGE_FLOOR, 1]: oldest at the floor, newest 1; one vintage is 1,
+    no vintage (unknown) the floor.
 
-    The frontend maps the rank onto the theme's sequential scale.
+    The frontend maps the rank onto the theme's sequential scale, so the newest is the most
+    prominent in either theme. The legend ranks the same way (``vintageRanks`` in chart-theme.ts).
     """
     known = sorted(v for v in vintages if v is not None)
-    ranks: dict[date | None, float] = {None: 0.0}
+    ranks: dict[date | None, float] = {None: VINTAGE_FLOOR}
     for i, v in enumerate(known):
-        ranks[v] = i / (len(known) - 1) if len(known) > 1 else 1.0
+        step = i / (len(known) - 1) if len(known) > 1 else 1.0
+        ranks[v] = VINTAGE_FLOOR + (1 - VINTAGE_FLOOR) * step
     return ranks
 
 

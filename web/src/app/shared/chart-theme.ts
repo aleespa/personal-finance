@@ -199,6 +199,24 @@ export function sequentialColor(rank: number, mode: ThemeMode): string {
   return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
+/**
+ * Lowest vintage rank, so the oldest coverage still stands out from the surface.
+ * Must match VINTAGE_FLOOR in personal_finance/figures/coverage.py.
+ */
+export const VINTAGE_FLOOR = 0.35;
+
+/**
+ * Ranks of `count` vintages, oldest first, on [VINTAGE_FLOOR, 1]: the newest is 1 (the most
+ * prominent end of the theme's scale), and a single vintage is 1. An unknown vintage uses
+ * VINTAGE_FLOOR. Same values as vintage_ranks in personal_finance/figures/coverage.py.
+ */
+export function vintageRanks(count: number): number[] {
+  return Array.from(
+    { length: count },
+    (_, i) => VINTAGE_FLOOR + (1 - VINTAGE_FLOOR) * (count > 1 ? i / (count - 1) : 1),
+  );
+}
+
 /** Colours of the coverage chart's gap and behind segments, as the charts draw them. */
 export function coverageStatusColors(mode: ThemeMode): { gap: string; behind: string } {
   const surface = TOKENS[mode].surface;

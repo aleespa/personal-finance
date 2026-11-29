@@ -1,4 +1,10 @@
-import { sequentialColor, themedData, themedLayout } from './chart-theme';
+import {
+  VINTAGE_FLOOR,
+  sequentialColor,
+  themedData,
+  themedLayout,
+  vintageRanks,
+} from './chart-theme';
 
 describe('themedLayout', () => {
   const layout = {
@@ -150,5 +156,15 @@ describe('sequentialColor', () => {
     expect(sequentialColor(1, 'light')).toBe('#184f95');
     expect(sequentialColor(0, 'dark')).toBe('#184f95');
     expect(sequentialColor(1, 'dark')).toBe('#86b6ef');
+  });
+});
+
+describe('vintageRanks', () => {
+  // Pinned to the same values as vintage_ranks in tests/test_coverage_figures.py.
+  it('maps oldest to newest onto 0.35..1', () => {
+    expect(vintageRanks(3)).toEqual([0.35, 0.675, 1]);
+    expect(vintageRanks(1)).toEqual([1]);
+    expect(vintageRanks(0)).toEqual([]);
+    expect(VINTAGE_FLOOR).toBe(0.35);
   });
 });

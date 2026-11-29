@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 
 import { AccountCoverage } from '../core/models';
 import { ThemeService } from '../core/theme.service';
-import { coverageStatusColors, sequentialColor } from './chart-theme';
+import { VINTAGE_FLOOR, coverageStatusColors, sequentialColor, vintageRanks } from './chart-theme';
 import { formatDmy } from './format';
 
 interface LegendItem {
@@ -52,13 +52,13 @@ export class CoverageLegendComponent {
     const accounts = this.accounts();
     const blocks = accounts.flatMap((a) => a.blocks);
     const known = [...new Set(blocks.map((b) => b.vintage).filter((v): v is string => v !== null))].sort();
-    const rank = (i: number) => (known.length > 1 ? i / (known.length - 1) : 1);
+    const ranks = vintageRanks(known.length);
 
     const items: LegendItem[] = known
-      .map((vintage, i) => ({ label: formatDmy(vintage), color: sequentialColor(rank(i), mode) }))
+      .map((vintage, i) => ({ label: formatDmy(vintage), color: sequentialColor(ranks[i], mode) }))
       .reverse();
     if (blocks.some((b) => b.vintage === null)) {
-      items.push({ label: 'Unknown date', color: sequentialColor(0, mode) });
+      items.push({ label: 'Unknown date', color: sequentialColor(VINTAGE_FLOOR, mode) });
     }
     const status = coverageStatusColors(mode);
     if (accounts.some((a) => a.gaps.length > 0)) {

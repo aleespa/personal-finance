@@ -4,7 +4,9 @@ from datetime import date
 
 from personal_finance.books.content import BlockRecord
 from personal_finance.figures.colors import NEGATIVE, OTHER, SEQUENTIAL
-from personal_finance.figures.coverage import plot_account_coverage, plot_coverage
+from personal_finance.figures.coverage import (
+    UNCOVERED_OPACITY, plot_account_coverage, plot_coverage, vintage_ranks,
+)
 
 UID = uuid.uuid4()
 DAY_MS = 86_400_000
@@ -30,7 +32,7 @@ class CoverageFigureTests(unittest.TestCase):
         self.assertEqual(len(segments), 3)
         self.assertEqual(segments[0].base[0], "2025-01-01")
         self.assertEqual(segments[0].x[0], 31 * DAY_MS)
-        self.assertEqual(list(segments[0].marker.color), [0.0])  # oldest vintage: rank 0
+        self.assertEqual(list(segments[0].marker.color), [0.35])  # oldest vintage: the floor
         self.assertEqual(list(segments[1].marker.color), [1.0])  # newest: rank 1
         m = segments[0].marker
         self.assertEqual((m.cmin, m.cmax, m.showscale), (0, 1, False))
@@ -51,7 +53,19 @@ class CoverageFigureTests(unittest.TestCase):
         self.assertEqual(behind[0].base[0], "2025-04-11")
         self.assertEqual(fig.data[0].meta, "sequential")
 
-    def test_single_vintage_uses_darkest(self):
+    def test_vintage_ranks_start_at_the_floor(self):
+        # Pinned to the same values as vintageRanks in web/src/app/shared/chart-theme.spec.ts.
+        a, b, c = date(2025, 1, 1), date(2025, 2, 1), date(2025, 3, 1)
+        ranks = vintage_ranks({a, b, c, None})
+        self.assertEqual([ranks[v] for v in (a, b, c)], [0.35, 0.675, 1.0])
+        self.assertEqual(ranks[None], 0.35)
+        self.assertEqual(vintage_ranks({a})[a], 1.0)
+        self.assertEqual(vintage_ranks(set()), {None: 0.35})
+
+    def test_uncovered_opacity_is_visible_on_dark_surfaces(self):
+        self.assertEqual(UNCOVERED_OPACITY, 0.18)
+
+    def test_single_vintage_is_most_prominent(self):
         fig = plot_account_coverage([block("2025-01-01", "2025-01-31", "2025-02-01")], date(2025, 1, 31), "Main")
         self.assertEqual(list(by_name(fig, "block")[0].marker.color), [1.0])
         self.assertEqual(by_name(fig, "behind"), [])
