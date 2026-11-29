@@ -102,36 +102,31 @@
 
       <fieldset class="target">
         <legend>Target</legend>
-        <button
-          matButton
-          type="button"
-          class="mode-single"
-          [attr.aria-pressed]="d.mode === 'single'"
-          (click)="patch({ mode: 'single' })"
+        <mat-button-toggle-group
+          class="mode"
+          aria-label="Target"
+          hideSingleSelectionIndicator
+          [value]="d.mode"
+          (change)="patch({ mode: $event.value })"
         >
-          One account
-        </button>
-        <button
-          matButton
-          type="button"
-          class="mode-routes"
-          [attr.aria-pressed]="d.mode === 'routes'"
-          (click)="patch({ mode: 'routes' })"
-        >
-          Routing table
-        </button>
+          <mat-button-toggle class="mode-single" value="single">One account</mat-button-toggle>
+          <mat-button-toggle class="mode-routes" value="routes">Routing table</mat-button-toggle>
+        </mat-button-toggle-group>
 
         @if (d.mode === 'single') {
-          <select
-            class="account"
-            aria-label="Account"
-            (change)="patch({ account: $any($event.target).value })"
-          >
-            <option value="">Choose an account</option>
-            @for (a of accounts(); track a.uid) {
-              <option [value]="a.uid" [selected]="a.uid === d.account">{{ a.account_id }}</option>
-            }
-          </select>
+          <mat-form-field appearance="outline" class="account-field">
+            <mat-label>Account</mat-label>
+            <mat-select
+              class="account"
+              [value]="d.account"
+              (selectionChange)="patch({ account: $event.value })"
+            >
+              <mat-option value="">Choose an account</mat-option>
+              @for (a of accounts(); track a.uid) {
+                <mat-option [value]="a.uid">{{ a.account_id }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
         } @else {
           <p class="hint">
             The script's Account column is looked up here; each value goes to its account.
@@ -141,29 +136,34 @@
             <ng-container matColumnDef="value">
               <th mat-header-cell *matHeaderCellDef>Value</th>
               <td mat-cell *matCellDef="let row; let i = index">
-                <input
-                  class="route-value"
-                  [attr.aria-label]="'Value of row ' + (i + 1)"
-                  [value]="row.value"
-                  (input)="setRoute(i, { value: $any($event.target).value })"
-                />
+                <mat-form-field appearance="outline" class="compact-field" subscriptSizing="dynamic">
+                  <input
+                    matInput
+                    class="route-value"
+                    autocomplete="off"
+                    [attr.aria-label]="'Value of row ' + (i + 1)"
+                    [value]="row.value"
+                    (input)="setRoute(i, { value: $any($event.target).value })"
+                  />
+                </mat-form-field>
               </td>
             </ng-container>
             <ng-container matColumnDef="account">
               <th mat-header-cell *matHeaderCellDef>Account</th>
               <td mat-cell *matCellDef="let row; let i = index">
-                <select
-                  class="route-account"
-                  [attr.aria-label]="'Account for ' + (row.value.trim() || 'row ' + (i + 1))"
-                  (change)="setRoute(i, { account: $any($event.target).value })"
-                >
-                  <option value="">Choose an account</option>
-                  @for (a of accounts(); track a.uid) {
-                    <option [value]="a.uid" [selected]="a.uid === row.account">
-                      {{ a.account_id }}
-                    </option>
-                  }
-                </select>
+                <mat-form-field appearance="outline" class="compact-field" subscriptSizing="dynamic">
+                  <mat-select
+                    class="route-account"
+                    [aria-label]="'Account for ' + (row.value.trim() || 'row ' + (i + 1))"
+                    [value]="row.account"
+                    (selectionChange)="setRoute(i, { account: $event.value })"
+                  >
+                    <mat-option value="">Choose an account</mat-option>
+                    @for (a of accounts(); track a.uid) {
+                      <mat-option [value]="a.uid">{{ a.account_id }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
               </td>
             </ng-container>
             <ng-container matColumnDef="actions">
@@ -188,15 +188,18 @@
         }
       </fieldset>
 
-      <label class="source-label" for="importer-source">Source</label>
-      <textarea
-        id="importer-source"
-        class="source"
-        spellcheck="false"
-        rows="18"
-        [value]="d.source"
-        (input)="patch({ source: $any($event.target).value })"
-      ></textarea>
+      <mat-form-field appearance="outline" class="source-field">
+        <mat-label>Script</mat-label>
+        <textarea
+          matInput
+          cdkTextareaAutosize
+          cdkAutosizeMinRows="12"
+          class="source"
+          spellcheck="false"
+          [value]="d.source"
+          (input)="patch({ source: $any($event.target).value })"
+        ></textarea>
+      </mat-form-field>
       @if (sourceErrors().length) {
         <ul class="source-errors error" role="alert">
           @for (message of sourceErrors(); track $index) {

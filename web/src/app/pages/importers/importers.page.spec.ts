@@ -92,6 +92,17 @@ describe('ImportersPage', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  /** Opens a mat-select and clicks the option with this text. */
+  async function chooseOption(f: F, select: HTMLElement, label: string) {
+    select.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+    await settle(f);
+    const option = Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find((o) =>
+      o.textContent?.includes(label),
+    );
+    option!.click();
+    await settle(f);
+  }
+
   /** Opens an importer from the list; they are sorted by name, so 0 is Eastbank, 1 Northbank. */
   async function pick(f: F, index: number) {
     (qa(f, 'button.edit-importer')[index] as HTMLButtonElement).click();
@@ -294,10 +305,7 @@ describe('ImportersPage', () => {
     await settle(fixture);
     await click(fixture, 'button.save');
     expect(q(fixture, '.other-errors').textContent).toContain('needs both a value and an account');
-    const selects = qa(fixture, 'select.route-account') as HTMLSelectElement[];
-    selects[1].value = 'u1';
-    selects[1].dispatchEvent(new Event('change'));
-    await settle(fixture);
+    await chooseOption(fixture, qa(fixture, 'mat-select.route-account')[1] as HTMLElement, 'Current A');
     await click(fixture, 'button.save');
     expect(q(fixture, '.other-errors').textContent).toContain("'X1' is listed twice");
     http.expectNone('/api/books/a/importers/i2');
@@ -306,7 +314,7 @@ describe('ImportersPage', () => {
   it('labels each routing row control distinctly', async () => {
     const fixture = await setup();
     await pick(fixture, 0);
-    expect(q(fixture, 'select.route-account').getAttribute('aria-label')).toBe('Account for X1');
+    expect(q(fixture, 'mat-select.route-account').getAttribute('aria-label')).toBe('Account for X1');
     expect(q(fixture, 'input.route-value').getAttribute('aria-label')).toBe('Value of row 1');
   });
 
@@ -342,5 +350,45 @@ describe('ImportersPage', () => {
   it('shows the header New importer button only when there are importers', async () => {
     const fixture = await setup();
     expect(qa(fixture, 'header button.new').length).toBe(1);
+  });
+
+  it('uses Material controls for the target, routes and source', async () => {
+    const fixture = await setup();
+    await pick(fixture, 1);
+    const group = q(fixture, 'mat-button-toggle-group');
+    expect(group.getAttribute('aria-label')).toBe('Target');
+    expect(qa(fixture, 'mat-button-toggle').map((t) => t.textContent?.trim())).toEqual([
+      'One account',
+      'Routing table',
+    ]);
+    expect(q(fixture, 'mat-form-field mat-select.account')).toBeTruthy();
+    const source = q<HTMLTextAreaElement>(fixture, 'mat-form-field textarea.source');
+    expect(source.classList).toContain('mat-mdc-input-element');
+    expect(q(fixture, 'mat-form-field:has(textarea.source) mat-label').textContent).toContain(
+      'Script',
+    );
+  });
+
+  it('shows routing controls as matInput and mat-select, and switches mode', async () => {
+    const fixture = await setup();
+    await pick(fixture, 0);
+    expect(q(fixture, 'mat-form-field input.route-value.mat-mdc-input-element')).toBeTruthy();
+    expect(q(fixture, 'mat-form-field mat-select.route-account')).toBeTruthy();
+    (qa(fixture, 'mat-button-toggle button')[0] as HTMLElement).click();
+    await settle(fixture);
+    expect(q(fixture, 'mat-select.account')).toBeTruthy();
+    expect(q(fixture, 'table.routes')).toBeNull();
+  });
+
+  it('saves the account picked in a mat-select', async () => {
+    const fixture = await setup();
+    await pick(fixture, 1);
+    await chooseOption(fixture, q(fixture, 'mat-select.account'), 'Savings B');
+    await click(fixture, 'button.save');
+    const req = http.expectOne('/api/books/a/importers/i1');
+    expect((req.request.body as { account_uid: string }).account_uid).toBe('u2');
+    req.flush({ seq: 5 });
+    await settle(fixture);
+    http.expectOne('/api/books/a/importers').flush(LIST);
   });
 });

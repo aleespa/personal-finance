@@ -8,9 +8,12 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { TextFieldModule } from '@angular/cdk/text-field';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -66,12 +69,15 @@ type Selection = { uid: string } | 'new' | null;
   selector: 'app-importers-page',
   imports: [
     MatButtonModule,
+    MatButtonToggleModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatSelectModule,
     MatSortModule,
     MatTableModule,
     MatTooltipModule,
+    TextFieldModule,
   ],
   templateUrl: './importers.page.html',
   styleUrl: './importers.page.scss',
