@@ -14,12 +14,16 @@ from personal_finance.books.content import (
     EntryRecord,
     TradeDetails,
 )
-from personal_finance.data import read_accounts_table, read_historical_data, read_holdings
+from personal_finance.data import (
+    read_accounts_table,
+    read_historical_data,
+    read_investment_data,
+    read_tickers,
+)
 from personal_finance.schemas import WorkbookValidationError, excel_rows
 
 _CORE_COLUMNS = {"date", "balance", "transaction_number"}
-_SHARES_TOLERANCE = 1e-6
-_SHARE_COLUMNS = ("shares", "no_of_shares", "quantity", "units")
+_OUTFLOWS = {"Buy", "Withdrawal", "Fee"}
 
 
 @dataclass(frozen=True)
@@ -29,44 +33,53 @@ class SeedResult:
 
 
 def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
+    if "Holdings" in sheets:
+        raise WorkbookValidationError(
+            "The 'Holdings' sheet is no longer read. Put each trade in its investment "
+            "account's sheet (Type Buy or Sell) and list its ISIN in a 'Tickers' sheet."
+        )
     accounts_table = read_accounts_table(sheets)
-    has_holdings = "Holdings" in sheets
-    if accounts_table is None and not has_holdings:
-        raise WorkbookValidationError("The workbook has no 'Accounts' or 'Holdings' sheet.")
+    if accounts_table is None or accounts_table.empty:
+        raise WorkbookValidationError("The workbook has no 'Accounts' sheet.")
+    _check_coverage_columns(accounts_table)
 
     accounts: list[AccountRecord] = []
     entries: list[EntryRecord] = []
     blocks: list[BlockRecord] = []
+    traded: dict[str, set[str]] = {}
+    for _, row in accounts_table.iterrows():
+        investment = row["type"] == "Investment"
+        read = read_investment_data if investment else read_historical_data
+        transactions = read(sheets, row["account_id"])
+        accounts.append(_account_record(row, len(accounts)))
+        blocks.append(_block(accounts[-1].account_uid, row, transactions))
+        account_entries = _entries(accounts[-1].account_uid, transactions, investment)
+        entries.extend(account_entries)
+        isins = {e.trade.isin for e in account_entries if e.trade}
+        if isins:
+            traded[row["account_id"]] = isins
+    _check_closed_dates(accounts_table)
 
-    if accounts_table is not None:
-        _check_coverage_columns(accounts_table)
-        for _, row in accounts_table.iterrows():
-            transactions = read_historical_data(sheets, row["account_id"])
-            accounts.append(_account_record(row, len(accounts)))
-            blocks.append(_block(accounts[-1].account_uid, row, transactions))
-            entries.extend(_entries(accounts[-1].account_uid, transactions))
-        _check_closed_dates(accounts_table)
-
-    tickers: dict[str, str] = {}
-    attached = moved = 0
-    if has_holdings:
-        holdings = read_holdings(sheets["Holdings"])
-        tickers = _tickers(holdings)
-        known = len(accounts)
-        attached, moved = _fold_holdings(holdings, accounts, entries)
-        blocks.extend(_trade_blocks(accounts[known:], entries))
-
-    if not accounts:
-        # Sheets that are there but empty, as the old upload reported them.
-        raise WorkbookValidationError("The workbook has no 'Accounts' or 'Holdings' sheet.")
+    listed = read_tickers(sheets) or {}
+    _check_traded_isins(traded, listed)
+    tickers = {isin: name for isin, name in listed.items() if name}
 
     summary = f"Created from {len(accounts)} accounts and {len(entries)} entries"
-    if has_holdings:
-        summary += (
-            f"; {attached} Holdings rows attached to existing entries, "
-            f"{moved} moved to new investment accounts"
-        )
+    trades = sum(e.trade is not None for e in entries)
+    if trades:
+        summary += f", {trades} trades"
     return SeedResult(BookContent(accounts, entries, tickers, blocks), summary)
+
+
+def _check_traded_isins(traded: dict[str, set[str]], listed: dict[str, str | None]) -> None:
+    problems = [
+        f"Sheet '{account_id}' trades ISIN(s) {', '.join(sorted(missing))} "
+        "that are not listed in the 'Tickers' sheet."
+        for account_id, isins in traded.items()
+        if (missing := isins - listed.keys())
+    ]
+    if problems:
+        raise WorkbookValidationError("\n".join(problems))
 
 
 def _check_coverage_columns(table: pd.DataFrame) -> None:
@@ -114,15 +127,6 @@ def _block(account_uid: UUID, row: pd.Series, transactions: pd.DataFrame) -> Blo
             f"{excel_rows(transactions.index[outside])}."
         )
     return BlockRecord(account_uid, start.date(), end.date())
-
-
-def _trade_blocks(new_accounts: list[AccountRecord], entries: list[EntryRecord]) -> list[BlockRecord]:
-    """Accounts the seed created from Holdings are covered from their first to last trade."""
-    blocks = []
-    for account in new_accounts:
-        days = [e.date.date() for e in entries if e.account_uid == account.account_uid]
-        blocks.append(BlockRecord(account.account_uid, min(days), max(days)))
-    return blocks
 
 
 def _account_record(row: pd.Series, position: int) -> AccountRecord:
@@ -184,7 +188,7 @@ def _number(value) -> float | None:
     return None if math.isnan(value) else float(value)
 
 
-def _entries(account_uid: UUID, transactions: pd.DataFrame) -> list[EntryRecord]:
+def _entries(account_uid: UUID, transactions: pd.DataFrame, investment: bool) -> list[EntryRecord]:
     records = []
     for _, row in transactions.iterrows():
         raw = {
@@ -195,6 +199,11 @@ def _entries(account_uid: UUID, transactions: pd.DataFrame) -> list[EntryRecord]
         transaction_number = row["transaction_number"]
         description = raw.get("description") or raw.get("transaction_description")
         external_id = raw.get("reference") or raw.get("id")
+        amount, trade = _explicit_amount(raw), None
+        if investment:
+            amount = _signed_amount(raw)
+            description = raw["name"] if raw["type"] in ("Buy", "Sell") else raw["type"]
+            trade = _trade(raw)
         records.append(
             EntryRecord(
                 account_uid=account_uid,
@@ -202,13 +211,32 @@ def _entries(account_uid: UUID, transactions: pd.DataFrame) -> list[EntryRecord]
                 balance=float(row["balance"]),
                 transaction_number=None if pd.isna(transaction_number) else float(transaction_number),
                 description=None if description is None else str(description),
-                amount=_explicit_amount(raw),
+                amount=amount,
                 external_id=None if external_id is None else str(external_id),
                 raw=raw,
-                trade=None,
+                trade=trade,
             )
         )
     return _fill_amounts(records)
+
+
+def _signed_amount(raw: dict) -> float:
+    amount = float(raw["amount"])
+    return -amount if raw["type"] in _OUTFLOWS else amount
+
+
+def _trade(raw: dict) -> TradeDetails | None:
+    if raw["type"] not in ("Buy", "Sell"):
+        return None
+    shares = float(raw["shares"])
+    return TradeDetails(
+        isin=raw["isin"],
+        name=raw["name"],
+        type=raw["type"],
+        shares=-shares if raw["type"] == "Sell" else shares,
+        price=float(raw["price"]),
+        amount=float(raw["amount"]),
+    )
 
 
 def _explicit_amount(raw: dict) -> float | None:
@@ -239,113 +267,3 @@ def _fill_amounts(records: list[EntryRecord]) -> list[EntryRecord]:
             filled[i] = EntryRecord(**{**record.__dict__, "amount": amount})
         previous = record.balance
     return filled
-
-
-def _tickers(holdings: pd.DataFrame) -> dict[str, str]:
-    tickers: dict[str, str] = {}
-    for isin, name in zip(holdings["isin"], holdings["yf_name"]):
-        if not _is_blank(name) and str(name).strip() and isin not in tickers:
-            tickers[isin] = str(name)
-    return tickers
-
-
-def _fold_holdings(
-    holdings: pd.DataFrame, accounts: list[AccountRecord], entries: list[EntryRecord]
-) -> tuple[int, int]:
-    """Attach each Holdings row to a matching entry, else move it to an investment account."""
-    sheet_names = {a.account_id for a in accounts}
-    used: set[int] = set()
-    new_accounts: dict[str, AccountRecord] = {}
-    new_entries: list[tuple[str, pd.Timestamp, EntryRecord]] = []
-    attached = moved = 0
-
-    for _, row in holdings.iterrows():
-        trade = _trade(row)
-        match = _find_entry(entries, used, trade, row["date"])
-        if match is not None:
-            used.add(match)
-            entries[match] = EntryRecord(**{**entries[match].__dict__, "trade": trade})
-            attached += 1
-            continue
-
-        label = _text_or_none(row.get("account"))
-        name = f"{label} - Stocks" if label else "Investments"
-        if name in sheet_names:
-            raise WorkbookValidationError(
-                f"Sheet 'Holdings' would create account '{name}', but an account with "
-                "that id already exists. Rename it in the Accounts sheet."
-            )
-        if name not in new_accounts:
-            new_accounts[name] = AccountRecord(
-                account_uid=uuid4(),
-                account_id=name,
-                bank=label,
-                account_number=None,
-                type="Investment",
-                currency="GBP",
-                status=None,
-                closed_date=None,
-                position=len(accounts) + len(new_accounts),
-            )
-        raw = {
-            column: _json_safe(value)
-            for column, value in row.items()
-        }
-        new_entries.append(
-            (
-                name,
-                row["date"],
-                EntryRecord(
-                    account_uid=new_accounts[name].account_uid,
-                    date=pd.Timestamp(row["date"]).to_pydatetime(),
-                    balance=0.0,
-                    transaction_number=None,
-                    description=trade.name,
-                    amount=None,
-                    external_id=None,
-                    raw=raw,
-                    trade=trade,
-                ),
-            )
-        )
-        moved += 1
-
-    accounts.extend(new_accounts.values())
-    counters: dict[str, int] = {}
-    for name, _, entry in sorted(new_entries, key=lambda item: item[1]):
-        counters[name] = counters.get(name, 0) + 1
-        entries.append(EntryRecord(**{**entry.__dict__, "transaction_number": float(counters[name])}))
-    return attached, moved
-
-
-def _trade(row: pd.Series) -> TradeDetails:
-    shares, price = float(row["shares"]), float(row["price"])
-    amount = _number(row.get("amount"))
-    kind = _text_or_none(row.get("transaction_type"))
-    return TradeDetails(
-        isin=row["isin"],
-        name=row["full_name"],
-        type=kind or ("Sell" if shares < 0 else "Buy"),
-        shares=shares,
-        price=price,
-        amount=shares * price if amount is None else amount,
-    )
-
-
-def _find_entry(entries, used, trade: TradeDetails, date) -> int | None:
-    day = pd.Timestamp(date).date()
-    for i, entry in enumerate(entries):
-        if i in used or entry.trade is not None:
-            continue
-        shares = next(
-            (n for n in (_number(entry.raw.get(c)) for c in _SHARE_COLUMNS) if n is not None),
-            None,
-        )
-        if (
-            entry.raw.get("isin") == trade.isin
-            and entry.date.date() == day
-            and shares is not None
-            and abs(abs(shares) - abs(trade.shares)) <= _SHARES_TOLERANCE
-        ):
-            return i
-    return None
