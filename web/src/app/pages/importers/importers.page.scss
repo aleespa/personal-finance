@@ -7,6 +7,11 @@ h2 {
   font: var(--mat-sys-title-medium);
 }
 
+.editor-title {
+  font: var(--mat-sys-title-large);
+  margin: 0;
+}
+
 .error {
   color: var(--mat-sys-error);
 }
@@ -16,12 +21,16 @@ h2 {
   color: var(--mat-sys-on-surface-variant);
 }
 
-.items {
+.empty {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
-  list-style: none;
-  padding: 0;
+}
+
+.row-actions {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .editor {
@@ -53,14 +62,16 @@ select,
   border-radius: 4px;
 }
 
-.routes {
-  border-collapse: collapse;
+select:focus-visible,
+.route-value:focus-visible,
+.source:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
 
-  th,
-  td {
-    padding: 4px 12px 4px 0;
-    text-align: left;
-  }
+.routes {
+  width: auto;
+  min-width: 100%;
 }
 
 .source {
@@ -88,22 +99,6 @@ select,
 
 .try-section {
   width: 100%;
-}
-
-.scroll {
-  overflow-x: auto;
-}
-
-.try-rows {
-  border-collapse: collapse;
-
-  th,
-  td {
-    padding: 4px 12px;
-    text-align: left;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-    white-space: nowrap;
-  }
 }
 
 .columns code {

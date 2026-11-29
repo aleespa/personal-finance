@@ -10,8 +10,10 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
@@ -59,7 +61,7 @@ type Selection = { uid: string } | 'new' | null;
 
 @Component({
   selector: 'app-importers-page',
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatTooltipModule],
   templateUrl: './importers.page.html',
   styleUrl: './importers.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -207,6 +209,18 @@ export class ImportersPage {
           then();
         }
       });
+  }
+
+  protected back(): void {
+    this.discardable(() => this.clear());
+  }
+
+  protected targetOf(item: Importer): string {
+    if (item.routes) {
+      const n = Object.keys(item.routes).length;
+      return `Routing, ${n} ${n === 1 ? 'value' : 'values'}`;
+    }
+    return this.accounts().find((a) => a.uid === item.account_uid)?.account_id ?? '';
   }
 
   protected pick(item: Importer): void {
@@ -359,16 +373,18 @@ export class ImportersPage {
     });
   }
 
-  protected remove(): void {
+  protected remove(item?: Importer): void {
     const selected = this.selection();
     const draft = this.draft();
-    if (!selected || selected === 'new' || !draft) {
+    const uid = item?.importer_uid ?? (selected && selected !== 'new' ? selected.uid : null);
+    const name = item?.name ?? draft?.name;
+    if (!uid || name === undefined) {
       return;
     }
     this.dialog
       .open(ConfirmDialog, {
         data: {
-          title: `Delete ${draft.name}?`,
+          title: `Delete ${name}?`,
           message: 'The importer will be removed. Entries it imported stay.',
           confirmLabel: 'Delete',
         },
@@ -381,7 +397,7 @@ export class ImportersPage {
         this.error.set(null);
         this.stale.set(false);
         this.api
-          .deleteImporter(this.bookId, selected.uid, this.list()?.base_update ?? null)
+          .deleteImporter(this.bookId, uid, this.list()?.base_update ?? null)
           .subscribe({
             next: () => {
               this.baseline.set(JSON.stringify(this.draft()));

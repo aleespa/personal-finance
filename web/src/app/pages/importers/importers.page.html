@@ -2,7 +2,11 @@
   <header class="page-header">
     <h1>Importers</h1>
     <p class="page-subtitle">Python scripts that turn a bank file into entries.</p>
-    <button matButton="filled" type="button" class="new" (click)="add()">New importer</button>
+    @if (!draft()) {
+      <button matButton="filled" type="button" class="new" (click)="add()">
+        <mat-icon>add</mat-icon>New importer
+      </button>
+    }
   </header>
 
   @if (error(); as message) {
@@ -15,20 +19,66 @@
   }
 
   @if (list(); as data) {
-    @if (data.importers.length === 0 && !draft()) {
-      <p class="empty">No importers yet.</p>
-    }
-    <ul class="items">
-      @for (item of sorted(); track item.importer_uid) {
-        <li>
-          <button matButton type="button" class="pick" (click)="pick(item)">{{ item.name }}</button>
-        </li>
+    @if (!draft()) {
+      @if (data.importers.length === 0) {
+        <div class="empty">
+          <p>No importers yet. Create one to turn a bank file into entries.</p>
+          <button matButton="filled" type="button" class="new" (click)="add()">
+            <mat-icon>add</mat-icon>New importer
+          </button>
+        </div>
+      } @else {
+        <div class="table-scroll">
+          <table class="data-table importers-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Target</th>
+                <th><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of sorted(); track item.importer_uid) {
+                <tr>
+                  <td class="nowrap">{{ item.name }}</td>
+                  <td>{{ targetOf(item) }}</td>
+                  <td class="row-actions">
+                    <button
+                      matIconButton
+                      type="button"
+                      class="edit-importer"
+                      aria-label="Edit importer"
+                      matTooltip="Edit importer"
+                      (click)="pick(item)"
+                    >
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                    <button
+                      matIconButton
+                      type="button"
+                      class="delete-importer"
+                      aria-label="Delete importer"
+                      matTooltip="Delete importer"
+                      (click)="remove(item)"
+                    >
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
-    </ul>
+    }
   }
 
   @if (draft(); as d) {
     <form class="editor" (submit)="$event.preventDefault()">
+      <button matButton type="button" class="back" (click)="back()">
+        <mat-icon>arrow_back</mat-icon>Back to importers
+      </button>
+      <h2 class="editor-title">{{ selection() === 'new' ? 'New importer' : 'Edit ' + d.name }}</h2>
       <mat-form-field>
         <mat-label>Name</mat-label>
         <input
@@ -79,12 +129,13 @@
           <p class="hint">
             The script's Account column is looked up here; each value goes to its account.
           </p>
-          <table class="routes">
+          <div class="table-scroll">
+          <table class="routes data-table">
             <thead>
               <tr>
                 <th>Value</th>
                 <th>Account</th>
-                <th></th>
+                <th><span class="visually-hidden">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -127,6 +178,7 @@
               }
             </tbody>
           </table>
+          </div>
           <button matButton type="button" class="add-route" (click)="addRoute()">Add row</button>
         }
       </fieldset>
@@ -157,7 +209,7 @@
 
       <div class="actions">
         <button matButton="filled" type="button" class="save" [disabled]="!canSave()" (click)="save()">
-          Save
+          Save importer
         </button>
         @if (selection() !== 'new') {
           <button matButton type="button" class="delete" (click)="remove()">Delete</button>
@@ -196,8 +248,8 @@
               }
             </p>
             <p class="count">{{ result.row_count }} rows (first {{ result.rows.length }} shown)</p>
-            <div class="scroll">
-              <table class="try-rows">
+            <div class="table-scroll">
+              <table class="try-rows data-table">
                 <thead>
                   <tr>
                     @for (column of columns(); track column) {
@@ -209,7 +261,7 @@
                   @for (row of result.rows; track $index) {
                     <tr>
                       @for (column of columns(); track column) {
-                        <td>{{ cell(row[column]) }}</td>
+                        <td class="nowrap">{{ cell(row[column]) }}</td>
                       }
                     </tr>
                   }

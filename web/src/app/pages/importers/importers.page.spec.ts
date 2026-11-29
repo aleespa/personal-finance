@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
+import { MatDialog } from '@angular/material/dialog';
 import { BookService } from '../../core/book.service';
 import { AccountsList, ImportersList, STALE_MESSAGE, TryResult } from '../../core/models';
 import { ImportersPage } from './importers.page';
@@ -93,7 +94,7 @@ describe('ImportersPage', () => {
 
   /** Opens an importer from the list; they are sorted by name, so 0 is Eastbank, 1 Northbank. */
   async function pick(f: F, index: number) {
-    (qa(f, 'button.pick')[index] as HTMLButtonElement).click();
+    (qa(f, 'button.edit-importer')[index] as HTMLButtonElement).click();
     await settle(f);
   }
 
@@ -110,12 +111,72 @@ describe('ImportersPage', () => {
     await settle(fixture);
   }
 
-  it('renders the list', async () => {
+  it('lists importers in a table', async () => {
     const fixture = await setup();
-    expect(qa(fixture, 'button.pick').map((b) => b.textContent?.trim())).toEqual([
-      'Eastbank export',
-      'Northbank CSV',
-    ]);
+    const rows = qa(fixture, 'table.data-table tbody tr').map((r) =>
+      Array.from(r.querySelectorAll('td')).map((c) => c.textContent?.trim()),
+    );
+    expect(rows[0].slice(0, 2)).toEqual(['Eastbank export', 'Routing, 1 value']);
+    expect(rows[1].slice(0, 2)).toEqual(['Northbank CSV', 'Current A']);
+    expect(q(fixture, 'button.edit-importer').getAttribute('aria-label')).toBe('Edit importer');
+    expect(q(fixture, 'button.delete-importer').getAttribute('aria-label')).toBe('Delete importer');
+  });
+
+  it('edit opens the editor in place of the table, and Back returns', async () => {
+    const fixture = await setup();
+    await pick(fixture, 1);
+    expect(q(fixture, 'table.data-table.importers-table')).toBeNull();
+    expect(q(fixture, 'button.new')).toBeNull();
+    expect(q(fixture, '.editor h2').textContent).toContain('Edit Northbank CSV');
+    await click(fixture, 'button.back');
+    expect(q(fixture, '.editor')).toBeNull();
+    expect(q(fixture, 'table.importers-table')).not.toBeNull();
+    expect(q(fixture, 'button.new')).not.toBeNull();
+  });
+
+  it('Back asks before discarding unsaved changes', async () => {
+    const fixture = await setup();
+    await pick(fixture, 1);
+    type(q<HTMLInputElement>(fixture, 'input.name'), 'Changed');
+    await settle(fixture);
+    const open = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(false) } as never);
+    await click(fixture, 'button.back');
+    expect(open).toHaveBeenCalled();
+    expect(q(fixture, '.editor')).not.toBeNull();
+    open.mockReturnValue({ afterClosed: () => of(true) } as never);
+    await click(fixture, 'button.back');
+    expect(q(fixture, '.editor')).toBeNull();
+  });
+
+  it('deletes from the table after confirming', async () => {
+    const fixture = await setup();
+    const open = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(true) } as never);
+    await click(fixture, 'button.delete-importer');
+    expect(open).toHaveBeenCalled();
+    const req = http.expectOne((r) => r.url === '/api/books/a/importers/i2');
+    expect(req.request.method).toBe('DELETE');
+    req.flush({});
+    await fixture.whenStable();
+    expect(afterSave).toHaveBeenCalledWith('a');
+    http.expectOne('/api/books/a/importers').flush(LIST);
+  });
+
+  it('shows an empty state with a New importer button', async () => {
+    const fixture = TestBed.createComponent(ImportersPage);
+    fixture.detectChanges();
+    http.expectOne('/api/books/a/importers').flush({ base_update: 4, importers: [] });
+    http.expectOne('/api/books/a/accounts').flush(ACCOUNTS);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(q(fixture, '.empty').textContent).toContain(
+      'No importers yet. Create one to turn a bank file into entries.',
+    );
+    expect(q(fixture, 'table.importers-table')).toBeNull();
+    expect(qa(fixture, 'button.new').length).toBeGreaterThan(0);
   });
 
   it('fills the template for a new importer', async () => {
