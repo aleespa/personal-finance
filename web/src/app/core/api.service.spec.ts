@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Observable } from 'rxjs';
 
 import { ApiService } from './api.service';
 import { AccountIn, EntryIn } from './models';
@@ -77,5 +78,41 @@ describe('ApiService editing calls', () => {
     expectCall('/api/books/b1/tickers', 'GET', null);
     api.saveTickers('b1', 3, { X: 'XYZ.L' }).subscribe();
     expectCall('/api/books/b1/tickers', 'PUT', { base_update: 3, tickers: { X: 'XYZ.L' } });
+  });
+
+  it('manages importers', () => {
+    const body = { base_update: 3, name: 'N', source: 's', account_uid: 'u1', routes: null };
+    api.importers('b1').subscribe();
+    expectCall('/api/books/b1/importers', 'GET', null);
+    api.addImporter('b1', body).subscribe();
+    expectCall('/api/books/b1/importers', 'POST', body);
+    api.saveImporter('b1', 'i1', body).subscribe();
+    expectCall('/api/books/b1/importers/i1', 'PATCH', body);
+    api.deleteImporter('b1', 'i1', 3).subscribe();
+    expectCall('/api/books/b1/importers/i1?base_update=3', 'DELETE', null);
+  });
+
+  it('sends multipart bodies for try, preview and confirm', () => {
+    const file = new File(['a'], 'a.csv');
+    api.tryImporter('b1', 'src', file, { X: 'u1' }).subscribe();
+    const req = http.expectOne('/api/books/b1/importers/try');
+    expect(req.request.method).toBe('POST');
+    const form = req.request.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get('source')).toBe('src');
+    expect(form.get('routes')).toBe('{"X":"u1"}');
+    expect((form.get('file') as File).name).toBe('a.csv');
+    req.flush({});
+
+    for (const [call, url] of [
+      [() => api.previewImport('b1', new FormData()), '/api/books/b1/imports/preview'],
+      [() => api.confirmImport('b1', new FormData()), '/api/books/b1/imports'],
+    ] as [() => Observable<unknown>, string][]) {
+      call().subscribe();
+      const r = http.expectOne(url);
+      expect(r.request.method).toBe('POST');
+      expect(r.request.body).toBeInstanceOf(FormData);
+      r.flush({});
+    }
   });
 });

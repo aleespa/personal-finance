@@ -1,0 +1,124 @@
+.importers {
+  max-width: 1040px;
+  margin: 32px auto;
+  padding: 0 16px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+h1 {
+  font: var(--mat-sys-headline-small);
+  margin: 0;
+}
+
+h2 {
+  font: var(--mat-sys-title-medium);
+}
+
+.error {
+  color: var(--mat-sys-error);
+}
+
+.empty,
+.hint {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.target {
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  padding: 8px 16px 16px;
+  width: 100%;
+  box-sizing: border-box;
+
+  button[aria-pressed='true'] {
+    background: var(--mat-sys-secondary-container);
+  }
+}
+
+select,
+.route-value {
+  font: inherit;
+  padding: 4px 8px;
+  color: var(--mat-sys-on-surface);
+  background: transparent;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+}
+
+.routes {
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 4px 12px 4px 0;
+    text-align: left;
+  }
+}
+
+.source {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, Consolas, 'Courier New', monospace;
+  font-size: 13px;
+  padding: 8px;
+  color: var(--mat-sys-on-surface);
+  background: transparent;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+  tab-size: 4;
+}
+
+.source-errors {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.try-section {
+  width: 100%;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.try-rows {
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 4px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    white-space: nowrap;
+  }
+}
+
+.columns code {
+  margin-right: 8px;
+}

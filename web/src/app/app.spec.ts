@@ -108,6 +108,7 @@ describe('App', () => {
       'Manage',
       'Accounts',
       'Tickers',
+      'Importers',
     ]);
   });
 

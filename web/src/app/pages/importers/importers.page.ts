@@ -1,0 +1,407 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { ActivatedRoute } from '@angular/router';
+
+import { ApiService } from '../../core/api.service';
+import { BookService } from '../../core/book.service';
+import {
+  AccountListItem,
+  FieldError,
+  Importer,
+  ImporterBody,
+  ImportersList,
+  STALE_MESSAGE,
+  TryResult,
+} from '../../core/models';
+import { routeParam } from '../../core/route-param';
+import { ConfirmDialog } from '../../shared/confirm-dialog.component';
+import { errorMessage } from '../../shared/errors';
+
+export const IMPORTER_TEMPLATE = `import pandas as pd
+from pf_import import ImportFile, clean, dates, money
+
+
+def parse(file: ImportFile) -> pd.DataFrame:
+    table = file.csv()
+    return pd.DataFrame({
+        "Date": dates(table["Date"], "%d/%m/%Y"),
+        "Amount": money(table["Amount"]),
+        "Description": clean(table["Description"]),
+    })
+`;
+
+interface RouteRow {
+  value: string;
+  account: string;
+}
+
+interface Draft {
+  name: string;
+  source: string;
+  mode: 'single' | 'routes';
+  account: string;
+  routes: RouteRow[];
+}
+
+type Selection = { uid: string } | 'new' | null;
+
+@Component({
+  selector: 'app-importers-page',
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule],
+  templateUrl: './importers.page.html',
+  styleUrl: './importers.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ImportersPage {
+  private readonly api = inject(ApiService);
+  private readonly books = inject(BookService);
+  private readonly dialog = inject(MatDialog);
+
+  protected readonly bookId = routeParam(inject(ActivatedRoute), 'bookId');
+  /** Undefined while loading. */
+  protected readonly list = signal<ImportersList | undefined>(undefined);
+  protected readonly accounts = signal<AccountListItem[]>([]);
+  protected readonly selection = signal<Selection>(null);
+  protected readonly draft = signal<Draft | null>(null);
+  /** The draft as loaded or saved, to tell whether it changed. */
+  private readonly baseline = signal('');
+  protected readonly error = signal<string | null>(null);
+  protected readonly stale = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly sourceErrors = signal<string[]>([]);
+  protected readonly nameErrors = signal<string[]>([]);
+  protected readonly otherErrors = signal<string[]>([]);
+
+  protected readonly file = signal<File | null>(null);
+  protected readonly trying = signal(false);
+  protected readonly tried = signal<TryResult | null>(null);
+  protected readonly tryFailed = signal<string | null>(null);
+
+  protected readonly sorted = computed(() =>
+    [...(this.list()?.importers ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+    ),
+  );
+  protected readonly dirty = computed(
+    () => this.draft() !== null && JSON.stringify(this.draft()) !== this.baseline(),
+  );
+  protected readonly columns = computed(() => this.tried()?.columns ?? []);
+  /** Unmapped values of the last try that have no routing row yet. */
+  protected readonly offered = computed(() => {
+    const have = new Set((this.draft()?.routes ?? []).map((r) => r.value.trim()));
+    return (this.tried()?.unmapped_values ?? []).filter((v) => !have.has(v));
+  });
+
+  constructor() {
+    this.reload();
+    this.api.listAccounts(this.bookId).subscribe({
+      next: (list) => this.accounts.set(list.accounts),
+      error: () => this.error.set('Could not load accounts.'),
+    });
+    // Closing or reloading the tab with edits asks the browser to confirm.
+    const window = inject(DOCUMENT).defaultView;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (this.hasUnsavedChanges()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window?.addEventListener('beforeunload', onBeforeUnload);
+    inject(DestroyRef).onDestroy(() => window?.removeEventListener('beforeunload', onBeforeUnload));
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.dirty();
+  }
+
+  protected reload(): void {
+    this.api.importers(this.bookId).subscribe({
+      next: (list) => {
+        this.list.set(list);
+        const selected = this.selection();
+        const item =
+          selected && selected !== 'new'
+            ? list.importers.find((i) => i.importer_uid === selected.uid)
+            : undefined;
+        if (item) {
+          this.open(item);
+        } else {
+          this.clear();
+        }
+      },
+      error: (error: unknown) => {
+        this.list.set({ base_update: null, importers: [] });
+        this.error.set(errorMessage(error) ?? 'Could not load importers.');
+      },
+    });
+  }
+
+  private clear(): void {
+    this.selection.set(null);
+    this.draft.set(null);
+    this.baseline.set('');
+    this.resetTry();
+  }
+
+  private resetTry(): void {
+    this.file.set(null);
+    this.tried.set(null);
+    this.tryFailed.set(null);
+    this.sourceErrors.set([]);
+    this.nameErrors.set([]);
+    this.otherErrors.set([]);
+  }
+
+  private show(selection: Selection, draft: Draft): void {
+    this.selection.set(selection);
+    this.draft.set(draft);
+    this.baseline.set(JSON.stringify(draft));
+    this.resetTry();
+  }
+
+  private open(item: Importer): void {
+    const routes = item.routes
+      ? Object.entries(item.routes).map(([value, account]) => ({ value, account }))
+      : [];
+    this.show(
+      { uid: item.importer_uid },
+      {
+        name: item.name,
+        source: item.source,
+        mode: item.routes ? 'routes' : 'single',
+        account: item.account_uid ?? '',
+        routes,
+      },
+    );
+  }
+
+  /** Runs `then` straight away, or after asking when the open editor has unsaved changes. */
+  private discardable(then: () => void): void {
+    if (!this.dirty()) {
+      then();
+      return;
+    }
+    this.dialog
+      .open(ConfirmDialog, {
+        data: {
+          title: 'Unsaved changes',
+          message: 'You have unsaved changes. Discard them?',
+          confirmLabel: 'Discard',
+        },
+      })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed === true) {
+          then();
+        }
+      });
+  }
+
+  protected pick(item: Importer): void {
+    this.discardable(() => this.open(item));
+  }
+
+  protected add(): void {
+    this.discardable(() =>
+      this.show('new', { name: '', source: IMPORTER_TEMPLATE, mode: 'single', account: '', routes: [] }),
+    );
+  }
+
+  protected patch(changes: Partial<Draft>): void {
+    this.draft.update((draft) => (draft ? { ...draft, ...changes } : draft));
+  }
+
+  protected setRoute(index: number, changes: Partial<RouteRow>): void {
+    this.draft.update((draft) =>
+      draft
+        ? { ...draft, routes: draft.routes.map((r, i) => (i === index ? { ...r, ...changes } : r)) }
+        : draft,
+    );
+  }
+
+  protected addRoute(value = ''): void {
+    this.draft.update((draft) =>
+      draft ? { ...draft, routes: [...draft.routes, { value, account: '' }] } : draft,
+    );
+  }
+
+  protected removeRoute(index: number): void {
+    this.draft.update((draft) =>
+      draft ? { ...draft, routes: draft.routes.filter((_, i) => i !== index) } : draft,
+    );
+  }
+
+  protected chooseFile(event: Event): void {
+    this.file.set((event.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  private routesOf(draft: Draft): Record<string, string> | null {
+    if (draft.mode !== 'routes') {
+      return null;
+    }
+    const routes: Record<string, string> = {};
+    for (const row of draft.routes) {
+      if (row.value.trim() && row.account) {
+        routes[row.value.trim()] = row.account;
+      }
+    }
+    return routes;
+  }
+
+  protected tryIt(): void {
+    const draft = this.draft();
+    const file = this.file();
+    if (!draft || !file || this.trying()) {
+      return;
+    }
+    this.trying.set(true);
+    this.tryFailed.set(null);
+    this.api.tryImporter(this.bookId, draft.source, file, this.routesOf(draft)).subscribe({
+      next: (result) => {
+        this.trying.set(false);
+        this.tried.set(result);
+      },
+      error: (error: unknown) => {
+        this.trying.set(false);
+        this.tried.set(null);
+        this.tryFailed.set(errorMessage(error) ?? 'Could not try the importer.');
+      },
+    });
+  }
+
+  protected cell(value: unknown): string {
+    return value === null || value === undefined ? '' : String(value);
+  }
+
+  protected canSave(): boolean {
+    const draft = this.draft();
+    return !!draft && this.dirty() && !this.saving() && !!draft.name.trim();
+  }
+
+  protected save(): void {
+    const draft = this.draft();
+    const selected = this.selection();
+    if (!draft || !selected || !this.canSave()) {
+      return;
+    }
+    const body: ImporterBody = {
+      base_update: this.list()?.base_update ?? null,
+      name: draft.name.trim(),
+      source: draft.source,
+      account_uid: draft.mode === 'single' ? draft.account || null : null,
+      routes: this.routesOf(draft),
+    };
+    this.error.set(null);
+    this.stale.set(false);
+    this.sourceErrors.set([]);
+    this.nameErrors.set([]);
+    this.otherErrors.set([]);
+    this.saving.set(true);
+    const call =
+      selected === 'new'
+        ? this.api.addImporter(this.bookId, body)
+        : this.api.saveImporter(this.bookId, selected.uid, body);
+    call.subscribe({
+      next: () => {
+        this.saving.set(false);
+        // A new importer's id is only known after reloading, so its editor closes.
+        if (selected === 'new') {
+          this.selection.set(null);
+        }
+        this.baseline.set(JSON.stringify(draft));
+        this.saved();
+      },
+      error: (error: unknown) => {
+        this.saving.set(false);
+        this.fail(error, 'Could not save.');
+      },
+    });
+  }
+
+  protected remove(): void {
+    const selected = this.selection();
+    const draft = this.draft();
+    if (!selected || selected === 'new' || !draft) {
+      return;
+    }
+    this.dialog
+      .open(ConfirmDialog, {
+        data: {
+          title: `Delete ${draft.name}?`,
+          message: 'The importer will be removed. Entries it imported stay.',
+          confirmLabel: 'Delete',
+        },
+      })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed !== true) {
+          return;
+        }
+        this.error.set(null);
+        this.stale.set(false);
+        this.api
+          .deleteImporter(this.bookId, selected.uid, this.list()?.base_update ?? null)
+          .subscribe({
+            next: () => {
+              this.baseline.set(JSON.stringify(this.draft()));
+              this.selection.set(null);
+              this.saved();
+            },
+            error: (e: unknown) => this.fail(e, 'Could not delete.'),
+          });
+      });
+  }
+
+  private fail(error: unknown, fallback: string): void {
+    if (error instanceof HttpErrorResponse && error.status === 422) {
+      const detail = (error.error as { detail?: unknown } | null)?.detail;
+      if (Array.isArray(detail)) {
+        this.sortProblems(detail as FieldError[]);
+        return;
+      }
+    }
+    if (
+      error instanceof HttpErrorResponse &&
+      error.status === 409 &&
+      (error.error as { detail?: unknown } | null)?.detail === STALE_MESSAGE
+    ) {
+      this.stale.set(true);
+    }
+    this.error.set(errorMessage(error) ?? fallback);
+  }
+
+  /** Source problems go under the textarea (a line each), name problems under the name. */
+  private sortProblems(problems: FieldError[]): void {
+    const lines = (p: FieldError) => p.msg.split('\n').filter((l) => l.trim());
+    const field = (p: FieldError) => (p.loc[0] === 'body' ? p.loc[1] : p.loc[0]);
+    this.sourceErrors.set(problems.filter((p) => field(p) === 'source').flatMap(lines));
+    this.nameErrors.set(problems.filter((p) => field(p) === 'name').flatMap(lines));
+    this.otherErrors.set(
+      problems.filter((p) => field(p) !== 'source' && field(p) !== 'name').flatMap(lines),
+    );
+  }
+
+  /** The Reload button of a stale error. */
+  protected reloadStale(): void {
+    this.error.set(null);
+    this.stale.set(false);
+    this.baseline.set(JSON.stringify(this.draft()));
+    this.saved();
+  }
+
+  private saved(): void {
+    this.books.afterSave(this.bookId).subscribe({ complete: () => this.reload() });
+  }
+}

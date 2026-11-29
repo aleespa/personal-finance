@@ -8,7 +8,11 @@ import {
   AccountsList,
   BookInfo,
   EntryIn,
+  ImportPreview,
+  ImporterBody,
+  ImportersList,
   TickersList,
+  TryResult,
   UpdateInfo,
   VersionMeta,
 } from './models';
@@ -154,5 +158,47 @@ export class ApiService {
       base_update: base,
       tickers,
     });
+  }
+
+  importers(id: string): Observable<ImportersList> {
+    return this.http.get<ImportersList>(`/api/books/${id}/importers`);
+  }
+
+  addImporter(id: string, body: ImporterBody): Observable<UpdateInfo> {
+    return this.http.post<UpdateInfo>(`/api/books/${id}/importers`, body);
+  }
+
+  saveImporter(id: string, uid: string, body: ImporterBody): Observable<UpdateInfo> {
+    return this.http.patch<UpdateInfo>(`/api/books/${id}/importers/${uid}`, body);
+  }
+
+  deleteImporter(id: string, uid: string, base: number | null): Observable<UpdateInfo> {
+    const params: Record<string, string> = base === null ? {} : { base_update: String(base) };
+    return this.http.delete<UpdateInfo>(`/api/books/${id}/importers/${uid}`, { params });
+  }
+
+  /** Runs a script on a file without saving anything. */
+  tryImporter(
+    id: string,
+    source: string,
+    file: File,
+    routes?: Record<string, string> | null,
+  ): Observable<TryResult> {
+    const body = new FormData();
+    body.append('source', source);
+    body.append('file', file);
+    if (routes) {
+      body.append('routes', JSON.stringify(routes));
+    }
+    return this.http.post<TryResult>(`/api/books/${id}/importers/try`, body);
+  }
+
+  /** `form` has the fields of the import request (file, importer_uid, base_update, ...). */
+  previewImport(id: string, form: FormData): Observable<ImportPreview> {
+    return this.http.post<ImportPreview>(`/api/books/${id}/imports/preview`, form);
+  }
+
+  confirmImport(id: string, form: FormData): Observable<UpdateInfo> {
+    return this.http.post<UpdateInfo>(`/api/books/${id}/imports`, form);
   }
 }

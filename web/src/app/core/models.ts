@@ -255,3 +255,64 @@ export const CURRENCIES = ['GBP', 'MXN'] as const;
 /** The 409 text for a write based on an outdated update. */
 export const STALE_MESSAGE =
   'This Book changed since you opened it. Reload to see the latest version.';
+
+export interface Importer {
+  importer_uid: string;
+  name: string;
+  source: string;
+  account_uid: string | null;
+  /** Value of the script's Account column -> account uid. */
+  routes: Record<string, string> | null;
+}
+
+export interface ImportersList {
+  base_update: number | null;
+  importers: Importer[];
+}
+
+export interface ImporterBody {
+  base_update: number | null;
+  name: string;
+  source: string;
+  account_uid: string | null;
+  routes: Record<string, string> | null;
+}
+
+export interface TryResult {
+  columns: string[];
+  rows: Record<string, string | number | boolean | null>[];
+  row_count: number;
+  error: { message: string; line: number | null } | null;
+  unmapped_values: string[];
+}
+
+export interface ImportRow {
+  date: string;
+  description: string | null;
+  amount: number | null;
+  balance: number | null;
+  external_id: string | null;
+  trade: { isin: string; name: string; type: string; shares: number; price: number; amount: number } | null;
+}
+
+export interface AccountImportPreview {
+  account_uid: string;
+  account_id: string;
+  rows: ImportRow[];
+  row_count: number;
+  replaced: number;
+  overlap_message: string | null;
+  opening_balance: number | null;
+  needs_opening_balance: boolean;
+  closing_balance: number;
+  next_entry_balance: number | null;
+}
+
+export interface ImportPreview {
+  start: string | null;
+  end: string | null;
+  accounts: AccountImportPreview[];
+  missing_tickers: string[];
+  errors: string[];
+  overlaps: boolean;
+}

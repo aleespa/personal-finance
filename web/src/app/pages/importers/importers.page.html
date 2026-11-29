@@ -1,0 +1,223 @@
+<section class="importers">
+  <header class="head">
+    <h1>Importers</h1>
+    <button matButton="filled" type="button" class="new" (click)="add()">New importer</button>
+  </header>
+
+  @if (error(); as message) {
+    <p class="error" role="alert">
+      {{ message }}
+      @if (stale()) {
+        <button matButton type="button" class="reload" (click)="reloadStale()">Reload</button>
+      }
+    </p>
+  }
+
+  @if (list(); as data) {
+    @if (data.importers.length === 0 && !draft()) {
+      <p class="empty">No importers yet.</p>
+    }
+    <ul class="items">
+      @for (item of sorted(); track item.importer_uid) {
+        <li>
+          <button matButton type="button" class="pick" (click)="pick(item)">{{ item.name }}</button>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (draft(); as d) {
+    <form class="editor" (submit)="$event.preventDefault()">
+      <mat-form-field>
+        <mat-label>Name</mat-label>
+        <input
+          matInput
+          class="name"
+          autocomplete="off"
+          [value]="d.name"
+          (input)="patch({ name: $any($event.target).value })"
+        />
+      </mat-form-field>
+      @for (message of nameErrors(); track $index) {
+        <p class="error">{{ message }}</p>
+      }
+
+      <fieldset class="target">
+        <legend>Target</legend>
+        <button
+          matButton
+          type="button"
+          class="mode-single"
+          [attr.aria-pressed]="d.mode === 'single'"
+          (click)="patch({ mode: 'single' })"
+        >
+          One account
+        </button>
+        <button
+          matButton
+          type="button"
+          class="mode-routes"
+          [attr.aria-pressed]="d.mode === 'routes'"
+          (click)="patch({ mode: 'routes' })"
+        >
+          Routing table
+        </button>
+
+        @if (d.mode === 'single') {
+          <select
+            class="account"
+            aria-label="Account"
+            (change)="patch({ account: $any($event.target).value })"
+          >
+            <option value="">Choose an account</option>
+            @for (a of accounts(); track a.uid) {
+              <option [value]="a.uid" [selected]="a.uid === d.account">{{ a.account_id }}</option>
+            }
+          </select>
+        } @else {
+          <p class="hint">
+            The script's Account column is looked up here; each value goes to its account.
+          </p>
+          <table class="routes">
+            <thead>
+              <tr>
+                <th>Value</th>
+                <th>Account</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of d.routes; track $index) {
+                <tr class="route-row">
+                  <td>
+                    <input
+                      class="route-value"
+                      aria-label="Value"
+                      [value]="row.value"
+                      (input)="setRoute($index, { value: $any($event.target).value })"
+                    />
+                  </td>
+                  <td>
+                    <select
+                      class="route-account"
+                      aria-label="Account"
+                      (change)="setRoute($index, { account: $any($event.target).value })"
+                    >
+                      <option value="">Choose an account</option>
+                      @for (a of accounts(); track a.uid) {
+                        <option [value]="a.uid" [selected]="a.uid === row.account">
+                          {{ a.account_id }}
+                        </option>
+                      }
+                    </select>
+                  </td>
+                  <td>
+                    <button matButton type="button" (click)="removeRoute($index)">Remove</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <button matButton type="button" class="add-route" (click)="addRoute()">Add row</button>
+        }
+      </fieldset>
+
+      <label class="source-label" for="importer-source">Source</label>
+      <textarea
+        id="importer-source"
+        class="source"
+        spellcheck="false"
+        rows="18"
+        [value]="d.source"
+        (input)="patch({ source: $any($event.target).value })"
+      ></textarea>
+      @if (sourceErrors().length) {
+        <ul class="source-errors error" role="alert">
+          @for (message of sourceErrors(); track $index) {
+            <li>{{ message }}</li>
+          }
+        </ul>
+      }
+      @if (otherErrors().length) {
+        <ul class="other-errors error" role="alert">
+          @for (message of otherErrors(); track $index) {
+            <li>{{ message }}</li>
+          }
+        </ul>
+      }
+
+      <div class="actions">
+        <button matButton="filled" type="button" class="save" [disabled]="!canSave()" (click)="save()">
+          Save
+        </button>
+        @if (selection() !== 'new') {
+          <button matButton type="button" class="delete" (click)="remove()">Delete</button>
+        }
+      </div>
+
+      <section class="try-section">
+        <h2>Try with a file</h2>
+        <input class="file" type="file" aria-label="File to try" (change)="chooseFile($event)" />
+        <button
+          matButton
+          type="button"
+          class="try"
+          [disabled]="!file() || trying()"
+          (click)="tryIt()"
+        >
+          Try
+        </button>
+
+        @if (tryFailed(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+        @if (tried(); as result) {
+          @if (result.error; as problem) {
+            <p class="try-error error" role="alert">
+              @if (problem.line !== null) {
+                Line {{ problem.line }}:
+              }
+              {{ problem.message }}
+            </p>
+          } @else {
+            <p class="columns">
+              Columns:
+              @for (column of columns(); track column) {
+                <code>{{ column }}</code>
+              }
+            </p>
+            <p class="count">{{ result.row_count }} rows (first {{ result.rows.length }} shown)</p>
+            <div class="scroll">
+              <table class="try-rows">
+                <thead>
+                  <tr>
+                    @for (column of columns(); track column) {
+                      <th>{{ column }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of result.rows; track $index) {
+                    <tr>
+                      @for (column of columns(); track column) {
+                        <td>{{ cell(row[column]) }}</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (d.mode === 'routes' && offered().length) {
+              <p class="unmapped-title">Values without a routing row:</p>
+              @for (value of offered(); track value) {
+                <button matButton type="button" class="unmapped" (click)="addRoute(value)">
+                  {{ value }}
+                </button>
+              }
+            }
+          }
+        }
+      </section>
+    </form>
+  }
+</section>

@@ -139,6 +139,16 @@
               >
                 Tickers
               </a>
+              <a
+                mat-list-item
+                class="child"
+                [routerLink]="['/books', book.id, 'manage', 'importers']"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+                (click)="closeIfOver()"
+              >
+                Importers
+              </a>
             }
           </div>
         }
