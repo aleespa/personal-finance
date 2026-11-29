@@ -76,8 +76,7 @@ export class ImportPage {
       !this.confirming() &&
       this.errors().length === 0 &&
       result.accounts.length > 0 &&
-      !result.accounts.some((a) => a.needs_opening_balance) &&
-      result.missing_tickers.every((isin) => !!this.tickers()[isin]?.trim())
+      !result.accounts.some((a) => a.needs_opening_balance)
     );
   });
 

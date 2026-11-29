@@ -200,6 +200,12 @@ describe('ImportPage', () => {
     await settle(fixture);
   });
 
+  it('keeps Confirm enabled with missing tickers left blank', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview({ missing_tickers: ['XX0000000001'] }));
+    expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(false);
+  });
+
   it('lists errors and disables Confirm', async () => {
     const fixture = await setup();
     await choose(fixture, preview({ errors: ['row(s) 3: bad date'] }));

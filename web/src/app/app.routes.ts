@@ -115,7 +115,7 @@ export const routes: Routes = [
       },
       {
         path: 'manage/import',
-        title: 'Import · Personal Finance',
+        title: 'Import Â· Personal Finance',
         ...manage,
         loadComponent: () => import('./pages/import/import.page').then((m) => m.ImportPage),
       },

@@ -252,7 +252,7 @@ export interface FieldError {
 export const ACCOUNT_TYPES = ['Current', 'Savings', 'Credit Card', 'Loan', 'Investment'] as const;
 export const CURRENCIES = ['GBP', 'MXN'] as const;
 
-/** The 409 text for a write based on an outdated update. */
+/** The 409 text for a write based on an outdated update. Must match the StaleUpdate handler text in api/main.py. */
 export const STALE_MESSAGE =
   'This Book changed since you opened it. Reload to see the latest version.';
 
