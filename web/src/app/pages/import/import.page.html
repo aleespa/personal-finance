@@ -8,43 +8,71 @@
     @if (data.importers.length === 0) {
       <p class="empty">No importers yet. Create one on the Importers page.</p>
     }
-    <div class="inputs">
-      <label>
-        Importer
-        <select class="importer" (change)="chooseImporter($event)">
-          <option value="">Choose an importer</option>
+    <mat-card appearance="outlined" class="inputs">
+      <mat-form-field class="importer-field">
+        <mat-label>Importer</mat-label>
+        <mat-select
+          class="importer"
+          [value]="importerUid()"
+          (selectionChange)="chooseImporter($event.value)"
+        >
           @for (item of sorted(); track item.importer_uid) {
-            <option [value]="item.importer_uid" [selected]="item.importer_uid === importerUid()">
-              {{ item.name }}
-            </option>
+            <mat-option [value]="item.importer_uid">{{ item.name }}</mat-option>
           }
-        </select>
-      </label>
-      <label>
-        File
-        <input class="file" type="file" (change)="chooseFile($event)" />
-      </label>
+        </mat-select>
+      </mat-form-field>
+
+      <input class="file" type="file" hidden #picker (change)="chooseFile($event)" />
+      <div
+        class="drop-zone"
+        [class.over]="over()"
+        [class.has-file]="file()"
+        role="button"
+        tabindex="0"
+        aria-label="Choose a bank file"
+        (click)="picker.click()"
+        (keydown.enter)="$event.preventDefault(); picker.click()"
+        (keydown.space)="$event.preventDefault(); picker.click()"
+        (dragover)="dragOver($event)"
+        (dragleave)="over.set(false)"
+        (drop)="dropFile($event)"
+      >
+        @if (file(); as chosen) {
+          <mat-icon class="zone-icon">description</mat-icon>
+          <span class="zone-title">{{ chosen.name }} ({{ sizeLabel(chosen.size) }})</span>
+          <span class="zone-change">Change file</span>
+        } @else {
+          <mat-icon class="zone-icon">upload_file</mat-icon>
+          <span class="zone-title">Drop a bank file here</span>
+          <span class="zone-hint">or click to choose one</span>
+        }
+      </div>
+
       @if (result()) {
-        <label>
-          From
-          <input
-            class="start"
-            type="date"
-            [value]="start()"
-            (input)="setStart($any($event.target).value)"
-          />
-        </label>
-        <label>
-          To
-          <input
-            class="end"
-            type="date"
-            [value]="end()"
-            (input)="setEnd($any($event.target).value)"
-          />
-        </label>
+        <div class="dates">
+          <mat-form-field>
+            <mat-label>From</mat-label>
+            <input
+              matInput
+              class="start"
+              type="date"
+              [value]="start()"
+              (input)="setStart($any($event.target).value)"
+            />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>To</mat-label>
+            <input
+              matInput
+              class="end"
+              type="date"
+              [value]="end()"
+              (input)="setEnd($any($event.target).value)"
+            />
+          </mat-form-field>
+        </div>
       }
-    </div>
+    </mat-card>
   }
 
   @if (error(); as message) {
@@ -74,15 +102,16 @@
         <h2>Tickers</h2>
         <p class="hint">These ISINs have no Yahoo Finance name yet.</p>
         @for (isin of r.missing_tickers; track isin) {
-          <label>
-            {{ isin }}
+          <mat-form-field>
+            <mat-label>{{ isin }}</mat-label>
             <input
+              matInput
               class="ticker"
               autocomplete="off"
               [value]="tickers()[isin] ?? ''"
               (input)="setTicker(isin, $any($event.target).value)"
             />
-          </label>
+          </mat-form-field>
         }
       </section>
     }
@@ -90,44 +119,55 @@
     @for (a of r.accounts; track a.account_uid) {
       <section class="account">
         <h2>{{ a.account_id }}</h2>
-        <p class="counts">
-          {{ a.row_count }} {{ a.row_count === 1 ? 'row' : 'rows' }}
-          @if (a.replaced) {
-            , {{ a.replaced }} replaced
-          }
-        </p>
         @if (a.overlap_message) {
           <p class="overlap">{{ a.overlap_message }}</p>
         }
-        <dl class="balances">
+        <div class="stats">
+          <div class="stat">
+            <span class="stat-label">Rows</span>
+            <span class="stat-value">{{ a.row_count | number }}</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Replaced</span>
+            <span class="stat-value">{{ a.replaced | number }}</span>
+          </div>
           @if (a.needs_opening_balance || openings()[a.account_uid] !== undefined) {
-            <dt>Opening balance</dt>
-            <dd>
-              <input
-                class="opening"
-                type="number"
-                step="0.01"
-                aria-label="Opening balance"
-                [value]="openings()[a.account_uid] ?? ''"
-                (input)="setOpening(a.account_uid, $any($event.target).value)"
-              />
-            </dd>
+            <div class="stat">
+              <span class="stat-label">Opening balance</span>
+              <mat-form-field class="opening-field" subscriptSizing="dynamic">
+                <mat-label>Opening balance</mat-label>
+                <input
+                  matInput
+                  class="opening"
+                  type="number"
+                  step="0.01"
+                  [value]="openings()[a.account_uid] ?? ''"
+                  (input)="setOpening(a.account_uid, $any($event.target).value)"
+                />
+              </mat-form-field>
+            </div>
           } @else if (a.opening_balance !== null) {
-            <dt>Opening balance</dt>
-            <dd>{{ a.opening_balance | number: '1.2-2' }}</dd>
+            <div class="stat">
+              <span class="stat-label">Opening balance</span>
+              <span class="stat-value">{{ a.opening_balance | number: '1.2-2' }}</span>
+            </div>
           }
-          <dt>Closing balance</dt>
-          <dd>{{ a.closing_balance | number: '1.2-2' }}</dd>
+          <div class="stat">
+            <span class="stat-label">Closing balance</span>
+            <span class="stat-value">{{ a.closing_balance | number: '1.2-2' }}</span>
+          </div>
           @if (a.next_entry_balance !== null) {
-            <dt>Next entry's balance</dt>
-            <dd>{{ a.next_entry_balance | number: '1.2-2' }}</dd>
+            <div class="stat">
+              <span class="stat-label">Next entry</span>
+              <span class="stat-value">{{ a.next_entry_balance | number: '1.2-2' }}</span>
+            </div>
           }
-        </dl>
-        <div class="scroll">
-          <table class="rows">
+        </div>
+        <div class="table-scroll">
+          <table class="rows data-table">
             <thead>
               <tr>
-                <th>Date</th>
+                <th class="nowrap">Date</th>
                 <th>Description</th>
                 @if (hasTrades(a.rows)) {
                   <th>Type</th>
@@ -142,7 +182,7 @@
             <tbody>
               @for (row of visibleRows(a.rows); track $index) {
                 <tr>
-                  <td>{{ row.date | date: 'dd/MM/yyyy' }}</td>
+                  <td class="nowrap">{{ row.date | date: 'dd/MM/yyyy' }}</td>
                   <td>{{ row.description }}</td>
                   @if (hasTrades(a.rows)) {
                     <td>{{ row.trade?.type }}</td>
@@ -171,7 +211,7 @@
         [disabled]="!canConfirm()"
         (click)="confirm()"
       >
-        Confirm import
+        {{ confirmLabel() }}
       </button>
     </div>
   }

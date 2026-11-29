@@ -109,10 +109,22 @@ describe('ImportPage', () => {
     return fixture;
   }
 
+  async function pickImporter(f: F) {
+    q<HTMLElement>(f, 'mat-select.importer .mat-mdc-select-trigger').click();
+    await settle(f);
+    (document.querySelector('mat-option') as HTMLElement).click();
+    await settle(f);
+  }
+
+  function drop(f: F, files: File[] | undefined, type = 'drop') {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: files ? { files } : null });
+    q(f, '.drop-zone').dispatchEvent(event);
+    return event;
+  }
+
   async function choose(f: F, result: ImportPreview) {
-    const select = q<HTMLSelectElement>(f, 'select.importer');
-    select.value = 'i1';
-    select.dispatchEvent(new Event('change'));
+    await pickImporter(f);
     const input = q<HTMLInputElement>(f, 'input.file');
     Object.defineProperty(input, 'files', {
       value: [new File(['a,b'], 'x.csv')],
@@ -162,8 +174,8 @@ describe('ImportPage', () => {
     );
     const text = q(fixture, 'section.account').textContent ?? '';
     expect(text).toContain('Current A');
-    expect(text).toContain('1 row');
-    expect(text).toContain('2 replaced');
+    expect(text).toContain('Rows');
+    expect(text).toContain('Replaced');
     expect(text).toContain('Replaces 2 entries.');
     expect(text).toContain('100.00');
     expect(text).toContain('96.50');
@@ -303,5 +315,112 @@ describe('ImportPage', () => {
     http.expectOne('/api/books/a/imports/preview').flush(preview());
     await settle(fixture);
     expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(false);
+  });
+
+  it('importer is a mat-select', async () => {
+    const fixture = await setup();
+    expect(q(fixture, 'mat-form-field mat-select.importer')).toBeTruthy();
+  });
+
+  it('dates are matInput date fields', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    for (const sel of ['input.start', 'input.end']) {
+      const input = q<HTMLInputElement>(fixture, sel);
+      expect(input.type).toBe('date');
+      expect(input.classList).toContain('mat-mdc-input-element');
+    }
+  });
+
+  it('account preview shows stat tiles', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    const tiles = Array.from(el(fixture).querySelectorAll('.stat')).map((t) => t.textContent);
+    const all = tiles.join('|');
+    expect(tiles.length).toBe(5);
+    for (const t of ['Rows', 'Replaced', 'Opening balance', 'Closing balance', 'Next entry']) {
+      expect(all).toContain(t);
+    }
+    expect(all).toContain('100.00');
+    expect(all).toContain('96.50');
+  });
+
+  it('confirm button counts entries', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    expect(q(fixture, 'button.confirm').textContent).toContain('Import 1 entry');
+  });
+
+  describe('drop zone', () => {
+    async function ready() {
+      const f = await setup();
+      await pickImporter(f);
+      return f;
+    }
+
+    it('accepts a dropped file', async () => {
+      const f = await ready();
+      const e = drop(f, [new File(['a'], 'd.csv')]);
+      expect(e.defaultPrevented).toBe(true);
+      await settle(f);
+      const req = http.expectOne('/api/books/a/imports/preview');
+      expect(((req.request.body as FormData).get('file') as File).name).toBe('d.csv');
+      req.flush(preview());
+      await settle(f);
+    });
+
+    it('takes the first dropped file', async () => {
+      const f = await ready();
+      drop(f, [new File(['a'], 'one.csv'), new File(['b'], 'two.csv')]);
+      await settle(f);
+      const req = http.expectOne('/api/books/a/imports/preview');
+      expect(((req.request.body as FormData).get('file') as File).name).toBe('one.csv');
+      req.flush(preview());
+      await settle(f);
+    });
+
+    it('ignores drops without files', async () => {
+      const f = await ready();
+      drop(f, []);
+      drop(f, undefined);
+      await settle(f);
+      http.expectNone('/api/books/a/imports/preview');
+    });
+
+    it('highlights while dragging over', async () => {
+      const f = await ready();
+      const e = drop(f, undefined, 'dragover');
+      expect(e.defaultPrevented).toBe(true);
+      await settle(f);
+      expect(q(f, '.drop-zone').classList).toContain('over');
+      drop(f, undefined, 'dragleave');
+      await settle(f);
+      expect(q(f, '.drop-zone').classList).not.toContain('over');
+      drop(f, undefined, 'dragover');
+      drop(f, [], 'drop');
+      await settle(f);
+      expect(q(f, '.drop-zone').classList).not.toContain('over');
+    });
+
+    it('opens the file picker on click and on Enter/Space', async () => {
+      const f = await ready();
+      const click = vi.spyOn(q<HTMLInputElement>(f, 'input.file'), 'click');
+      const zone = q(f, '.drop-zone');
+      expect(zone.getAttribute('role')).toBe('button');
+      expect(zone.getAttribute('tabindex')).toBe('0');
+      zone.click();
+      zone.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+      zone.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', cancelable: true }));
+      expect(click).toHaveBeenCalledTimes(3);
+    });
+
+    it('shows the file name and size', async () => {
+      const f = await ready();
+      drop(f, [new File(['x'.repeat(1536)], 'data.csv')]);
+      await settle(f);
+      expect(q(f, '.drop-zone').textContent).toContain('data.csv (1.5 KB)');
+      http.expectOne('/api/books/a/imports/preview').flush(preview());
+      await settle(f);
+    });
   });
 });

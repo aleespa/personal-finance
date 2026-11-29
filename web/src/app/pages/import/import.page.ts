@@ -9,7 +9,12 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -25,7 +30,16 @@ export const ROW_LIMIT = 200;
 
 @Component({
   selector: 'app-import-page',
-  imports: [DatePipe, DecimalPipe, MatButtonModule],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   templateUrl: './import.page.html',
   styleUrl: './import.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,6 +71,7 @@ export class ImportPage {
   protected readonly problems = signal<string[]>([]);
   /** True while an input change waits for the debounce, so the shown preview is out of date. */
   protected readonly pending = signal(false);
+  protected readonly over = signal(false);
 
   private timer: ReturnType<typeof setTimeout> | undefined;
   private again = false;
@@ -70,6 +85,10 @@ export class ImportPage {
     ...(this.result()?.errors ?? []),
     ...this.problems(),
   ]);
+  protected readonly confirmLabel = computed(() => {
+    const n = (this.result()?.accounts ?? []).reduce((sum, a) => sum + a.row_count, 0);
+    return `Import ${n} ${n === 1 ? 'entry' : 'entries'}`;
+  });
   protected readonly canConfirm = computed(() => {
     const result = this.result();
     return (
@@ -103,14 +122,41 @@ export class ImportPage {
     });
   }
 
-  protected chooseImporter(event: Event): void {
-    this.importerUid.set((event.target as HTMLSelectElement).value);
+  protected chooseImporter(uid: string): void {
+    this.importerUid.set(uid);
     this.resetInputs();
     this.run();
   }
 
   protected chooseFile(event: Event): void {
-    this.file.set((event.target as HTMLInputElement).files?.[0] ?? null);
+    this.setFile((event.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  protected dragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.over.set(true);
+  }
+
+  protected dropFile(event: DragEvent): void {
+    event.preventDefault();
+    this.over.set(false);
+    const dropped = event.dataTransfer?.files?.[0];
+    if (dropped) {
+      this.setFile(dropped);
+    }
+  }
+
+  protected sizeLabel(bytes: number): string {
+    if (bytes < 1024) {
+      return `${bytes} B`;
+    }
+    return bytes < 1024 * 1024
+      ? `${(bytes / 1024).toFixed(1)} KB`
+      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  private setFile(file: File | null): void {
+    this.file.set(file);
     this.resetInputs();
     this.run();
   }
