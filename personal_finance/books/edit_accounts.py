@@ -51,6 +51,11 @@ def edit_account(rows: BookRows, account_uid: UUID, data: AccountInput) -> Chang
 
 def delete_account(rows: BookRows, account_uid: UUID, with_entries: bool) -> Change:
     row_id, old = _find(rows, account_uid)
+    for _, importer in rows.importers:
+        if importer.account_uid == account_uid or account_uid in (importer.routes or {}).values():
+            raise NeedsConfirmation(
+                f"Account {old.account_id} is used by importer {importer.name}. Delete the importer first."
+            )
     entry_ids = [i for i, e in rows.entries if e.account_uid == account_uid]
     if entry_ids and not with_entries:
         raise NeedsConfirmation(f"Account {old.account_id} has {len(entry_ids)} entries. Delete them too?")

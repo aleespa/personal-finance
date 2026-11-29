@@ -3,7 +3,7 @@ from dataclasses import replace
 from datetime import date, datetime
 from uuid import uuid4
 
-from personal_finance.books.content import BookContent
+from personal_finance.books.content import BookContent, ImporterRecord
 from personal_finance.books.edit_accounts import (
     AccountInput, add_account, delete_account, edit_account, reorder_accounts,
 )
@@ -83,6 +83,18 @@ class TestEditAccounts(unittest.TestCase):
         change = delete_account(self.rows, self.uid_a, with_entries=True)
         self.assertEqual(len(change.close.entries), 3)
         self.assertEqual(change.summary, "Deleted account Bank A and its 3 entries")
+
+    def test_delete_account_used_by_importer_refused(self):
+        imp = ImporterRecord(uuid4(), "Northbank CSV", "def parse(file):\n    pass\n", self.uid_a, None)
+        rows = replace(self.rows, importers=[(4, imp)])
+        for with_entries in (False, True):
+            with self.assertRaises(NeedsConfirmation) as ctx:
+                delete_account(rows, self.uid_a, with_entries=with_entries)
+            self.assertEqual(ctx.exception.message,
+                             "Account Bank A is used by importer Northbank CSV. Delete the importer first.")
+        routed = ImporterRecord(uuid4(), "Router", "", None, {"k": self.uid_a})
+        with self.assertRaises(NeedsConfirmation):
+            delete_account(replace(self.rows, importers=[(5, routed)]), self.uid_a, True)
 
     def test_delete_account_without_entries(self):
         empty = rows_of(BookContent(self.content.accounts, [], {}))
