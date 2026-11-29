@@ -53,11 +53,22 @@ class BlockRecord:
 
 
 @dataclass(frozen=True)
+class ImporterRecord:
+    """A stored importer script. Exactly one of `account_uid` and `routes` is set."""
+    importer_uid: UUID
+    name: str
+    source: str
+    account_uid: UUID | None
+    routes: dict[str, UUID] | None
+
+
+@dataclass(frozen=True)
 class BookContent:
     accounts: list[AccountRecord]
     entries: list[EntryRecord]
     tickers: dict[str, str]  # ISIN -> YF name
     blocks: list[BlockRecord] = field(default_factory=list)
+    importers: list[ImporterRecord] = field(default_factory=list)
 
 
 def entry_sort_key(position: int, date: datetime, transaction_number: float | None, row_id: float):

@@ -23,14 +23,14 @@ class MigrationTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         upgrade(test_database_url())  # second run must not fail
 
-    def test_schema_matches_tables_and_version_is_0002(self):
+    def test_schema_matches_tables_and_version_is_0003(self):
         engine = reset_database()
         self.addCleanup(engine.dispose)
         with engine.connect() as conn:
             diff = compare_metadata(MigrationContext.configure(conn), metadata)
             version = conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
         self.assertEqual([], diff)
-        self.assertEqual("0002", version)
+        self.assertEqual("0003", version)
 
     def test_migration_adds_assumed_blocks(self):
         engine = reset_database(upgrade_to="0001")

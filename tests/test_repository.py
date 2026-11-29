@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import sqlalchemy as sa
 
-from personal_finance.books.content import BlockRecord, BookContent, EntryRecord, TradeDetails
+from personal_finance.books.content import BlockRecord, BookContent, EntryRecord, ImporterRecord, TradeDetails
 from personal_finance.books.repository import (
     BookNotFound,
     BookRepository,
@@ -315,6 +315,56 @@ class TestBookRepository(unittest.TestCase):
                 ).scalar()
                 self.assertEqual(n, 0, table.name)
 
+
+    def importer_content(self, source="v1"):
+        a, r = uuid4(), uuid4()
+        return [
+            ImporterRecord(uuid4(), "Single", source, a, None),
+            ImporterRecord(uuid4(), "Routed", source, None, {"Main": r, "Other": a}),
+        ]
+
+    def test_importer_round_trip(self):
+        book = self.repo.create_book("Imp")
+        importers = self.importer_content()
+        self.repo.apply_update(book.id, "importer change", "i", replace(EMPTY, importers=importers))
+        self.assertEqual([i for _, i in self.repo.load_rows(book.id).importers], importers)
+        self.assertEqual(self.repo.load_content(book.id, 1).importers, importers)
+
+    def test_importer_versioned_and_undone(self):
+        book = self.repo.create_book("Imp")
+        (single, routed) = self.importer_content()
+        self.repo.apply_update(book.id, "importer change", "i", replace(EMPTY, importers=[single]))
+        ((row_id, _),) = self.repo.load_rows(book.id).importers
+        self.repo.apply_update(
+            book.id, "importer change", "j", replace(EMPTY, importers=[replace(single, source="v2")]),
+            close=Closures(importers=[row_id]),
+        )
+        self.assertEqual(self.repo.load_content(book.id, 1).importers[0].source, "v1")
+        self.assertEqual(self.repo.load_content(book.id, 2).importers[0].source, "v2")
+        self.repo.undo(book.id, 2)
+        self.assertEqual(self.repo.load_rows(book.id).importers, [(row_id, single)])
+
+    def test_import_update_records_importer_row(self):
+        book = self.repo.create_book("Imp")
+        self.repo.apply_update(book.id, "importer change", "i", replace(EMPTY, importers=self.importer_content()))
+        ((row_id, _), _) = self.repo.load_rows(book.id).importers
+        self.repo.apply_update(book.id, "import", "x", EMPTY, importer_row=row_id)
+        with self.engine.connect() as conn:
+            got = conn.execute(
+                sa.select(tables.updates.c.seq, tables.updates.c.importer_row)
+                .where(tables.updates.c.book_id == book.id).order_by("seq")
+            ).all()
+        self.assertEqual([tuple(r) for r in got], [(1, None), (2, row_id)])
+
+    def test_delete_book_removes_importers(self):
+        book = self.repo.create_book("Imp")
+        self.repo.apply_update(book.id, "importer change", "i", replace(EMPTY, importers=self.importer_content()))
+        self.repo.delete_book(book.id)
+        with self.engine.connect() as conn:
+            n = conn.execute(
+                sa.select(sa.func.count()).select_from(tables.importers).where(tables.importers.c.book_id == book.id)
+            ).scalar_one()
+        self.assertEqual(n, 0)
 
     def test_load_rows_matches_load_content(self):
         book, _ = self.seeded()

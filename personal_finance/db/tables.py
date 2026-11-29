@@ -27,6 +27,7 @@ updates = sa.Table(
     sa.Column("undone_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("file_name", sa.Text, nullable=True),
     sa.Column("file_bytes", sa.LargeBinary, nullable=True),
+    sa.Column("importer_row", sa.Integer, nullable=True),  # importers.id an import used
     sa.UniqueConstraint("book_id", "seq"),
 )
 
@@ -94,4 +95,19 @@ blocks = sa.Table(
     sa.Column("valid_to", sa.Integer, nullable=True),
     sa.Index("ix_blocks_book_valid_from", "book_id", "valid_from"),
     sa.Index("ix_blocks_book_valid_to", "book_id", "valid_to"),
+)
+
+importers = sa.Table(
+    "importers", metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("book_id", UUID(as_uuid=True), _book_fk(), nullable=False),
+    sa.Column("importer_uid", UUID(as_uuid=True), nullable=False),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("source", sa.Text, nullable=False),
+    sa.Column("account_uid", UUID(as_uuid=True), nullable=True),
+    sa.Column("routes", JSONB, nullable=True),  # {name: {"value": account uid string}}
+    sa.Column("valid_from", sa.Integer, nullable=False),
+    sa.Column("valid_to", sa.Integer, nullable=True),
+    sa.Index("ix_importers_book_valid_from", "book_id", "valid_from"),
+    sa.Index("ix_importers_book_valid_to", "book_id", "valid_to"),
 )

@@ -10,6 +10,7 @@ from personal_finance.books.content import (
     BlockRecord,
     BookContent,
     EntryRecord,
+    ImporterRecord,
     TradeDetails,
     entry_sort_key,
 )
@@ -66,6 +67,7 @@ class Closures:
     entries: list[int] = field(default_factory=list)
     tickers: list[int] = field(default_factory=list)
     blocks: list[int] = field(default_factory=list)
+    importers: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,7 @@ class BookRows:
     entries: list[tuple[int, EntryRecord]]
     tickers: list[tuple[int, str, str]]  # row id, isin, yf_name
     blocks: list[tuple[int, BlockRecord]] = field(default_factory=list)
+    importers: list[tuple[int, ImporterRecord]] = field(default_factory=list)
 
 
 _BOOK_COLUMNS = [
@@ -157,6 +160,7 @@ class BookRepository:
         as_of: date | None = None,
         file: tuple[str, bytes] | None = None,
         expected_latest: int | None | object = ANY_LATEST,
+        importer_row: int | None = None,
     ) -> UpdateRow:
         with self.engine.begin() as conn:
             self._lock_book(conn, book_id)
@@ -178,6 +182,7 @@ class BookRepository:
                     "created_at": datetime.now(timezone.utc), "as_of": as_of or date.today(),
                     "file_name": file[0] if file else None,
                     "file_bytes": file[1] if file else None,
+                    "importer_row": importer_row,
                 },
             )
             for table, ids in (
@@ -185,6 +190,7 @@ class BookRepository:
                 (tables.entries, close.entries),
                 (tables.tickers, close.tickers),
                 (tables.blocks, close.blocks),
+                (tables.importers, close.importers),
             ):
                 self._close(conn, table, book_id, ids, seq)
             self._insert_content(conn, book_id, add, seq)
@@ -214,7 +220,7 @@ class BookRepository:
             ).scalar_one()
             if latest != seq:
                 raise NotLatestUpdate(f"Update {seq} is not the latest update")
-            for table in (tables.accounts, tables.entries, tables.tickers, tables.blocks):
+            for table in (tables.accounts, tables.entries, tables.tickers, tables.blocks, tables.importers):
                 conn.execute(
                     sa.delete(table).where(table.c.book_id == book_id, table.c.valid_from == seq)
                 )
@@ -257,12 +263,13 @@ class BookRepository:
                     sa.or_(table.c.valid_to.is_(None), table.c.valid_to > seq),
                 )
 
-            accounts, entries, tickers, blocks = self._read_rows(conn, book_id, visible)
+            accounts, entries, tickers, blocks, importers = self._read_rows(conn, book_id, visible)
         return BookContent(
             accounts=[a for _, a in accounts],
             entries=[e for _, e in entries],
             tickers={isin: yf for _, isin, yf in tickers},
             blocks=[b for _, b in blocks],
+            importers=[i for _, i in importers],
         )
 
     def load_rows(self, book_id: UUID) -> BookRows:
@@ -279,8 +286,10 @@ class BookRepository:
                     table.c.valid_to.is_(None),
                 )
 
-            accounts, entries, tickers, blocks = self._read_rows(conn, book_id, visible)
-        return BookRows(seq=seq, accounts=accounts, entries=entries, tickers=tickers, blocks=blocks)
+            accounts, entries, tickers, blocks, importers = self._read_rows(conn, book_id, visible)
+        return BookRows(
+            seq=seq, accounts=accounts, entries=entries, tickers=tickers, blocks=blocks, importers=importers,
+        )
 
     # Helpers
 
@@ -335,7 +344,15 @@ class BookRepository:
             ))
             for r in block_rows
         ]
-        return accounts, entries, tickers, blocks
+        imp = tables.importers
+        importers = [
+            (r.id, ImporterRecord(
+                importer_uid=r.importer_uid, name=r.name, source=r.source, account_uid=r.account_uid,
+                routes=None if r.routes is None else {k: UUID(v["value"]) for k, v in r.routes.items()},
+            ))
+            for r in conn.execute(sa.select(imp).where(visible(imp)).order_by(imp.c.id))
+        ]
+        return accounts, entries, tickers, blocks, importers
 
     def _book(self, conn, book_id: UUID) -> BookRow:
         row = conn.execute(sa.select(*_BOOK_COLUMNS).where(tables.books.c.id == book_id)).one_or_none()
@@ -414,6 +431,16 @@ class BookRepository:
                     "origin_update": seq if b.origin is None else b.origin,
                 }
                 for b in content.blocks
+            ])
+        if content.importers:
+            conn.execute(sa.insert(tables.importers), [
+                {
+                    "book_id": book_id, "importer_uid": i.importer_uid, "name": i.name,
+                    "source": i.source, "account_uid": i.account_uid,
+                    "routes": None if i.routes is None else {k: {"value": str(v)} for k, v in i.routes.items()},
+                    "valid_from": seq,
+                }
+                for i in content.importers
             ])
         if content.tickers:
             conn.execute(sa.insert(tables.tickers), [
