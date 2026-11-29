@@ -2,7 +2,8 @@ import plotly.graph_objects as go
 import pandas as pd
 
 from personal_finance.books.coverage import Gap
-from personal_finance.figures.colors import INK, NEGATIVE, OTHER, POSITIVE
+from personal_finance.figures.colors import INK, NEGATIVE, POSITIVE
+from personal_finance.figures.coverage import shade_uncovered
 
 
 def plot_line_chart_account_plotly(
@@ -70,12 +71,7 @@ def plot_line_chart_account_plotly(
             )
         )
 
-    for gap in uncovered or []:
-        fig.add_shape(
-            type="rect", xref="x", yref="paper", y0=0, y1=1,
-            x0=pd.Timestamp(gap.start), x1=pd.Timestamp(gap.end) + pd.Timedelta(days=1),
-            fillcolor=OTHER, opacity=0.12, line=dict(width=0), layer="below",
-        )
+    shade_uncovered(fig, uncovered)
 
     fig.update_layout(
         xaxis_title="Date",

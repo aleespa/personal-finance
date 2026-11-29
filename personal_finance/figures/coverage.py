@@ -1,14 +1,27 @@
 """Coverage timelines: one bar segment per block, gaps and the stretch not yet covered."""
 from datetime import date, timedelta
 
+import pandas as pd
 import plotly.graph_objects as go
 
 from personal_finance.books.content import BlockRecord
-from personal_finance.books.coverage import covered_through, gaps
+from personal_finance.books.coverage import Gap, covered_through, gaps
 from personal_finance.figures.colors import NEGATIVE, OTHER, SEQUENTIAL
 
 _DAY_MS = 86_400_000
 _DAY = timedelta(days=1)
+# Shading of uncovered periods behind balance charts; one value for every chart that shades them.
+UNCOVERED_OPACITY = 0.12
+
+
+def shade_uncovered(fig: go.Figure, uncovered: list[Gap] | None) -> None:
+    """Shade each uncovered range (whole days) across the plot, behind the data."""
+    for gap in uncovered or []:
+        fig.add_shape(
+            type="rect", xref="x", yref="paper", y0=0, y1=1,
+            x0=pd.Timestamp(gap.start), x1=pd.Timestamp(gap.end) + pd.Timedelta(days=1),
+            fillcolor=OTHER, opacity=UNCOVERED_OPACITY, line=dict(width=0), layer="below",
+        )
 
 
 def _fmt(d: date) -> str:

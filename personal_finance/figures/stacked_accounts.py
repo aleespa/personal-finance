@@ -3,12 +3,16 @@ from typing import Literal
 import pandas as pd
 import plotly.graph_objects as go
 
+from personal_finance.books.coverage import Gap
 from personal_finance.figures.bank_colors import bank_groups, bank_of
+from personal_finance.figures.coverage import shade_uncovered
 
 View = Literal["bank", "account"]
 
 
-def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date, view: View = "bank"):
+def plot_stacked_ts_balance_by_bank(
+    accounts, start_date, end_date, view: View = "bank", uncovered: list[Gap] | None = None
+):
     """
     Diverging stacked month-end balances.
 
@@ -27,6 +31,8 @@ def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date, view: View =
     start_date, end_date : str or pd.Timestamp
         Date range for the chart
     view : "bank" or "account"
+    uncovered : list of Gap
+        Periods no account's coverage vouches for, shaded behind the bars.
 
     Returns
     -------
@@ -85,6 +91,7 @@ def plot_stacked_ts_balance_by_bank(accounts, start_date, end_date, view: View =
                         )
                     )
 
+    shade_uncovered(fig, uncovered)
     fig.update_layout(
         barmode="relative",  # diverging stacked bars
         xaxis=dict(title="Month", tickformat="%b\n%Y"),

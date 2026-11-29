@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.books.content import AccountRecord, BlockRecord, BookContent
-from personal_finance.books.repository import BookRepository
+from personal_finance.books.repository import BookRepository, Closures
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
@@ -77,6 +77,42 @@ class CoverageApiTests(unittest.TestCase):
                 )
                 self.assertTrue(all(s["type"] == "rect" and s["opacity"] == 0.12 for s in shapes))
                 self.assertTrue(all(s["yref"] == "paper" for s in shapes))
+
+    def test_balances_by_bank_shades_uncovered(self):
+        for view in ["bank", "account"]:
+            with self.subTest(view=view):
+                fig = self.client.get(f"{self.base}/charts/balances-by-bank", params={"view": view}).json()
+                shapes = fig["layout"]["shapes"]
+                self.assertEqual(
+                    [(s["x0"][:10], s["x1"][:10]) for s in shapes],
+                    [("2025-03-02", "2025-03-11"), ("2025-03-21", "2025-04-01")],
+                )
+                line = self.client.get(f"{self.base}/charts/account-line").json()["layout"]["shapes"][0]
+                for key in ("type", "yref", "fillcolor", "opacity", "layer"):
+                    self.assertEqual(shapes[0][key], line[key], key)
+
+    def test_total_shading_includes_closed_accounts_gaps_before_closing(self):
+        repo = self.app.state.books
+        book = uuid.UUID(self.client.post("/api/books", json={"name": "Closed gap"}).json()["id"])
+        sheets = simple_sheets()
+        sheets["Accounts"]["Closed date"] = "01/03/2025"
+        seed = content_from_workbook(sheets).content
+        repo.apply_update(book, "seed", "s", seed, as_of=date(2025, 3, 31))
+        ((block_id, _),) = repo.load_rows(book).blocks
+        uid = seed.accounts[0].account_uid
+        split = BookContent([], [], {}, [
+            BlockRecord(uid, date(2025, 1, 1), date(2025, 1, 15)),
+            BlockRecord(uid, date(2025, 2, 1), date(2025, 3, 1)),
+        ])
+        repo.apply_update(book, "edit", "gap", split, Closures(blocks=[block_id]), as_of=date(2025, 3, 31))
+        base = f"/api/books/{book}/versions/2"
+        for path in ("charts/account-line", "charts/balances-by-bank"):
+            with self.subTest(path=path):
+                fig = self.client.get(f"{base}/{path}").json()
+                self.assertEqual(
+                    [(s["x0"][:10], s["x1"][:10]) for s in fig["layout"].get("shapes", [])],
+                    [("2025-01-16", "2025-02-01")],  # the gap, but nothing after the account closed
+                )
 
     def test_closed_account_is_not_behind_and_shading_stops_at_closing(self):
         repo = self.app.state.books

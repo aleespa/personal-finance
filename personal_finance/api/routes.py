@@ -217,13 +217,15 @@ def _account_uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
 
 
 def _uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
-    """Uncovered ranges of one account, or for "total" the union over active accounts."""
+    """Uncovered ranges of one account, or for "total" the union over all accounts.
+
+    A closed account counts only until it closed, so its earlier gaps still show in the total.
+    """
     if account != "total":
         return _account_uncovered(workbook, account)
     ranges = [
         g
         for acc in workbook.accounts.values()
-        if acc.status == "Active"
         for g in _account_uncovered(workbook, acc.account_id)
     ]
     merged: list[Gap] = []
@@ -275,7 +277,9 @@ def balance_treemap_chart(workbook: Version, month: Optional[date] = None) -> Re
 @router.get("/books/{book_id}/versions/{seq}/charts/balances-by-bank")
 def balances_by_bank_chart(workbook: Version, view: Literal["bank", "account"] = "bank") -> Response:
     return figure_response(
-        plot_stacked_ts_balance_by_bank(workbook.accounts, None, None, view=view)
+        plot_stacked_ts_balance_by_bank(
+            workbook.accounts, None, None, view=view, uncovered=_uncovered(workbook, "total"),
+        )
     )
 
 
