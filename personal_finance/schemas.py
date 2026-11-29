@@ -42,18 +42,6 @@ BALANCES_SCHEMA = pa.DataFrameSchema(
     strict=False,
 )
 
-HOLDINGS_SCHEMA = pa.DataFrameSchema(
-    {
-        "date": pa.Column(pa.DateTime),
-        "full_name": pa.Column(str, coerce=True),
-        "isin": pa.Column(str, coerce=True),
-        "yf_name": pa.Column(str, coerce=True, nullable=True),
-        "shares": pa.Column(float, coerce=True),
-        "price": pa.Column(float, pa.Check.ge(0), coerce=True),
-    },
-    strict=False,
-)
-
 INVESTMENT_SCHEMA = pa.DataFrameSchema(
     {
         "date": pa.Column(pa.DateTime),

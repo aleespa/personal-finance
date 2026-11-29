@@ -7,7 +7,8 @@ import pandas as pd
 
 from personal_finance.account_stats import account_stats
 from personal_finance.books.content import BlockRecord
-from personal_finance.data import create_accounts, create_holdings, read_workbook
+from personal_finance.books.sheets import workbook_to_sheets
+from personal_finance.data import create_accounts, create_holdings
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
@@ -133,7 +134,7 @@ class AccountStatsTests(unittest.TestCase):
 
 class HoldingsRowTests(unittest.TestCase):
     def test_holdings_entries_are_trades_and_unflagged(self):
-        workbook = read_workbook(Path("data/demo_data.xlsx"))
+        workbook = workbook_to_sheets(Path("data/demo_data.xlsx"))
         accounts = create_accounts(workbook)
         holdings = create_holdings(workbook)
         accounts.calculate_balances()

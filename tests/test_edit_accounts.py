@@ -10,7 +10,7 @@ from personal_finance.books.edit_accounts import (
 from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation, preview
 from personal_finance.books.repository import Closures
 from personal_finance.books.seed import content_from_workbook
-from tests.book_fixtures import broker_sheets, rows_of, simple_sheets
+from tests.book_fixtures import investment_sheets, rows_of, simple_sheets
 
 
 def account_input(account_id: str) -> AccountInput:
@@ -143,7 +143,7 @@ class TestEditAccounts(unittest.TestCase):
         self.assertEqual(result.tickers, {"X": "Y"})
 
     def test_preview_of_empty_change_equals_content(self):
-        content = content_from_workbook(broker_sheets()).content
+        content = content_from_workbook(investment_sheets()).content
         noop = Change("k", "s", BookContent([], [], {}), Closures())
         self.assertEqual(preview(rows_of(content), noop), content)
 

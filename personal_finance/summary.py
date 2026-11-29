@@ -42,7 +42,7 @@ def _unrealized_gains(accounts: AccountList) -> Optional[float]:
 def active_tickers(holdings: Optional[pd.DataFrame]) -> tuple[list[str], dict[str, str]]:
     """Yahoo Finance tickers still held, and a ``yf_name -> full_name`` map.
 
-    ``holdings`` is the validated Holdings sheet from ``create_holdings``.
+    ``holdings`` is the pipeline Holdings frame from ``create_holdings``.
     """
     if holdings is None or holdings.empty:
         return [], {}

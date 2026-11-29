@@ -7,6 +7,7 @@ from unittest import mock
 
 import pandas as pd
 
+from personal_finance.books.sheets import workbook_to_sheets
 from personal_finance.data import create_accounts
 from personal_finance.figures import bank_colors as bc
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
@@ -104,7 +105,7 @@ class OptionalBrandFileTests(unittest.TestCase):
 class ChartColourTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.accounts = create_accounts(Path("data/demo_data.xlsx"))
+        cls.accounts = create_accounts(workbook_to_sheets(Path("data/demo_data.xlsx")))
         cls.accounts.calculate_balances()
         cls.groups = bc.bank_groups(cls.accounts)
 

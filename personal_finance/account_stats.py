@@ -25,7 +25,7 @@ def account_stats(
 ) -> list[dict]:
     """One dict of facts per account, in workbook order.
 
-    ``holdings`` is the validated Holdings sheet (``create_holdings``); its
+    ``holdings`` is the pipeline Holdings frame (``create_holdings``); its
     trades are the Holdings account's entries. ``coverage`` maps account ids
     to their blocks; an active account is flagged when it has gaps or its
     covered-through date is before ``end_date`` (default: the last balance date).
@@ -190,7 +190,7 @@ def account_entries(
     """The account's entries, newest first, as ``{"columns": [...], "rows": [...]}``.
 
     Bank accounts list their recorded balances with the change from the
-    previous entry; Holdings lists the trades from the Holdings sheet.
+    previous entry; Holdings lists the trades from the Holdings frame.
     """
     if account_id == HOLDINGS:
         frame = holdings if holdings is not None else pd.DataFrame(columns=["date"])

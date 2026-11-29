@@ -5,7 +5,8 @@ from pathlib import Path
 import pandas as pd
 
 from personal_finance.account_stats import account_entries
-from personal_finance.data import create_accounts, create_holdings, read_workbook
+from personal_finance.books.sheets import workbook_to_sheets
+from personal_finance.data import create_accounts, create_holdings
 from personal_finance.figures.account_detail import (
     monthly_flows,
     plot_account_activity,
@@ -55,7 +56,7 @@ class MonthlyFlowTests(unittest.TestCase):
         self.assertEqual(flows["net"].tolist(), [150.0, 0.0, -200.0, 0.0, 0.0, 350.0, 0.0])
 
     def test_opens_on_the_last_two_years(self):
-        workbook = read_workbook(Path("data/demo_data.xlsx"))
+        workbook = workbook_to_sheets(Path("data/demo_data.xlsx"))
         demo = create_accounts(workbook)
         demo.calculate_balances()
         fig = plot_account_flows(demo, "Northbank Current")
@@ -120,7 +121,7 @@ class EntriesTests(unittest.TestCase):
         self.assertEqual(len(table["rows"]), 5)
 
     def test_holdings_entries_are_trades(self):
-        workbook = read_workbook(Path("data/demo_data.xlsx"))
+        workbook = workbook_to_sheets(Path("data/demo_data.xlsx"))
         demo = create_accounts(workbook)
         holdings = create_holdings(workbook)
         demo.calculate_balances()

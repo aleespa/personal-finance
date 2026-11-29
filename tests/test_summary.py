@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from personal_finance.data import create_accounts, create_holdings, read_workbook
+from personal_finance.books.sheets import workbook_to_sheets
+from personal_finance.data import create_accounts, create_holdings
 from personal_finance.summary import active_tickers, compute_summary
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
@@ -11,7 +12,7 @@ from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 class TestSummary(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sheets = read_workbook(Path("data/demo_data.xlsx"))
+        sheets = workbook_to_sheets(Path("data/demo_data.xlsx"))
         cls.accounts = create_accounts(sheets)
         cls.accounts.calculate_balances()
         cls.holdings = create_holdings(sheets)

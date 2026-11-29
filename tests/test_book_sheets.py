@@ -9,9 +9,14 @@ from pandas.testing import assert_frame_equal
 from personal_finance import data
 from personal_finance.books.content import BookContent
 from personal_finance.books.seed import content_from_workbook
-from personal_finance.books.sheets import content_to_sheets
+from personal_finance.books.sheets import content_to_sheets, workbook_to_sheets
 from personal_finance.books.version import build_version
-from personal_finance.data import create_accounts, create_holdings, read_workbook
+from personal_finance.data import (
+    create_accounts,
+    create_holdings,
+    normalize_column_names,
+    read_workbook,
+)
 from personal_finance.summary import active_tickers, compute_summary
 from tests.book_fixtures import simple_sheets
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -24,36 +29,54 @@ def _sorted(df):
 
 
 class TestBookSheets(unittest.TestCase):
-    def test_parity_with_workbook_pipeline(self):
-        sheets = read_workbook(DEMO)
-        old = create_accounts(sheets)
-        old.calculate_balances()
-        version = build_version(content_from_workbook(sheets).content, date.today(), uuid4(), 1)
-        old_summary, new_summary = compute_summary(old), compute_summary(version.accounts)
-        for key in ["total_balance", "delta_1y", "total_credit", "unrealized_gains",
-                    "debit_accounts", "credit_accounts"]:
-            self.assertAlmostEqual(old_summary[key], new_summary[key], places=6, msg=key)
-        self.assertEqual(new_summary["active_accounts"], old_summary["active_accounts"] + 1)
+    def test_workbook_to_sheets(self):
+        sheets = workbook_to_sheets(DEMO)
+        self.assertEqual(8, len(sheets["Accounts"]["Account id"]))
+        holdings = sheets["Holdings"]
+        self.assertEqual(3, len(holdings))
+        self.assertEqual({"DEMO1.L", "DEMO2.L"}, set(holdings["YF name"]))
 
-    def test_holdings_frame_round_trips(self):
-        sheets = read_workbook(DEMO)
-        rebuilt = create_holdings(content_to_sheets(content_from_workbook(sheets).content))
-        original = create_holdings(sheets)
-        cols = ["date", "full_name", "isin", "yf_name", "shares", "price"]
-        assert_frame_equal(_sorted(original[cols]), _sorted(rebuilt[cols]), check_dtype=False)
+    def test_parity_with_workbook_pipeline(self):
+        direct = create_accounts(workbook_to_sheets(DEMO))
+        direct.calculate_balances()
+        version = build_version(
+            content_from_workbook(read_workbook(DEMO)).content, date.today(), uuid4(), 1
+        )
+        direct_summary, version_summary = compute_summary(direct), compute_summary(version.accounts)
+        for key in ["total_balance", "delta_1y", "total_credit", "unrealized_gains",
+                    "debit_accounts", "credit_accounts", "active_accounts", "closed_accounts"]:
+            self.assertAlmostEqual(direct_summary[key], version_summary[key], places=6, msg=key)
+        assert_frame_equal(direct.merged_balances, version.accounts.merged_balances)
+
+    def test_holdings_frame_matches_the_investment_sheets(self):
+        workbook = read_workbook(DEMO)
+        tickers = dict(zip(workbook["Tickers"]["ISIN"], workbook["Tickers"]["YF name"]))
+        trades = pd.concat(
+            [workbook[name] for name in ("Demo Investments", "Example Broker ISA")]
+        ).pipe(normalize_column_names)
+        trades = trades[trades["type"].isin(["Buy", "Sell"])]
+        expected = pd.DataFrame({
+            "date": trades["date"],
+            "full_name": trades["name"],
+            "isin": trades["isin"],
+            "yf_name": trades["isin"].map(tickers),
+            "shares": trades["shares"].where(trades["type"] == "Buy", -trades["shares"]),
+            "price": trades["price"],
+        })
+        rebuilt = create_holdings(workbook_to_sheets(workbook))
+        cols = list(expected.columns)
+        assert_frame_equal(_sorted(expected), _sorted(rebuilt[cols]), check_dtype=False)
 
     def test_missing_ticker_stays_blank(self):
         sheets = read_workbook(DEMO)
-        holdings = sheets["Holdings"].copy()
-        holdings.loc[holdings["ISIN"] == holdings["ISIN"].iloc[0], "YF name"] = float("nan")
-        sheets["Holdings"] = holdings
-        original = create_holdings(sheets)
-        rebuilt = create_holdings(content_to_sheets(content_from_workbook(sheets).content))
+        tickers = sheets["Tickers"].copy()
+        tickers.loc[tickers["ISIN"] == "XS0000000002", "YF name"] = float("nan")
+        sheets["Tickers"] = tickers
+        rebuilt = create_holdings(workbook_to_sheets(sheets))
         self.assertTrue(rebuilt["yf_name"].isna().any())
         self.assertNotIn("", rebuilt["yf_name"].tolist())
-        # The held asset has no ticker, so neither frame lists one ("" would).
-        self.assertEqual([], active_tickers(original)[0])
-        self.assertEqual([], active_tickers(rebuilt)[0])
+        # The bond fund has no ticker, so only the world fund is listed ("" would be too).
+        self.assertEqual(["DEMO1.L"], active_tickers(rebuilt)[0])
 
     def test_version_ends_on_as_of(self):
         content = content_from_workbook(simple_sheets()).content

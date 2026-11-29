@@ -78,6 +78,13 @@ def investment_sheets() -> dict[str, pd.DataFrame]:
     }
 
 
+def bank_and_investment_sheets() -> dict[str, pd.DataFrame]:
+    """The simple current account plus the Investment account of ``investment_sheets``."""
+    simple, investment = simple_sheets(), investment_sheets()
+    accounts = pd.concat([simple["Accounts"], investment["Accounts"]], ignore_index=True)
+    return {**simple, **investment, "Accounts": accounts}
+
+
 def rows_of(content: BookContent) -> BookRows:
     """A Book's open rows as the repository would load them: ids 1..n per table."""
     return BookRows(

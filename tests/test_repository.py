@@ -17,7 +17,7 @@ from personal_finance.books.repository import (
 )
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.db import tables
-from tests.book_fixtures import broker_sheets, simple_sheets
+from tests.book_fixtures import investment_sheets, simple_sheets
 from tests.db_support import reset_database
 
 EMPTY = BookContent(accounts=[], entries=[], tickers={})
@@ -38,7 +38,7 @@ class TestBookRepository(unittest.TestCase):
         cls.engine.dispose()
 
     def seeded(self):
-        content = content_from_workbook(broker_sheets()).content
+        content = content_from_workbook(investment_sheets()).content
         book = self.repo.create_book("Test")
         self.repo.apply_update(book.id, "seed", "s", content, as_of=date(2026, 10, 9))
         return book, content
@@ -124,7 +124,7 @@ class TestBookRepository(unittest.TestCase):
         self.assertEqual(n, 0)
 
     def test_seed_round_trip(self):
-        content = content_from_workbook(broker_sheets()).content
+        content = content_from_workbook(investment_sheets()).content
         self.assertTrue(any(e.trade for e in content.entries))
         self.assertTrue(content.tickers)
         book = self.repo.create_book("Test")
@@ -155,19 +155,19 @@ class TestBookRepository(unittest.TestCase):
     def test_versions_are_isolated_and_undo_restores(self):
         book, content = self.seeded()
         original = sorted_entries(self.repo.load_content(book.id, 1))
-        self.assertEqual(len(original), 2)
+        self.assertEqual(len(original), len(content.entries))
         closing = self.entry_ids(book.id)[0]
         added = BookContent([], [replace(content.entries[0], balance=999.0)], {})
         self.repo.apply_update(book.id, "edit", "e", added, close=Closures(entries=[closing]))
         self.assertEqual(sorted_entries(self.repo.load_content(book.id, 1)), original)
         v2 = self.repo.load_content(book.id, 2)
-        self.assertEqual(len(v2.entries), 2)
+        self.assertEqual(len(v2.entries), len(content.entries))
         self.assertIn(999.0, [e.balance for e in v2.entries])
         self.repo.undo(book.id, 2)
         self.assertEqual(sorted_entries(self.repo.load_content(book.id, 1)), original)
         with self.assertRaises(VersionNotFound):
             self.repo.load_content(book.id, 2)
-        self.assertEqual(len(self.entry_ids(book.id)), 2)
+        self.assertEqual(len(self.entry_ids(book.id)), len(content.entries))
         self.assertEqual(self.repo.apply_update(book.id, "seed", "again", EMPTY).seq, 3)
 
     def ids(self, table, book_id):
@@ -300,8 +300,8 @@ class TestBookRepository(unittest.TestCase):
         with self.assertRaises(InvalidClosure):
             self.repo.apply_update(book.id, "edit", "e", content, close=Closures(entries=[-1]))
         self.assertEqual(len(self.repo.list_updates(book.id)), 1)
-        self.assertEqual(len(self.repo.load_content(book.id, 1).entries), 2)
-        self.assertEqual(len(self.entry_ids(book.id)), 2)
+        self.assertEqual(len(self.repo.load_content(book.id, 1).entries), len(content.entries))
+        self.assertEqual(len(self.entry_ids(book.id)), len(content.entries))
 
     def test_delete_book_cascades(self):
         book, _ = self.seeded()

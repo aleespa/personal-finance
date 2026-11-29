@@ -9,7 +9,7 @@ from personal_finance.books.edit_entries import (
 )
 from personal_finance.books.editing import EditInvalid, preview
 from personal_finance.books.seed import content_from_workbook
-from tests.book_fixtures import broker_sheets, rows_of, simple_sheets
+from tests.book_fixtures import investment_sheets, rows_of, simple_sheets
 
 
 def current_items(rows, uid):
@@ -184,29 +184,31 @@ class TestSetEntries(unittest.TestCase):
 
 class TestTrades(unittest.TestCase):
     def setUp(self):
-        self.content = content_from_workbook(broker_sheets()).content
+        self.content = content_from_workbook(investment_sheets()).content
         self.rows = rows_of(self.content)
         self.uid = self.content.accounts[0].account_uid
+        self.buy = next(k for k, e in enumerate(self.content.entries) if e.trade is not None)
 
     def new_item(self, **trade):
         fields = dict(isin=" xs0000000009 ", name="Fund Z", type="Buy", shares=1.0, price=5.0, amount=5.0)
         fields.update(trade)
-        return EntryInput(None, datetime(2025, 1, 6), 45.0, None, TradeInput(**fields))
+        return EntryInput(None, datetime(2025, 3, 20), 669.0, None, TradeInput(**fields))
 
     def test_unchanged_trades_are_untouched(self):
         items = current_items(self.rows, self.uid)
-        self.assertEqual(items[0].trade.type, "Buy")
+        self.assertEqual(items[self.buy].trade.type, "Buy")
         with self.assertRaises(EditInvalid):
             set_entries(self.rows, self.uid, items, {})
 
     def test_trade_rules(self):
         items = current_items(self.rows, self.uid)
+        new = len(items)
         items.append(self.new_item(shares=0.0, price=-1.0, amount=-1.0, name=" ", isin=" ", type="Hold"))
         with self.assertRaises(EditInvalid) as ctx:
             set_entries(self.rows, self.uid, items, {})
         locs = set(locs_of(ctx))
         for field in ["shares", "price", "amount", "name", "isin", "type"]:
-            self.assertIn(("body", "entries", 2, "trade", field), locs)
+            self.assertIn(("body", "entries", new, "trade", field), locs)
 
     def test_sell_is_stored_negative_and_isin_normalised(self):
         items = current_items(self.rows, self.uid)
@@ -225,9 +227,11 @@ class TestTrades(unittest.TestCase):
         self.assertEqual(blank.add.tickers, {})
 
     def test_seeded_trade_resent_unchanged_still_saves(self):
-        sell = replace(self.content.entries[0].trade, isin=" xs0000000002", name=" Fund B ",
-                       type="Market sell", shares=-2.0, amount=-20.0)
-        entries = [replace(self.content.entries[0], trade=sell), self.content.entries[1]]
+        buy = self.content.entries[self.buy]
+        sell = replace(buy.trade, isin=" xs0000000002", name=" Demo Fund 2 ",
+                       type="Market sell", shares=-4.0, amount=-400.0)
+        entries = list(self.content.entries)
+        entries[self.buy] = replace(buy, trade=sell)
         rows = rows_of(BookContent(self.content.accounts, entries, {}))
         items = current_items(rows, self.uid)
         items.append(self.new_item())

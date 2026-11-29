@@ -8,7 +8,6 @@ from personal_finance.holdings import get_historical_holdings
 from personal_finance.schemas import (
     ACCOUNTS_SCHEMA,
     BALANCES_SCHEMA,
-    HOLDINGS_SCHEMA,
     INVESTMENT_SCHEMA,
     TICKERS_SCHEMA,
     WorkbookValidationError,
@@ -23,16 +22,10 @@ def read_workbook(source) -> dict[str, pd.DataFrame]:
     return pd.read_excel(source, sheet_name=None, engine='calamine')
 
 
-def _sheets(source) -> dict[str, pd.DataFrame]:
-    # Callers that need both accounts and holdings pass the parsed sheets so
-    # the file is read only once.
-    return source if isinstance(source, dict) else read_workbook(source)
-
-
-def create_holdings(source):
-    data = _sheets(source)
+def create_holdings(data: dict[str, pd.DataFrame]) -> pd.DataFrame | None:
+    """The pipeline's Holdings frame (built by ``books.sheets.content_to_sheets``), snake_cased."""
     if "Holdings" in data:
-        return read_holdings(data["Holdings"])
+        return normalize_column_names(data["Holdings"])
     return None
 
 
@@ -48,8 +41,8 @@ def read_accounts_table(data: dict[str, pd.DataFrame]) -> pd.DataFrame | None:
     return accounts_table
 
 
-def create_accounts(source, end_date: date | None = None):
-    data = _sheets(source)
+def create_accounts(data: dict[str, pd.DataFrame], end_date: date | None = None):
+    """The accounts in pipeline sheets (``books.sheets.content_to_sheets``)."""
     accounts_dict = {}
 
     accounts_table = read_accounts_table(data)
@@ -71,7 +64,7 @@ def create_accounts(source, end_date: date | None = None):
 
     if "Holdings" in data:
         transactions = get_historical_holdings(
-            read_holdings(data["Holdings"]),
+            create_holdings(data),
             end_date=None if end_date is None else pd.Timestamp(end_date),
         )
         accounts_dict["Holdings"] = Account(
@@ -118,11 +111,6 @@ def _closed_date(row: pd.Series, transactions: pd.DataFrame):
     if row.get("status") == "Closed":
         return pd.Timestamp(transactions["date"].max())
     return None
-
-
-def read_holdings(sheet: pd.DataFrame) -> pd.DataFrame:
-    holdings = parse_dates(_clean(sheet), "Holdings")
-    return validate_sheet(holdings, HOLDINGS_SCHEMA, "Holdings")
 
 
 def read_historical_data(data: dict[str, pd.DataFrame], account_id: str) -> pd.DataFrame:

@@ -3,6 +3,7 @@ from unittest import mock
 from pathlib import Path
 import pandas as pd
 
+from personal_finance.books.sheets import workbook_to_sheets
 from personal_finance.data import create_accounts, create_holdings, read_workbook
 from personal_finance.account import AccountList
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -17,7 +18,7 @@ class TestPersonalFinanceData(unittest.TestCase):
             
     def test_create_holdings(self):
         """Test reading the holdings tab from excel."""
-        holdings = create_holdings(self.data_path)
+        holdings = create_holdings(workbook_to_sheets(self.data_path))
         self.assertIsNotNone(holdings)
         self.assertIn('isin', holdings.columns)
         self.assertIn('shares', holdings.columns)
@@ -25,7 +26,7 @@ class TestPersonalFinanceData(unittest.TestCase):
 
     def test_create_accounts(self):
         """Test account initialization and historical holdings computation."""
-        accounts = create_accounts(self.data_path)
+        accounts = create_accounts(workbook_to_sheets(self.data_path))
         self.assertIsInstance(accounts, AccountList)
         self.assertGreater(len(accounts), 0)
         
@@ -44,19 +45,16 @@ class TestPersonalFinanceData(unittest.TestCase):
         self.assertFalse(tx["balance"].isnull().all())
         
     def test_read_workbook_once(self):
-        """Parsed sheets give the same results as reading from the path."""
-        sheets = read_workbook(self.data_path)
-        pd.testing.assert_frame_equal(
-            create_holdings(sheets), create_holdings(self.data_path)
-        )
-        self.assertEqual(
-            sorted(create_accounts(sheets).get_ids()),
-            sorted(create_accounts(self.data_path).get_ids()),
-        )
+        """Parsed sheets give the same pipeline sheets as reading from the path."""
+        from_sheets = workbook_to_sheets(read_workbook(self.data_path))
+        from_path = workbook_to_sheets(self.data_path)
+        self.assertEqual(list(from_sheets), list(from_path))
+        for name in from_path:
+            pd.testing.assert_frame_equal(from_sheets[name], from_path[name])
 
     def test_calculate_balances(self):
         """Test the merging process across all accounts."""
-        accounts = create_accounts(self.data_path)
+        accounts = create_accounts(workbook_to_sheets(self.data_path))
         accounts.calculate_balances()
         merged = accounts.merged_balances
         
@@ -76,7 +74,7 @@ class OfflinePricesTests(unittest.TestCase):
         before = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else "absent"
         with mock.patch("personal_finance.holdings.yf.download") as download, \
              mock.patch("personal_finance.holdings.yf.Ticker") as ticker:
-            create_accounts(Path("data/demo_data.xlsx"))
+            create_accounts(workbook_to_sheets(Path("data/demo_data.xlsx")))
         download.assert_not_called()
         ticker.assert_not_called()
         after = (real.stat().st_mtime_ns, real.stat().st_size) if real.exists() else "absent"

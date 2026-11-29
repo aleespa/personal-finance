@@ -2,6 +2,8 @@
 import pandas as pd
 
 from personal_finance.books.content import BookContent
+from personal_finance.books.seed import content_from_workbook
+from personal_finance.data import read_workbook
 
 _HOLDINGS_COLUMNS = [
     "Date", "Full name", "ISIN", "YF name", "Transaction type", "Shares", "Price", "Amount",
@@ -65,3 +67,12 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
             columns=_HOLDINGS_COLUMNS,
         )
     return sheets
+
+
+def workbook_to_sheets(source) -> dict[str, pd.DataFrame]:
+    """The pipeline sheets for a workbook, read the one way the app reads workbooks: the seed.
+
+    ``source`` is a path, a file-like object, or an already parsed sheets dict.
+    """
+    sheets = source if isinstance(source, dict) else read_workbook(source)
+    return content_to_sheets(content_from_workbook(sheets).content)

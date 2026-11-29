@@ -1,6 +1,7 @@
 import argparse
 from pathlib import Path
 
+from personal_finance.books.sheets import workbook_to_sheets
 from personal_finance.data import create_accounts, create_holdings
 
 def main():
@@ -15,10 +16,11 @@ def main():
         return
         
     print(f"Loading data from: {workbook_path}")
+    sheets = workbook_to_sheets(workbook_path)
     
     # Debug Holdings data creation
     print("\n--- Testing create_holdings ---")
-    holdings_df = create_holdings(workbook_path)
+    holdings_df = create_holdings(sheets)
     if holdings_df is not None:
         print(f"Holdings read successfully: {len(holdings_df)} rows")
         print("First few rows:")
@@ -28,8 +30,12 @@ def main():
         
     # Debug Accounts creation (this will calculate historical holdings)
     print("\n--- Testing create_accounts ---")
-    accounts = create_accounts(workbook_path)
+    accounts = create_accounts(sheets)
     print(f"Loaded {len(accounts)} accounts: {accounts.get_ids()}")
+    for account_id, account in accounts.items():
+        if account.type == "Investment" and account_id != "Holdings":
+            print(f"\n--- Investment account {account_id} ---")
+            print(account.transactions[["date", "balance"]].tail(5))
     
     if "Holdings" in accounts:
         print("\n--- Holdings Account Debug ---")

@@ -1,10 +1,12 @@
 import datetime
 import json
 import unittest
+from unittest import mock
 
 import pandas as pd
 
 from personal_finance.books.seed import content_from_workbook
+from personal_finance.data import read_workbook
 from personal_finance.schemas import WorkbookValidationError
 from personal_finance.books.content import TradeDetails
 from tests.book_fixtures import (
@@ -14,6 +16,8 @@ from tests.book_fixtures import (
     simple_sheets,
 )
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
+
+DEMO = "data/demo_data.xlsx"
 
 class SeedTests(unittest.TestCase):
     def test_blocks_from_coverage_columns(self):
@@ -88,6 +92,13 @@ class SeedTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkbookValidationError, "has no sheet named 'Bank A'"):
             content_from_workbook(sheets)
 
+
+    def test_does_not_fetch_prices(self):
+        with mock.patch("personal_finance.holdings.get_historical_holdings") as fetch,              mock.patch("personal_finance.data.get_historical_holdings") as fetch2:
+            content = content_from_workbook(read_workbook(DEMO)).content
+        fetch.assert_not_called()
+        fetch2.assert_not_called()
+        self.assertEqual(3, sum(e.trade is not None for e in content.entries))
 
     def test_no_accounts_sheet(self):
         with self.assertRaisesRegex(WorkbookValidationError, "The workbook has no 'Accounts' sheet."):

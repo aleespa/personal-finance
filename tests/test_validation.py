@@ -6,8 +6,8 @@ import pandas as pd
 
 from personal_finance.data import (
     create_accounts,
-    create_holdings,
     read_investment_data,
+    read_workbook,
     read_tickers,
 )
 from personal_finance.schemas import INVESTMENT_TYPES, WorkbookValidationError
@@ -37,21 +37,6 @@ def balances_sheet():
     )
 
 
-def holdings_sheet(**overrides):
-    row = {
-        "Date": "15/03/2025",
-        "Full name": "Fund",
-        "ISIN": "XS0000000001",
-        "YF name": "0P000125KV.L",
-        "Transaction type": "Buy",
-        "Shares": 10,
-        "Price": 3.5,
-        "Amount": 35,
-    }
-    row.update(overrides)
-    return pd.DataFrame([row])
-
-
 class WorkbookTestCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -64,11 +49,11 @@ class WorkbookTestCase(unittest.TestCase):
         with pd.ExcelWriter(self.path) as writer:
             for name, df in sheets.items():
                 df.to_excel(writer, sheet_name=name, index=False)
-        return self.path
+        return read_workbook(self.path)
 
-    def assert_error(self, sheets, *fragments, loader=create_accounts):
+    def assert_error(self, sheets, *fragments):
         with self.assertRaises(WorkbookValidationError) as ctx:
-            loader(self.write(sheets))
+            create_accounts(self.write(sheets))
         message = str(ctx.exception)
         for fragment in fragments:
             self.assertIn(fragment, message)
@@ -132,13 +117,6 @@ class TestWorkbookValidation(WorkbookTestCase):
         balances = pd.concat([balances_sheet(), pd.DataFrame([{}, {}])], ignore_index=True)
         accounts = create_accounts(self.write({"Accounts": accounts_sheet(), "Bank A": balances}))
         self.assertEqual(len(accounts["Bank A"].transactions), 2)
-
-    def test_invalid_holdings(self):
-        self.assert_error(
-            {"Holdings": holdings_sheet(Price=-1, ISIN=None)},
-            "Sheet 'Holdings'", "'Price' must not be negative", "'ISIN' is blank",
-            loader=create_holdings,
-        )
 
 
 class TestClosedAccounts(WorkbookTestCase):
