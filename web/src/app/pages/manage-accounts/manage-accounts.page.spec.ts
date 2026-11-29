@@ -131,25 +131,31 @@ describe('ManageAccountsPage', () => {
       'Bank B',
       'Bank C',
     ]);
-    expect(rows.map((r) => r.querySelector('.status')?.textContent?.trim())).toEqual([
-      'Active',
-      'Closed',
-      'Closed',
-    ]);
+    expect(
+      rows.map((r) => r.querySelector('.status')?.textContent?.trim().split(/\s+/)[0]),
+    ).toEqual(['Active', 'Closed', 'Closed']);
   });
 
-  it('status is a badge, with the closed detail as a tooltip', async () => {
+  it('status is a non-interactive chip, with the closed detail as tooltip and hidden text', async () => {
     const fixture = await setup();
-    const badges = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row .status-badge'),
+    const chips = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row mat-chip.status-chip'),
     );
-    expect(badges.map((b) => b.textContent?.trim())).toEqual(['Active', 'Closed', 'Closed']);
+    expect(chips.map((b) => b.textContent?.trim().replace(/\s+/g, ' '))).toEqual([
+      'Active',
+      'Closed Closed at last entry',
+      'Closed Closed on 30/06/2025',
+    ]);
     const active = currentFixture.debugElement
       .queryAll(By.directive(MatTooltip))
-      .find((d) => d.nativeElement === badges[0])!;
+      .find((d) => d.nativeElement === chips[0])!;
     expect(active.injector.get(MatTooltip).disabled).toBe(true);
-    expect(tooltipOf(badges[1])).toBe('Closed at last entry');
-    expect(tooltipOf(badges[2])).toBe('Closed on 30/06/2025');
+    expect(tooltipOf(chips[1])).toBe('Closed at last entry');
+    expect(tooltipOf(chips[2])).toBe('Closed on 30/06/2025');
+    expect(chips[1].querySelector('.visually-hidden')?.textContent?.trim()).toBe(
+      'Closed at last entry',
+    );
+    expect(chips[0].querySelector('.visually-hidden')).toBeNull();
   });
 
   it('rows have a drag handle', async () => {
@@ -174,21 +180,29 @@ describe('ManageAccountsPage', () => {
     http.expectOne('/api/books/a/accounts').flush(LIST);
   });
 
-  it('drag start copies cell widths onto the preview', () => {
+  it('drag start copies the placeholder cell widths onto the preview', () => {
+    // As CDK builds it: the source row is moved to <body>, hidden; the placeholder and the
+    // preview sit in the table body.
+    const source = document.createElement('tr');
+    source.style.display = 'none';
+    document.body.append(source);
     const body = document.createElement('tbody');
     body.innerHTML =
-      '<tr id="src"><td>a</td><td>b</td></tr><tr class="cdk-drag-preview"><td>a</td><td>b</td></tr>';
+      '<tr class="cdk-drag-placeholder"><td>a</td><td>b</td></tr>' +
+      '<tr class="cdk-drag-preview"><td>a</td><td>b</td></tr>';
     document.body.append(body);
-    const src = body.querySelector('#src') as HTMLElement;
-    Array.from(src.children).forEach((c, i) => {
-      Object.defineProperty(c, 'offsetWidth', { value: 40 + i * 10 });
+    const placeholder = body.querySelector('.cdk-drag-placeholder') as HTMLElement;
+    Array.from(placeholder.children).forEach((c, i) => {
+      (c as HTMLElement).getBoundingClientRect = () => ({ width: 40 + i * 10 }) as DOMRect;
     });
     const fixture = TestBed.createComponent(ManageAccountsPage);
     (
       fixture.componentInstance as unknown as { dragStarted(e: object): void }
-    ).dragStarted({ source: { element: { nativeElement: src } } });
+    ).dragStarted({ source: { getPlaceholderElement: () => placeholder } });
     const cells = Array.from(body.querySelectorAll('.cdk-drag-preview > td')) as HTMLElement[];
     expect(cells.map((c) => c.style.width)).toEqual(['40px', '50px']);
+    expect(cells.map((c) => c.style.minWidth)).toEqual(['40px', '50px']);
+    source.remove();
     body.remove();
     http.expectOne('/api/books/a/accounts');
   });
@@ -258,13 +272,16 @@ describe('ManageAccountsPage', () => {
       '01/03/2025',
       '—',
     ]);
-    expect(rows.map((r) => r.querySelector('.gaps')?.textContent?.trim())).toEqual([
-      '—',
-      'warning2',
-      '—',
+    expect(rows.map((r) => r.querySelector('.gaps')?.textContent?.trim().replace(/\s+/g, ' '))).toEqual([
+      '—No gaps',
+      'warning2 2 gaps, 40 days uncovered',
+      '—No gaps',
     ]);
     const cells = (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row .gaps');
-    expect(cells[0].querySelector('[aria-label="No gaps"]')).not.toBeNull();
+    expect(cells[0].querySelector('.visually-hidden')?.textContent?.trim()).toBe('No gaps');
+    expect(cells[1].querySelector('.visually-hidden')?.textContent?.trim()).toBe(
+      '2 gaps, 40 days uncovered',
+    );
     expect(cells[0].querySelector('mat-icon')).toBeNull();
     expect(cells[1].querySelector('mat-icon')?.textContent?.trim()).toBe('warning');
   });

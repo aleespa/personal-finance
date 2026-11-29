@@ -3,9 +3,11 @@ import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -31,8 +33,10 @@ import {
     DecimalPipe,
     DragDropModule,
     MatButtonModule,
+    MatChipsModule,
     MatIconModule,
     MatMenuModule,
+    MatTableModule,
     MatTooltipModule,
     RouterLink,
   ],
@@ -45,6 +49,18 @@ export class ManageAccountsPage {
   private readonly books = inject(BookService);
   private readonly dialog = inject(MatDialog);
 
+  protected readonly cols = [
+    'handle',
+    'account_id',
+    'bank',
+    'type',
+    'currency',
+    'status',
+    'entries',
+    'covered',
+    'gaps',
+    'actions',
+  ];
   protected readonly bookId = routeParam(inject(ActivatedRoute), 'bookId');
   /** Undefined while loading. */
   protected readonly list = signal<AccountsList | undefined>(undefined);
@@ -202,19 +218,36 @@ export class ManageAccountsPage {
     return `${account.gap_days} ${account.gap_days === 1 ? 'day' : 'days'} uncovered`;
   }
 
-  /** The preview stays in the table; give each of its cells the width of the source cell. */
+  protected gapsText(account: AccountListItem): string {
+    const gaps = `${account.gaps} ${account.gaps === 1 ? 'gap' : 'gaps'}`;
+    return `${gaps}, ${this.gapsTip(account)}`;
+  }
+
+  protected position(account: AccountListItem): number {
+    return (this.list()?.accounts ?? []).findIndex((a) => a.uid === account.uid);
+  }
+
+  /**
+   * CDK attaches the preview to the table body and moves the source row out of it before
+   * emitting, so the placeholder (which keeps the row's place) supplies the cell widths.
+   */
   protected dragStarted(event: Pick<CdkDragStart, 'source'>): void {
-    const row = event.source.element.nativeElement;
-    const preview = row.parentElement?.querySelector(':scope > .cdk-drag-preview');
+    const placeholder = event.source.getPlaceholderElement();
+    const preview = placeholder.parentElement?.querySelector<HTMLElement>(
+      ':scope > .cdk-drag-preview',
+    );
     if (!preview) {
       return;
     }
-    const widths = Array.from(row.children).map((c) => (c as HTMLElement).offsetWidth);
+    const widths = Array.from(placeholder.children).map((c) => c.getBoundingClientRect().width);
     Array.from(preview.children).forEach((cell, i) => {
-      (cell as HTMLElement).style.width = `${widths[i]}px`;
-      (cell as HTMLElement).style.boxSizing = 'border-box';
+      const style = (cell as HTMLElement).style;
+      style.width = `${widths[i]}px`;
+      style.minWidth = `${widths[i]}px`;
+      style.boxSizing = 'border-box';
     });
-    (preview as HTMLElement).style.width = `${row.offsetWidth}px`;
+    preview.style.display = 'table';
+    preview.style.width = `${widths.reduce((sum, w) => sum + w, 0)}px`;
   }
 
   /** Drag and drop: saves the new order unless the row stayed where it was. */
