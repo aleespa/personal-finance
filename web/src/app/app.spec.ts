@@ -113,6 +113,35 @@ describe('App', () => {
     ]);
   });
 
+  it('group arrow is an icon outside the list text slot', async () => {
+    load(META);
+    const element = await render();
+    const arrow = (label: string) =>
+      groupButton(element, label)!.querySelector('mat-icon.group-arrow') as HTMLElement;
+    expect(arrow('Dashboard').textContent?.trim()).toBe('expand_more');
+    expect(arrow('Dashboard').hasAttribute('matListItemMeta')).toBe(false);
+    expect(arrow('Dashboard').getAttribute('aria-hidden')).toBe('true');
+    expect(arrow('Manage').classList.contains('open')).toBe(false);
+    groupButton(element, 'Manage')!.click();
+    await settle();
+    expect(arrow('Manage').classList.contains('open')).toBe(true);
+    expect(arrow('Manage').textContent?.trim()).toBe('expand_more');
+  });
+
+  it('top-level items have icons', async () => {
+    load(META);
+    const element = await render();
+    const icon = (label: string) =>
+      (
+        groupButton(element, label) ?? link(element, label)
+      )!.querySelector('mat-icon[matListItemIcon]')?.textContent?.trim();
+    expect(icon('Books')).toBe('library_books');
+    expect(icon('Dashboard')).toBe('dashboard');
+    expect(icon('Coverage')).toBe('event_available');
+    expect(icon('History')).toBe('history');
+    expect(icon('Manage')).toBe('tune');
+  });
+
   it('shows Investments with holdings', async () => {
     load({ ...META, has_holdings: true });
     const element = await render();

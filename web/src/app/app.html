@@ -47,10 +47,12 @@
         [routerLinkActiveOptions]="{ exact: true }"
         (click)="closeIfOver()"
       >
-        Books
+        <mat-icon matListItemIcon>library_books</mat-icon>
+        <span matListItemTitle>Books</span>
       </a>
 
       @if (books.book(); as book) {
+        <mat-divider />
         <h2 class="book-name">{{ book.name }}</h2>
 
         <button
@@ -61,8 +63,9 @@
           aria-controls="nav-dashboard"
           (click)="dashboardOpen.set(!dashboardOpen())"
         >
+          <mat-icon matListItemIcon>dashboard</mat-icon>
           <span matListItemTitle>Dashboard</span>
-          <mat-icon matListItemMeta>{{ dashboardOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          <mat-icon class="group-arrow" [class.open]="dashboardOpen()" aria-hidden="true">expand_more</mat-icon>
         </button>
         <div id="nav-dashboard" role="group" aria-label="Dashboard">
           @if (dashboardOpen()) {
@@ -92,7 +95,8 @@
           ariaCurrentWhenActive="page"
           (click)="closeIfOver()"
         >
-          Coverage
+          <mat-icon matListItemIcon>event_available</mat-icon>
+          <span matListItemTitle>Coverage</span>
         </a>
         <a
           mat-list-item
@@ -102,7 +106,8 @@
           ariaCurrentWhenActive="page"
           (click)="closeIfOver()"
         >
-          History
+          <mat-icon matListItemIcon>history</mat-icon>
+          <span matListItemTitle>History</span>
         </a>
 
         @if (canManage()) {
@@ -114,8 +119,9 @@
             aria-controls="nav-manage"
             (click)="manageOpen.set(!manageOpen())"
           >
+            <mat-icon matListItemIcon>tune</mat-icon>
             <span matListItemTitle>Manage</span>
-            <mat-icon matListItemMeta>{{ manageOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
+            <mat-icon class="group-arrow" [class.open]="manageOpen()" aria-hidden="true">expand_more</mat-icon>
           </button>
           <div id="nav-manage" role="group" aria-label="Manage">
             @if (manageOpen()) {

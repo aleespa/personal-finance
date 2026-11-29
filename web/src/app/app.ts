@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatSelectModule } from '@angular/material/select';
@@ -35,6 +36,7 @@ import { errorMessage } from './shared/errors';
   imports: [
     DatePipe,
     MatButtonModule,
+    MatDividerModule,
     MatIconModule,
     MatListModule,
     MatSelectModule,
