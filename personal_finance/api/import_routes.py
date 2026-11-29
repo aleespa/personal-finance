@@ -199,10 +199,17 @@ def _date_field(text: Optional[str], name: str) -> Optional[date]:
         raise EditInvalid([(("body", name), f"{name} must be a date as YYYY-MM-DD.")])
 
 
+def _check_range(start: Optional[date], end: Optional[date]) -> None:
+    if start is not None and end is not None and end < start:
+        raise EditInvalid([(("body", "end"), "End must be on or after start.")])
+
+
 def _parse_fields(opening_balances: Optional[str], tickers: Optional[str]):
     raw = _json_field(opening_balances, "opening_balances", dict)
     try:
         opening = {UUID(k): float(v) for k, v in raw.items()}
+        if not all(math.isfinite(v) for v in opening.values()):
+            raise ValueError("not finite")
     except (ValueError, TypeError):
         raise EditInvalid([(("body", "opening_balances"), "opening_balances is not valid.")])
     names = _json_field(tickers, "tickers", dict)
@@ -236,6 +243,7 @@ def preview_import(
     tickers: Annotated[Optional[str], Form()] = None,
 ) -> PreviewOut:
     first, last = _date_field(start, "start"), _date_field(end, "end")
+    _check_range(first, last)
     opening, names = _parse_fields(opening_balances, tickers)
     data = file.file.read()
     rows = _repo(request).load_rows(book_id)
@@ -263,6 +271,7 @@ def confirm_import(
     tickers: Annotated[Optional[str], Form()] = None, confirm: Annotated[bool, Form()] = False,
 ) -> UpdateInfo:
     first, last = _date_field(start, "start"), _date_field(end, "end")
+    _check_range(first, last)
     opening, names = _parse_fields(opening_balances, tickers)
     data = file.file.read()
     name = file.filename or "file"

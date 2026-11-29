@@ -55,6 +55,8 @@ export class ImportPage {
   protected readonly error = signal<string | null>(null);
   protected readonly stale = signal(false);
   protected readonly problems = signal<string[]>([]);
+  /** True while an input change waits for the debounce, so the shown preview is out of date. */
+  protected readonly pending = signal(false);
 
   private timer: ReturnType<typeof setTimeout> | undefined;
   private again = false;
@@ -73,6 +75,7 @@ export class ImportPage {
     return (
       !!result &&
       !this.previewing() &&
+      !this.pending() &&
       !this.confirming() &&
       this.errors().length === 0 &&
       result.accounts.length > 0 &&
@@ -141,6 +144,7 @@ export class ImportPage {
 
   private schedule(): void {
     clearTimeout(this.timer);
+    this.pending.set(true);
     this.timer = setTimeout(() => {
       this.timer = undefined;
       this.run();
@@ -191,6 +195,7 @@ export class ImportPage {
   private run(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.pending.set(false);
     const form = this.form();
     if (!form) {
       this.result.set(null);
@@ -234,6 +239,10 @@ export class ImportPage {
     this.again = false;
     this.run();
     return true;
+  }
+
+  protected hasTrades(rows: { trade: unknown }[]): boolean {
+    return rows.some((r) => r.trade !== null);
   }
 
   protected visibleRows<T>(rows: T[]): T[] {

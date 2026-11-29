@@ -290,6 +290,31 @@ export class ImportersPage {
     return !!draft && this.dirty() && !this.saving() && !!draft.name.trim();
   }
 
+  /** Routing rows the server would drop or merge: half-filled ones and repeated values. */
+  private routeProblems(draft: Draft): string[] {
+    if (draft.mode !== 'routes') {
+      return [];
+    }
+    const problems: string[] = [];
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    draft.routes.forEach((row, i) => {
+      const value = row.value.trim();
+      if (!value || !row.account) {
+        if (value || row.account) {
+          problems.push(`Routing row ${i + 1} needs both a value and an account.`);
+        }
+        return;
+      }
+      if (seen.has(value) && !repeated.has(value)) {
+        repeated.add(value);
+        problems.push(`Routing value '${value}' is listed twice.`);
+      }
+      seen.add(value);
+    });
+    return problems;
+  }
+
   protected save(): void {
     const draft = this.draft();
     const selected = this.selection();
@@ -307,7 +332,11 @@ export class ImportersPage {
     this.stale.set(false);
     this.sourceErrors.set([]);
     this.nameErrors.set([]);
-    this.otherErrors.set([]);
+    const routeProblems = this.routeProblems(draft);
+    this.otherErrors.set(routeProblems);
+    if (routeProblems.length) {
+      return;
+    }
     this.saving.set(true);
     const call =
       selected === 'new'
@@ -397,8 +426,11 @@ export class ImportersPage {
   protected reloadStale(): void {
     this.error.set(null);
     this.stale.set(false);
-    this.baseline.set(JSON.stringify(this.draft()));
-    this.saved();
+    // Only the base update is refreshed; the typed draft stays for another Save.
+    this.api.importers(this.bookId).subscribe({
+      next: (list) => this.list.set(list),
+      error: (error: unknown) => this.error.set(errorMessage(error) ?? 'Could not load importers.'),
+    });
   }
 
   private saved(): void {

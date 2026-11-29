@@ -26,6 +26,7 @@ function update(seq: number, extra: Partial<UpdateInfo> = {}): UpdateInfo {
     as_of: '2026-02-28',
     undone: false,
     has_file: true,
+    file_name: 'statement.csv',
     can_undo: false,
     ...extra,
   };
@@ -80,6 +81,7 @@ describe('HistoryPage', () => {
       '/api/books/abc/updates/3/file',
     );
     expect(rows[2].textContent).toContain('Undone');
+    expect(rows[2].textContent).toContain('statement.csv');
   });
 
   it('shows an empty state without updates', async () => {

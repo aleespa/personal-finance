@@ -92,7 +92,7 @@
                   <td>
                     <input
                       class="route-value"
-                      aria-label="Value"
+                      [attr.aria-label]="'Value of row ' + ($index + 1)"
                       [value]="row.value"
                       (input)="setRoute($index, { value: $any($event.target).value })"
                     />
@@ -100,7 +100,7 @@
                   <td>
                     <select
                       class="route-account"
-                      aria-label="Account"
+                      [attr.aria-label]="'Account for ' + (row.value.trim() || 'row ' + ($index + 1))"
                       (change)="setRoute($index, { account: $any($event.target).value })"
                     >
                       <option value="">Choose an account</option>
@@ -112,7 +112,15 @@
                     </select>
                   </td>
                   <td>
-                    <button matButton type="button" (click)="removeRoute($index)">Remove</button>
+                    <button
+                      matButton
+                      type="button"
+                      class="remove-route"
+                      [attr.aria-label]="'Remove row ' + ($index + 1)"
+                      (click)="removeRoute($index)"
+                    >
+                      Remove
+                    </button>
                   </td>
                 </tr>
               }

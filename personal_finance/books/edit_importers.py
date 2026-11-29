@@ -109,6 +109,9 @@ def _validate(rows: BookRows, data: ImporterInput, own: ImporterRecord | None) -
         if (msg := problem_with(data.account_uid)) is not None:
             problems.append((("body", "account_uid"), msg))
     else:
+        stripped = [v.strip() for v in data.routes]
+        for value in dict.fromkeys(v for v in stripped if v and stripped.count(v) > 1):
+            problems.append((("body", "routes", value), f"Routing value '{value}' is listed twice."))
         for value, uid in data.routes.items():
             if not value.strip():
                 problems.append((("body", "routes"), "Routing values can't be blank."))

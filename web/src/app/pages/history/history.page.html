@@ -44,6 +44,9 @@
                 <td class="actions">
                   @if (update.has_file) {
                     <a matButton class="download" [href]="fileUrl(book, update)">Download file</a>
+                    @if (update.file_name) {
+                      <span class="file-name">{{ update.file_name }}</span>
+                    }
                   }
                   @if (!update.undone) {
                     <a matButton class="view" [routerLink]="['/books', book.id, 'overview']" [queryParams]="{ v: update.seq }">View</a>

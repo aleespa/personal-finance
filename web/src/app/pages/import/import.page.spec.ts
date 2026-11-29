@@ -279,4 +279,29 @@ describe('ImportPage', () => {
     await settle(fixture);
     expect(q(fixture, '.errors').textContent).toContain('row(s) 2: bad');
   });
+
+  it('shows trade columns when a row is a trade', async () => {
+    const fixture = await setup();
+    const trade = { isin: 'XS1', name: 'Fund', type: 'Buy', shares: 2, price: 10.5, amount: 21 };
+    const rows = [{ ...account().rows[0], trade }];
+    await choose(fixture, preview({ accounts: [account({ rows })] }));
+    const text = q(fixture, 'table.rows').textContent ?? '';
+    expect(text).toContain('ISIN');
+    expect(text).toContain('XS1');
+    expect(text).toContain('Buy');
+  });
+
+  it('disables Confirm while a changed input waits to be previewed', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(false);
+    q<HTMLInputElement>(fixture, 'input.start').value = '2026-01-05';
+    q<HTMLInputElement>(fixture, 'input.start').dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(true);
+    await new Promise((r) => setTimeout(r, 450));
+    http.expectOne('/api/books/a/imports/preview').flush(preview());
+    await settle(fixture);
+    expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(false);
+  });
 });

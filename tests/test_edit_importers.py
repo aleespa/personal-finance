@@ -59,6 +59,12 @@ class TestEditImporters(unittest.TestCase):
             add_importer(rows or self.rows, self.data(**kw))
         return ctx.exception.problems
 
+    def test_routes_that_collide_after_stripping_are_rejected(self):
+        self.assertEqual(
+            self.problems(account_uid=None, routes={"1234": self.uid, " 1234": self.uid}),
+            [(("body", "routes", "1234"), "Routing value '1234' is listed twice.")],
+        )
+
     def stored(self):
         rec = add_importer(self.rows, self.data()).add.importers[0]
         return rec, replace(self.rows, importers=[(7, rec)])

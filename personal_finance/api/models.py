@@ -43,6 +43,7 @@ class UpdateInfo(BaseModel):
     as_of: date
     undone: bool
     has_file: bool
+    file_name: Optional[str] = None
     can_undo: bool
 
 

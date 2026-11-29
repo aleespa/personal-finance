@@ -5,7 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 
 import { BookService } from '../../core/book.service';
-import { AccountsList, ImportersList, TryResult } from '../../core/models';
+import { AccountsList, ImportersList, STALE_MESSAGE, TryResult } from '../../core/models';
 import { ImportersPage } from './importers.page';
 
 const ACCOUNTS = {
@@ -220,5 +220,50 @@ describe('ImportersPage', () => {
     type(q<HTMLTextAreaElement>(fixture, 'textarea.source'), 'changed');
     await settle(fixture);
     expect(page.hasUnsavedChanges()).toBe(true);
+  });
+
+  it('refuses to save half-filled or repeated routing rows', async () => {
+    const fixture = await setup();
+    await pick(fixture, 0);
+    await click(fixture, 'button.add-route');
+    await settle(fixture);
+    const values = qa(fixture, 'input.route-value') as HTMLInputElement[];
+    type(values[1], 'X1');
+    await settle(fixture);
+    await click(fixture, 'button.save');
+    expect(q(fixture, '.other-errors').textContent).toContain('needs both a value and an account');
+    const selects = qa(fixture, 'select.route-account') as HTMLSelectElement[];
+    selects[1].value = 'u1';
+    selects[1].dispatchEvent(new Event('change'));
+    await settle(fixture);
+    await click(fixture, 'button.save');
+    expect(q(fixture, '.other-errors').textContent).toContain("'X1' is listed twice");
+    http.expectNone('/api/books/a/importers/i2');
+  });
+
+  it('labels each routing row control distinctly', async () => {
+    const fixture = await setup();
+    await pick(fixture, 0);
+    expect(q(fixture, 'select.route-account').getAttribute('aria-label')).toBe('Account for X1');
+    expect(q(fixture, 'input.route-value').getAttribute('aria-label')).toBe('Value of row 1');
+  });
+
+  it('keeps the draft when reloading after the Book changed', async () => {
+    const fixture = await setup();
+    await pick(fixture, 1);
+    type(q<HTMLInputElement>(fixture, 'input.name'), 'Typed name');
+    await settle(fixture);
+    await click(fixture, 'button.save');
+    http
+      .expectOne('/api/books/a/importers/i1')
+      .flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
+    await settle(fixture);
+    await click(fixture, 'button.reload');
+    http.expectOne('/api/books/a/importers').flush({ ...LIST, base_update: 9 });
+    await settle(fixture);
+    expect(q<HTMLInputElement>(fixture, 'input.name').value).toBe('Typed name');
+    await click(fixture, 'button.save');
+    const req = http.expectOne('/api/books/a/importers/i1');
+    expect((req.request.body as { base_update: number }).base_update).toBe(9);
   });
 });

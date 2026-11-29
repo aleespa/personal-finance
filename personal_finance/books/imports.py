@@ -8,6 +8,7 @@ from personal_finance.books import coverage
 from personal_finance.books.content import BookContent, EntryRecord, ImporterRecord
 from personal_finance.books.edit_coverage import entries_text, overlap_message
 from personal_finance.books.editing import Change
+from personal_finance.books.seed import _explicit_amount
 from personal_finance.books.repository import BookRows, Closures
 
 KIND = "import"
@@ -39,7 +40,20 @@ class ImportPlan:
 
 
 def _rows_text(numbers: list[int]) -> str:
-    return "row(s) " + ", ".join(str(n) for n in numbers)
+    return "the account's row(s) " + ", ".join(str(n) for n in numbers)
+
+
+def _fill_from(entries: list[EntryRecord], previous: float | None) -> list[EntryRecord]:
+    """Balance-only rows get the change from the previous balance, the first from the opening balance."""
+    result = []
+    for e in entries:
+        balance = _balance(e)
+        if balance is not None and _explicit_amount(e.raw) is None and e.trade is None:
+            e = replace(e, amount=balance if previous is None else balance - previous)
+        if balance is not None:
+            previous = balance
+        result.append(e)
+    return result
 
 
 def _balance(entry: EntryRecord) -> float | None:
@@ -118,6 +132,15 @@ def plan_import(
                 running += e.amount or 0.0
                 balances.append(running)
         filled = [replace(e, balance=b) for e, b in zip(entries, balances)]
+        previous = opening
+        if previous is None and uid in opening_balances:
+            previous = opening_balances[uid]
+        if previous is None:
+            day = first - timedelta(days=1)
+            if coverage.covered(blocks, day):
+                before = [e for d, _, _, e in existing if d.date() <= day]
+                previous = before[-1].balance if before else 0.0
+        filled = _fill_from(filled, previous)
 
         add, close_blocks = coverage.place_block(rows, uid, first, last)
         replaced_ids = [i for i, e in rows.entries if e.account_uid == uid and first <= e.date.date() <= last]

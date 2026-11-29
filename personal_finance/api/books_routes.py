@@ -36,7 +36,7 @@ def _book_info(book: BookRow) -> BookInfo:
 def _update_info(update: UpdateRow, latest: Optional[int]) -> UpdateInfo:
     return UpdateInfo(
         seq=update.seq, kind=update.kind, summary=update.summary, created_at=update.created_at,
-        as_of=update.as_of, undone=update.undone, has_file=update.file_name is not None,
+        as_of=update.as_of, undone=update.undone, has_file=update.file_name is not None, file_name=update.file_name,
         can_undo=not update.undone and update.seq == latest,
     )
 

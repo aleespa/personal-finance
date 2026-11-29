@@ -128,6 +128,12 @@
               <tr>
                 <th>Date</th>
                 <th>Description</th>
+                @if (hasTrades(a.rows)) {
+                  <th>Type</th>
+                  <th>ISIN</th>
+                  <th class="num">Shares</th>
+                  <th class="num">Price</th>
+                }
                 <th class="num">Amount</th>
                 <th class="num">Balance</th>
               </tr>
@@ -137,6 +143,12 @@
                 <tr>
                   <td>{{ row.date | date: 'dd/MM/yyyy' }}</td>
                   <td>{{ row.description }}</td>
+                  @if (hasTrades(a.rows)) {
+                    <td>{{ row.trade?.type }}</td>
+                    <td>{{ row.trade?.isin }}</td>
+                    <td class="num">{{ row.trade ? (row.trade.shares | number: '1.0-6') : '' }}</td>
+                    <td class="num">{{ row.trade ? (row.trade.price | number: '1.2-4') : '' }}</td>
+                  }
                   <td class="num">{{ row.amount !== null ? (row.amount | number: '1.2-2') : '' }}</td>
                   <td class="num">{{ row.balance !== null ? (row.balance | number: '1.2-2') : '' }}</td>
                 </tr>

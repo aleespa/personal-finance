@@ -26,6 +26,7 @@ export interface UpdateInfo {
   as_of: string;
   undone: boolean;
   has_file: boolean;
+  file_name?: string | null;
   can_undo: boolean;
 }
 

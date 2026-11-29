@@ -341,6 +341,32 @@ class ImportApiTests(unittest.TestCase):
                          opening_balances=json.dumps({uid: 0}))
         self.assertEqual(r.status_code, 201, r.text)
 
+    def test_balance_only_import_first_amount_is_the_real_change(self):
+        src = ("import pandas as pd\nfrom pf_import import dates\ndef parse(file):\n"
+               "    return pd.DataFrame({'Date': dates(['2026-01-02','2026-01-03'], '%Y-%m-%d'), 'Balance': [110.0, 100.0]})\n")
+        book = self.book(self.CURRENT)
+        uid = self.uids(book)["Demo Card"]
+        self.add_importer(book, "B", src, uid)
+        r = self.preview(book, self.first_importer(book), ("a.csv", b"x"), opening_balances=json.dumps({uid: 100}))
+        rows = r.json()["accounts"][0]["rows"]
+        self.assertEqual([e["amount"] for e in rows], [10.0, -10.0])
+
+    def test_range_and_opening_balance_validation(self):
+        book, uid, importer, upload = self.card_book()
+        for call in (self.preview, self.confirm):
+            r = call(book, importer, upload, start="2026-08-20", end="2026-08-01")
+            self.assertEqual(r.status_code, 422, r.text)
+            self.assertIn("End must be on or after start.", r.text)
+            r = call(book, importer, upload, opening_balances='{"%s": NaN}' % uid)
+            self.assertEqual(r.status_code, 422, r.text)
+            self.assertEqual(r.json()["detail"][0]["loc"], ["body", "opening_balances"])
+
+    def test_history_lists_the_import_file_name(self):
+        book, uid, importer, upload = self.card_book()
+        self.confirm(book, importer, upload, opening_balances=json.dumps({uid: 0}))
+        updates = self.client.get(f"/api/books/{book}/updates").json()
+        self.assertEqual([u["file_name"] for u in updates if u["kind"] == "import"], ["card.xlsx"])
+
 
 if __name__ == "__main__":
     unittest.main()

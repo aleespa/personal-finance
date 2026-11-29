@@ -49,7 +49,7 @@ class TestRange(unittest.TestCase):
     def test_given_range_must_contain_rows(self):
         p = plan(rows(blocks=[COVER]), NEW + [entry((11, 29), amount=1.0)],
                  date(2026, 8, 1), date(2026, 11, 28), {UID: 0.0})
-        self.assertEqual(p.errors, ["Acct: row(s) 4 are outside 01/08/2026–28/11/2026."])
+        self.assertEqual(p.errors, ["Acct: the account's row(s) 4 are outside 01/08/2026–28/11/2026."])
         self.assertIsNone(p.change)
 
     def test_replaces_entries_in_range(self):
@@ -76,14 +76,14 @@ class TestBalances(unittest.TestCase):
         self.assertEqual(p.errors, [])
         bad = ok + [entry((8, 3), 15.0, 1.0), entry((8, 4), 16.004, 1.0)]
         p = plan(rows(blocks=[COVER]), bad)
-        self.assertEqual(p.errors, ["Acct: the balance in row(s) 3 doesn't follow from the previous balance and the amount."])
+        self.assertEqual(p.errors, ["Acct: the balance in the account's row(s) 3 doesn't follow from the previous balance and the amount."])
         bad = ok + [entry((8, 4), 20.0, 5.006)]
         self.assertEqual(len(plan(rows(blocks=[COVER]), bad).errors), 1)
 
     def test_partial_balance_column_is_an_error(self):
         es = [entry((8, 1), 10.0, 10.0), entry((8, 2), NAN, 5.0), entry((8, 3), NAN, 1.0)]
         p = plan(rows(blocks=[COVER]), es)
-        self.assertEqual(p.errors, ["Acct: Balance is blank in row(s) 2, 3."])
+        self.assertEqual(p.errors, ["Acct: Balance is blank in the account's row(s) 2, 3."])
         self.assertIsNone(p.change)
 
     def test_computed_balance_from_opening(self):
@@ -121,7 +121,7 @@ class TestClosedAndTickers(unittest.TestCase):
     def test_rows_after_closed_date_rejected(self):
         r = rows(blocks=[COVER], accounts=[account(closed=date(2026, 8, 10))])
         p = plan(r, NEW, opening={UID: 0.0})
-        self.assertEqual(p.errors, ["Acct: row(s) 3 are after the account's closed date (10/08/2026)."])
+        self.assertEqual(p.errors, ["Acct: the account's row(s) 3 are after the account's closed date (10/08/2026)."])
 
     def test_missing_tickers_listed(self):
         inv = account(type="Investment")
