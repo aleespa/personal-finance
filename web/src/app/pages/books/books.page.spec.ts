@@ -122,6 +122,12 @@ describe('BooksPage', () => {
       return { fixture, element, input };
     }
 
+    it('is a compact Material field', async () => {
+      const { input } = await startRename();
+      expect(input.classList).toContain('mat-mdc-input-element');
+      expect(input.closest('mat-form-field')).toBeTruthy();
+    });
+
     it('focuses the input', async () => {
       const { input } = await startRename();
       expect(document.activeElement).toBe(input);

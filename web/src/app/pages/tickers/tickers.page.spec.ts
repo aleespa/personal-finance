@@ -67,6 +67,14 @@ describe('TickersPage', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  it('edits tickers in compact Material fields', async () => {
+    const fixture = await setup();
+    const field = input(fixture, 0);
+    expect(field.classList).toContain('mat-mdc-input-element');
+    expect(field.closest('mat-form-field')).toBeTruthy();
+    expect(field.getAttribute('aria-label')).toContain('Yahoo ticker for');
+  });
+
   it('shows the page header with its subtitle', async () => {
     const fixture = await setup();
     const header = el(fixture).querySelector('header.page-header');

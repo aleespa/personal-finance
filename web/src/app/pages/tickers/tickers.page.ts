@@ -9,7 +9,9 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute } from '@angular/router';
@@ -23,7 +25,14 @@ import { sortRows } from '../../shared/table-sort';
 
 @Component({
   selector: 'app-tickers-page',
-  imports: [MatButtonModule, MatIconModule, MatSortModule, MatTableModule],
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSortModule,
+    MatTableModule,
+  ],
   templateUrl: './tickers.page.html',
   styleUrl: './tickers.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

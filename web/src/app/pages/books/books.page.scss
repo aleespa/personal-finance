@@ -29,13 +29,8 @@
   white-space: nowrap;
 }
 
-.rename {
-  font: inherit;
-  color: var(--mat-sys-on-surface);
-  background: var(--mat-sys-surface);
-  border: 1px solid var(--mat-sys-outline);
-  border-radius: var(--mat-sys-corner-small);
-  padding: 4px 8px;
+.rename-field {
+  width: min(320px, 100%);
 }
 
 .visually-hidden {

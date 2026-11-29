@@ -43,13 +43,17 @@
           <ng-container matColumnDef="ticker">
             <th mat-header-cell *matHeaderCellDef>Yahoo ticker</th>
             <td mat-cell *matCellDef="let row">
-              <input
-                class="ticker"
-                type="text"
-                [attr.aria-label]="'Yahoo ticker for ' + row.isin"
-                [value]="value(row)"
-                (input)="edit(row, $any($event.target).value)"
-              />
+              <mat-form-field appearance="outline" class="compact-field" subscriptSizing="dynamic">
+                <input
+                  matInput
+                  class="ticker"
+                  type="text"
+                  autocomplete="off"
+                  [attr.aria-label]="'Yahoo ticker for ' + row.isin"
+                  [value]="value(row)"
+                  (input)="edit(row, $any($event.target).value)"
+                />
+              </mat-form-field>
               @if (missing(row)) {
                 <span class="warning">
                   <mat-icon>warning</mat-icon>Prices will fall back to the cost basis.
