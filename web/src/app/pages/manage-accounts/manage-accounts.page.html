@@ -21,94 +21,141 @@
       <p class="empty">No accounts yet.</p>
     } @else {
       <div class="table-scroll">
-<table class="data-table">
-        <thead>
-          <tr>
-            <th>Account id</th>
-            <th>Bank</th>
-            <th>Type</th>
-            <th>Currency</th>
-            <th>Status</th>
-            <th class="num">Entries</th>
-            <th>Covered to</th>
-            <th>Gaps</th>
-            <th><span class="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (
-            account of data.accounts;
-            track account.uid;
-            let i = $index;
-            let first = $first;
-            let last = $last
-          ) {
-            <tr class="account-row">
-              <td class="id nowrap">{{ account.account_id }}</td>
-              <td>{{ account.bank }}</td>
-              <td>{{ account.type }}</td>
-              <td>{{ account.currency }}</td>
-              <td class="status">{{ status(account) }}</td>
-              <td class="num">{{ account.entries }}</td>
-              <td class="covered nowrap">{{ dmy(account.covered_through) }}</td>
-              <td class="gaps">{{ gaps(account) }}</td>
-              <td class="actions">
-                @if (!first) {
-                  <button matIconButton class="up" aria-label="Move up" (click)="move(i, -1)">
-                    <mat-icon>arrow_upward</mat-icon>
-                  </button>
-                }
-                @if (!last) {
-                  <button matIconButton class="down" aria-label="Move down" (click)="move(i, 1)">
-                    <mat-icon>arrow_downward</mat-icon>
-                  </button>
-                }
-                <a
-                  matIconButton
-                  class="entries"
-                  aria-label="Edit entries"
-                  [routerLink]="['/books', bookId, 'manage', 'accounts', account.uid, 'entries']"
-                >
-                  <mat-icon>list</mat-icon>
-                </a>
-                <button
-                  matIconButton
-                  class="declare"
-                  aria-label="Declare coverage"
-                  (click)="declare(account)"
-                >
-                  <mat-icon>event_available</mat-icon>
-                </button>
-                @if (account.assumed) {
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="handle-col"><span class="visually-hidden">Reorder</span></th>
+              <th>Account id</th>
+              <th>Bank</th>
+              <th>Type</th>
+              <th>Currency</th>
+              <th>Status</th>
+              <th class="num">Entries</th>
+              <th>Covered to</th>
+              <th>Gaps</th>
+              <th><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody cdkDropList cdkDropListLockAxis="y" (cdkDropListDropped)="drop($event)">
+            @for (
+              account of data.accounts;
+              track account.uid;
+              let i = $index;
+              let first = $first;
+              let last = $last
+            ) {
+              <tr class="account-row" cdkDrag>
+                <td class="handle">
                   <button
                     matIconButton
-                    class="confirm-coverage"
-                    aria-label="Confirm coverage"
-                    (click)="confirmCoverage(account)"
+                    type="button"
+                    class="drag-handle"
+                    cdkDragHandle
+                    aria-label="Drag to reorder"
+                    matTooltip="Drag to reorder"
                   >
-                    <mat-icon>verified</mat-icon>
+                    <mat-icon>drag_indicator</mat-icon>
                   </button>
-                }
-                <button matIconButton class="edit" aria-label="Edit" (click)="edit(account)">
-                  <mat-icon>edit</mat-icon>
-                </button>
-                <button
-                  matIconButton
-                  class="toggle-closed"
-                  [attr.aria-label]="account.closed ? 'Reopen' : 'Close'"
-                  (click)="toggleClosed(account)"
-                >
-                  <mat-icon>{{ account.closed ? 'lock_open' : 'lock' }}</mat-icon>
-                </button>
-                <button matIconButton class="delete" aria-label="Delete" (click)="remove(account)">
-                  <mat-icon>delete</mat-icon>
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-</div>
+                </td>
+                <td class="id nowrap">{{ account.account_id }}</td>
+                <td>{{ account.bank }}</td>
+                <td>{{ account.type }}</td>
+                <td>{{ account.currency }}</td>
+                <td class="status">
+                  <span
+                    class="status-badge"
+                    [class.closed]="account.closed"
+                    [matTooltip]="account.closed ? closedDetail(account) : ''"
+                    >{{ account.closed ? 'Closed' : 'Active' }}</span
+                  >
+                </td>
+                <td class="num">{{ account.entries | number: '1.0-0' }}</td>
+                <td class="covered nowrap">{{ dmy(account.covered_through) }}</td>
+                <td class="gaps">
+                  @if (account.gaps) {
+                    <span class="gaps-count" [matTooltip]="account.gap_days + ' days uncovered'">
+                      <mat-icon aria-hidden="true">warning</mat-icon>{{ account.gaps }}
+                    </span>
+                  } @else {
+                    <span class="none" aria-label="No gaps">—</span>
+                  }
+                </td>
+                <td class="actions">
+                  <a
+                    matIconButton
+                    class="entries"
+                    aria-label="Edit entries"
+                    matTooltip="Edit entries"
+                    [routerLink]="['/books', bookId, 'manage', 'accounts', account.uid, 'entries']"
+                  >
+                    <mat-icon>list</mat-icon>
+                  </a>
+                  <button
+                    matIconButton
+                    class="declare"
+                    aria-label="Declare coverage"
+                    matTooltip="Declare coverage"
+                    (click)="declare(account)"
+                  >
+                    <mat-icon>event_available</mat-icon>
+                  </button>
+                  @if (account.assumed) {
+                    <button
+                      matIconButton
+                      class="confirm-coverage"
+                      aria-label="Confirm coverage"
+                      matTooltip="Confirm coverage"
+                      (click)="confirmCoverage(account)"
+                    >
+                      <mat-icon>verified</mat-icon>
+                    </button>
+                  }
+                  <button
+                    matIconButton
+                    class="edit"
+                    aria-label="Edit account"
+                    matTooltip="Edit account"
+                    (click)="edit(account)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                  <button
+                    matIconButton
+                    class="more"
+                    aria-label="More actions"
+                    matTooltip="More actions"
+                    [matMenuTriggerFor]="menu"
+                  >
+                    <mat-icon>more_vert</mat-icon>
+                  </button>
+                  <mat-menu #menu="matMenu">
+                    @if (!first) {
+                      <button mat-menu-item class="move-up" (click)="move(i, -1)">
+                        <mat-icon>arrow_upward</mat-icon>
+                        <span>Move up</span>
+                      </button>
+                    }
+                    @if (!last) {
+                      <button mat-menu-item class="move-down" (click)="move(i, 1)">
+                        <mat-icon>arrow_downward</mat-icon>
+                        <span>Move down</span>
+                      </button>
+                    }
+                    <button mat-menu-item class="toggle-closed" (click)="toggleClosed(account)">
+                      <mat-icon>{{ account.closed ? 'lock_open' : 'lock' }}</mat-icon>
+                      <span>{{ account.closed ? 'Reopen account' : 'Close account' }}</span>
+                    </button>
+                    <button mat-menu-item class="delete" (click)="remove(account)">
+                      <mat-icon>delete</mat-icon>
+                      <span>Delete account</span>
+                    </button>
+                  </mat-menu>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     }
   }
 </section>

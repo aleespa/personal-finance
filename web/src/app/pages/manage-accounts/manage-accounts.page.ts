@@ -1,8 +1,12 @@
+import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
+import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 
@@ -23,7 +27,15 @@ import {
 
 @Component({
   selector: 'app-manage-accounts-page',
-  imports: [MatButtonModule, MatIconModule, RouterLink],
+  imports: [
+    DecimalPipe,
+    DragDropModule,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    MatTooltipModule,
+    RouterLink,
+  ],
   templateUrl: './manage-accounts.page.html',
   styleUrl: './manage-accounts.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,19 +76,14 @@ export class ManageAccountsPage {
     this.saved();
   }
 
-  protected status(account: AccountListItem): string {
-    if (!account.closed) {
-      return 'Active';
-    }
-    return account.closed_date ? `Closed ${account.closed_date}` : 'Closed (at last entry)';
+  protected closedDetail(account: AccountListItem): string {
+    return account.closed_date
+      ? `Closed on ${formatDmy(account.closed_date)}`
+      : 'Closed at last entry';
   }
 
   protected dmy(value: string | null): string {
     return value ? formatDmy(value) : '—';
-  }
-
-  protected gaps(account: AccountListItem): string {
-    return account.gaps ? `${account.gaps} (${account.gap_days} days)` : '0';
   }
 
   protected declare(account: AccountListItem): void {
@@ -188,8 +195,19 @@ export class ManageAccountsPage {
   }
 
   protected move(index: number, offset: -1 | 1): void {
+    this.moveTo(index, index + offset);
+  }
+
+  /** Drag and drop: saves the new order unless the row stayed where it was. */
+  protected drop(event: Pick<CdkDragDrop<unknown>, 'previousIndex' | 'currentIndex'>): void {
+    if (event.previousIndex !== event.currentIndex) {
+      this.moveTo(event.previousIndex, event.currentIndex);
+    }
+  }
+
+  private moveTo(from: number, to: number): void {
     const uids = (this.list()?.accounts ?? []).map((a) => a.uid);
-    [uids[index], uids[index + offset]] = [uids[index + offset], uids[index]];
+    moveItemInArray(uids, from, to);
     this.write(this.api.reorderAccounts(this.bookId, this.base, uids), 'Could not reorder.');
   }
 

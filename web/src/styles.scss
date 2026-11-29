@@ -110,3 +110,26 @@ body {
   outline: 2px solid var(--mat-sys-primary);
   outline-offset: 2px;
 }
+
+/* Drag and drop of table rows (the preview lives outside the component). */
+.cdk-drag-preview {
+  display: table;
+  background: var(--mat-sys-surface-container-high);
+  box-shadow: var(--mat-sys-level3);
+  color: var(--mat-sys-on-surface);
+}
+
+.cdk-drag-placeholder {
+  background: var(--mat-sys-surface-container-highest);
+  opacity: 0.6;
+}
+
+.cdk-drag-animating {
+  transition: transform 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdk-drag-animating {
+    transition: none;
+  }
+}

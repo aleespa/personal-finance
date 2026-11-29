@@ -4,7 +4,9 @@ import {
   TestRequest,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
@@ -95,7 +97,23 @@ describe('ManageAccountsPage', () => {
     http.expectOne('/api/books/a/accounts').flush(LIST);
     await fixture.whenStable();
     fixture.detectChanges();
+    currentFixture = fixture;
     return fixture;
+  }
+
+  let currentFixture: ComponentFixture<ManageAccountsPage>;
+  async function openMenu(fixture: ComponentFixture<ManageAccountsPage>, row: number) {
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row');
+    (rows[row].querySelector('button.more') as HTMLButtonElement).click();
+    await settle(fixture);
+  }
+  const menuItem = (cls: string) =>
+    overlay().querySelector(`button.${cls}`) as HTMLButtonElement | null;
+  function tooltipOf(el: Element): string | undefined {
+    const de = currentFixture.debugElement
+      .queryAll(By.directive(MatTooltip))
+      .find((d) => d.nativeElement === el);
+    return de?.injector.get(MatTooltip).message;
   }
 
   async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }) {
@@ -115,11 +133,97 @@ describe('ManageAccountsPage', () => {
     ]);
     expect(rows.map((r) => r.querySelector('.status')?.textContent?.trim())).toEqual([
       'Active',
-      'Closed (at last entry)',
-      'Closed 2025-06-30',
+      'Closed',
+      'Closed',
     ]);
-    expect(rows[0].querySelector('.up')).toBeNull();
-    expect(rows[2].querySelector('.down')).toBeNull();
+  });
+
+  it('status is a badge, with the closed detail as a tooltip', async () => {
+    const fixture = await setup();
+    const badges = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row .status-badge'),
+    );
+    expect(badges.map((b) => b.textContent?.trim())).toEqual(['Active', 'Closed', 'Closed']);
+    expect(tooltipOf(badges[0])).toBeFalsy();
+    expect(tooltipOf(badges[1])).toBe('Closed at last entry');
+    expect(tooltipOf(badges[2])).toBe('Closed on 30/06/2025');
+  });
+
+  it('rows have a drag handle', async () => {
+    const fixture = await setup();
+    const handles = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      'tr.account-row button.drag-handle',
+    );
+    expect(handles.length).toBe(3);
+    expect(handles[0].getAttribute('aria-label')).toBe('Drag to reorder');
+  });
+
+  it('drop reorders', async () => {
+    const fixture = await setup();
+    (fixture.componentInstance as unknown as { drop(e: object): void }).drop({
+      previousIndex: 0,
+      currentIndex: 2,
+    });
+    const request = http.expectOne('/api/books/a/accounts/order');
+    expect(request.request.body).toEqual({ base_update: 4, account_uids: ['u2', 'u3', 'u1'] });
+    request.flush({ seq: 5 });
+    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
+    http.expectOne('/api/books/a/accounts').flush(LIST);
+  });
+
+  it('drop onto the same place saves nothing', async () => {
+    const fixture = await setup();
+    (fixture.componentInstance as unknown as { drop(e: object): void }).drop({
+      previousIndex: 1,
+      currentIndex: 1,
+    });
+    http.expectNone('/api/books/a/accounts/order');
+  });
+
+  it('reorders from the menu', async () => {
+    const fixture = await setup();
+    await openMenu(fixture, 0);
+    expect(menuItem('move-up')).toBeNull();
+    menuItem('move-down')!.click();
+    const request = http.expectOne('/api/books/a/accounts/order');
+    expect(request.request.body).toEqual({ base_update: 4, account_uids: ['u2', 'u1', 'u3'] });
+  });
+
+  it('hides Move down on the last row', async () => {
+    const fixture = await setup();
+    await openMenu(fixture, 2);
+    expect(menuItem('move-down')).toBeNull();
+    expect(menuItem('move-up')).not.toBeNull();
+  });
+
+  it('icon buttons have tooltips equal to their labels', async () => {
+    const fixture = await setup();
+    const row = (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row')[1];
+    const expected: Record<string, string> = {
+      entries: 'Edit entries',
+      declare: 'Declare coverage',
+      'confirm-coverage': 'Confirm coverage',
+      edit: 'Edit account',
+      more: 'More actions',
+    };
+    for (const [cls, label] of Object.entries(expected)) {
+      const el = row.querySelector(`.${cls}`) as Element;
+      expect(el.getAttribute('aria-label')).toBe(label);
+      expect(tooltipOf(el)).toBe(label);
+    }
+  });
+
+  it('menu holds Close and Delete', async () => {
+    const fixture = await setup();
+    await openMenu(fixture, 0);
+    expect(menuItem('toggle-closed')?.textContent).toContain('Close account');
+    expect(menuItem('delete')?.textContent).toContain('Delete account');
+  });
+
+  it('shows Reopen account for a closed account', async () => {
+    const fixture = await setup();
+    await openMenu(fixture, 1);
+    expect(menuItem('toggle-closed')?.textContent).toContain('Reopen account');
   });
 
   it('shows Covered to and Gaps columns', async () => {
@@ -133,10 +237,25 @@ describe('ManageAccountsPage', () => {
       '—',
     ]);
     expect(rows.map((r) => r.querySelector('.gaps')?.textContent?.trim())).toEqual([
-      '0',
-      '2 (40 days)',
-      '0',
+      '—',
+      'warning2',
+      '—',
     ]);
+    const cells = (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row .gaps');
+    expect(cells[0].querySelector('[aria-label="No gaps"]')).not.toBeNull();
+    expect(cells[0].querySelector('mat-icon')).toBeNull();
+    expect(cells[1].querySelector('mat-icon')?.textContent?.trim()).toBe('warning');
+  });
+
+  it('groups thousands in the entries count', async () => {
+    const fixture = TestBed.createComponent(ManageAccountsPage);
+    fixture.detectChanges();
+    http
+      .expectOne('/api/books/a/accounts')
+      .flush({ base_update: 1, accounts: [item({ entries: 12345 })] });
+    await settle(fixture);
+    const cell = (fixture.nativeElement as HTMLElement).querySelector('tr.account-row td.num');
+    expect(cell?.textContent?.trim()).toBe('12,345');
   });
 
   it('declares coverage, confirms a replacement, then resends with confirm and reloads', async () => {
@@ -249,8 +368,13 @@ describe('ManageAccountsPage', () => {
         .find((b) => b.textContent?.trim() === 'Cancel')
         ?.click();
 
-    for (const opener of ['button.add', 'button.toggle-closed']) {
-      (fixture.nativeElement.querySelector(opener) as HTMLButtonElement).click();
+    for (const opener of ['add', 'toggle-closed']) {
+      if (opener === 'add') {
+        (fixture.nativeElement.querySelector('button.add') as HTMLButtonElement).click();
+      } else {
+        await openMenu(fixture, 0);
+        menuItem('toggle-closed')!.click();
+      }
       await settle(fixture);
       expect(overlay().querySelector('mat-dialog-container')).not.toBeNull();
       escape();
@@ -281,7 +405,8 @@ describe('ManageAccountsPage', () => {
 
   it('asks twice to delete an account with entries, then deletes them too', async () => {
     const fixture = await setup();
-    (fixture.nativeElement.querySelector('button.delete') as HTMLButtonElement).click();
+    await openMenu(fixture, 0);
+    menuItem('delete')!.click();
     await settle(fixture);
     (overlay().querySelector('button.confirm') as HTMLButtonElement).click();
 
@@ -312,7 +437,8 @@ describe('ManageAccountsPage', () => {
 
   it('shows a Reload button on a stale conflict and reloads', async () => {
     const fixture = await setup();
-    (fixture.nativeElement.querySelector('button.down') as HTMLButtonElement).click();
+    await openMenu(fixture, 0);
+    menuItem('move-down')!.click();
     const request = http.expectOne('/api/books/a/accounts/order');
     expect(request.request.body).toEqual({ base_update: 4, account_uids: ['u2', 'u1', 'u3'] });
     request.flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
@@ -327,7 +453,8 @@ describe('ManageAccountsPage', () => {
   it('reloads the list when the latest version cannot be built', async () => {
     realBooks = true;
     const fixture = await setup();
-    (fixture.nativeElement.querySelector('button.down') as HTMLButtonElement).click();
+    await openMenu(fixture, 0);
+    menuItem('move-down')!.click();
     http
       .expectOne('/api/books/a/accounts/order')
       .flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
@@ -348,7 +475,8 @@ describe('ManageAccountsPage', () => {
     await settle(fixture);
     expect(TestBed.inject(BookService).loadError()).toBe('No account has entries yet.');
 
-    (fixture.nativeElement.querySelector('button.down') as HTMLButtonElement).click();
+    await openMenu(fixture, 0);
+    menuItem('move-down')!.click();
     const next = http.expectOne('/api/books/a/accounts/order');
     expect(next.request.body.base_update).toBe(7);
     next.flush({ detail: STALE_MESSAGE }, { status: 409, statusText: 'Conflict' });
