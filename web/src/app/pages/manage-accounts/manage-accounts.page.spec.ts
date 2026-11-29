@@ -545,4 +545,41 @@ describe('ManageAccountsPage', () => {
     expect(closed.type).toBe('text');
     expect(closed.closest('mat-form-field')?.querySelector('mat-datepicker-toggle')).toBeTruthy();
   });
+
+  it('flags an unreadable date in the coverage and closed-date dialogs and blocks saving', async () => {
+    const fixture = await setup();
+    const bad = async (name: string) => {
+      const input = overlay().querySelector(`[name="${name}"]`) as HTMLInputElement;
+      input.value = 'soon';
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
+      await settle(fixture);
+      expect(overlay().querySelector('mat-error')?.textContent).toContain(
+        'Enter a date as dd/mm/yyyy.',
+      );
+    };
+    (
+      fixture.nativeElement.querySelector('tr.account-row button.declare') as HTMLButtonElement
+    ).click();
+    await settle(fixture);
+    const ok = (name: string, v: string) => {
+      const input = overlay().querySelector(`[name="${name}"]`) as HTMLInputElement;
+      input.value = v;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
+    };
+    ok('start', '01/01/2025');
+    ok('end', '01/02/2025');
+    await settle(fixture);
+    expect((overlay().querySelector('button.save') as HTMLButtonElement).disabled).toBe(false);
+    await bad('end');
+    expect((overlay().querySelector('button.save') as HTMLButtonElement).disabled).toBe(true);
+    (overlay().querySelector('button[mat-dialog-close]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(overlay().querySelector('mat-dialog-container')).toBeNull());
+    await openMenu(fixture, 0);
+    menuItem('toggle-closed')!.click();
+    await settle(fixture);
+    await bad('closed_date');
+    expect((overlay().querySelector('button.confirm') as HTMLButtonElement).disabled).toBe(true);
+  });
 });

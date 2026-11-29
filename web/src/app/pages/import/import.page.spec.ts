@@ -512,4 +512,25 @@ describe('ImportPage', () => {
     expect(q(fixture, 'table.rows.mat-mdc-table')).not.toBeNull();
     expect(q(fixture, 'table.rows.data-table')).toBeNull();
   });
+
+  it('flags a typed date that is not a date, keeps the range and blocks Confirm', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    const input = q<HTMLInputElement>(fixture, 'input.start');
+    input.value = 'tomorrow';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 450));
+    await settle(fixture);
+    http.expectNone('/api/books/a/imports/preview');
+    expect(q(fixture, 'mat-error').textContent).toContain('Enter a date as dd/mm/yyyy.');
+    expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(true);
+    input.value = '03/01/2026';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 450));
+    http.expectOne('/api/books/a/imports/preview').flush(preview({ start: '2026-01-03' }));
+    await settle(fixture);
+    expect(el(fixture).querySelector('mat-error')).toBeNull();
+  });
 });

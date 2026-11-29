@@ -6,7 +6,7 @@ import {
   inject,
   linkedSignal,
 } from '@angular/core';
-import { provideNativeDateAdapter } from '@angular/material/core';
+import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -35,7 +35,7 @@ type Row = BalancesTable['rows'][number];
     MatProgressBarModule,
     MatSelectModule,
   ],
-  providers: [provideNativeDateAdapter()],
+  providers: [provideDayFirstDateAdapter()],
   templateUrl: './transactions.page.html',
   styleUrl: './transactions.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

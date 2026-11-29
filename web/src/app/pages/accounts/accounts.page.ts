@@ -112,6 +112,6 @@ export class AccountsPage {
   protected readonly flagText = {
     gaps: 'Has gaps',
     behind: 'Behind',
-    gaps_behind: 'Has gaps · Behind',
+    gaps_behind: 'Has gaps, behind',
   } as const;
 }

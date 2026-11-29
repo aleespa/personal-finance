@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -40,6 +41,7 @@ const TRADE_COLUMNS = ['date', 'description', 'type', 'isin', 'shares', 'price',
   selector: 'app-import-page',
   imports: [
     DatePipe,
+    DateTextCheck,
     DecimalPipe,
     MatButtonModule,
     MatCardModule,
@@ -71,6 +73,8 @@ export class ImportPage {
   protected readonly file = signal<File | null>(null);
   protected readonly start = signal('');
   protected readonly end = signal('');
+  protected readonly startBad = signal(false);
+  protected readonly endBad = signal(false);
   protected readonly openings = signal<Record<string, string>>({});
   protected readonly tickers = signal<Record<string, string>>({});
 
@@ -111,6 +115,8 @@ export class ImportPage {
       !this.previewing() &&
       !this.pending() &&
       !this.confirming() &&
+      !this.startBad() &&
+      !this.endBad() &&
       this.errors().length === 0 &&
       result.accounts.length > 0 &&
       !result.accounts.some((a) => a.needs_opening_balance)
@@ -218,10 +224,16 @@ export class ImportPage {
   protected readonly endDate = computed(() => (this.end() ? parseIsoDate(this.end()) : null));
 
   protected setStartDate(date: Date | null): void {
+    if (date === null && this.startBad()) {
+      return; // unreadable text: keep the last range and wait for a fix
+    }
     this.setStart(date ? toIsoDate(date) : '');
   }
 
   protected setEndDate(date: Date | null): void {
+    if (date === null && this.endBad()) {
+      return;
+    }
     this.setEnd(date ? toIsoDate(date) : '');
   }
 

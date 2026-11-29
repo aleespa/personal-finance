@@ -10,7 +10,7 @@
       }
     </h1>
     @if (data(); as d) {
-      <p class="account">{{ d.account.bank }} · {{ d.account.type }} · {{ d.account.currency }}</p>
+      <p class="account">{{ d.account.bank }}, {{ d.account.type }}, {{ d.account.currency }}</p>
     }
   </header>
 
@@ -34,13 +34,16 @@
           <input
             matInput
             name="covered_from"
+            pfDateText
+            (invalidChange)="fromBad.set($event)"
             placeholder="dd/mm/yyyy"
             [matDatepicker]="fromPicker"
             [value]="asDate(coveredFrom())"
-            (dateChange)="coveredFrom.set(iso($event.value))"
+            (dateChange)="setCoveredFrom($event.value)"
           />
           <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
           <mat-datepicker #fromPicker />
+          <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
         </mat-form-field>
         @for (message of coverageErrors()['covered_from'] ?? []; track message) {
           <span class="field-error covered-from-error">{{ message }}</span>
@@ -51,13 +54,16 @@
         <input
           matInput
           name="covered_to"
+          pfDateText
+          (invalidChange)="toBad.set($event)"
           placeholder="dd/mm/yyyy"
           [matDatepicker]="toPicker"
           [value]="asDate(coveredTo())"
-          (dateChange)="coveredTo.set(iso($event.value))"
+          (dateChange)="setCoveredTo($event.value)"
         />
         <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
         <mat-datepicker #toPicker />
+        <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
       </mat-form-field>
       <span class="hint">Leave empty to cover up to the latest entry.</span>
       @for (message of coverageErrors()['covered_to'] ?? []; track message) {
@@ -134,7 +140,7 @@
         matButton="filled"
         type="button"
         class="save"
-        [disabled]="saving() || !hasUnsavedChanges()"
+        [disabled]="saving() || !hasUnsavedChanges() || fromBad() || toBad()"
         (click)="save()"
       >
         Save

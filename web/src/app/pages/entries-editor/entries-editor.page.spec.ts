@@ -194,7 +194,7 @@ describe('EntriesEditorPage', () => {
   it('shows the coverage line, with gaps', async () => {
     const { element } = await setup();
     expect(element.querySelector('.coverage')?.textContent?.trim()).toBe(
-      'Covered 01/01/2025 – 01/03/2025 · 1 block',
+      'Covered 01/01/2025 – 01/03/2025, 1 block',
     );
     const gappy = await setup2({
       ...ENTRIES,
@@ -206,7 +206,7 @@ describe('EntriesEditorPage', () => {
       covered_through: '2025-03-05',
     });
     expect(gappy.element.querySelector('.coverage')?.textContent?.trim()).toBe(
-      'Covered 01/01/2025 – 05/03/2025 · 3 blocks · 1 gap',
+      'Covered 01/01/2025 – 05/03/2025, 3 blocks, 1 gap',
     );
   });
 
@@ -425,7 +425,7 @@ describe('EntriesEditorPage', () => {
     expect(cell(shown[1], 'date')?.classList).toContain('cell-error');
     expect(cell(shown[0], 'date')?.classList).not.toContain('cell-error');
     const errors = element.querySelector('.errors')?.textContent;
-    expect(errors).toContain('1 Mar 2025 · Date: Dates must not go backwards.');
+    expect(errors).toContain('1 Mar 2025, Date: Dates must not go backwards.');
     expect(element.querySelector('.form-error')?.textContent).toContain(
       'Something about the whole save.',
     );
@@ -629,6 +629,18 @@ describe('EntriesEditorPage', () => {
     await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
     await vi.waitFor(() => http.expectOne(URL).flush(BROKER));
     await settle(fixture);
+    expect(editor.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('flags an unreadable Covered to date and blocks Save', async () => {
+    const { fixture, editor, element } = await setup();
+    const input = element.querySelector('input[name="covered_to"]') as HTMLInputElement;
+    input.value = '99/99/2025';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(element.querySelector('mat-error')?.textContent).toContain('Enter a date as dd/mm/yyyy.');
+    expect((element.querySelector('button.save') as HTMLButtonElement).disabled).toBe(true);
     expect(editor.hasUnsavedChanges()).toBe(false);
   });
 });

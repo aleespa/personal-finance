@@ -55,6 +55,8 @@
             <input
               matInput
               class="start"
+              pfDateText
+              (invalidChange)="startBad.set($event)"
               placeholder="dd/mm/yyyy"
               [matDatepicker]="startPicker"
               [value]="startDate()"
@@ -62,12 +64,15 @@
                           />
             <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
             <mat-datepicker #startPicker />
+            <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>To</mat-label>
             <input
               matInput
               class="end"
+              pfDateText
+              (invalidChange)="endBad.set($event)"
               placeholder="dd/mm/yyyy"
               [matDatepicker]="endPicker"
               [value]="endDate()"
@@ -75,6 +80,7 @@
                           />
             <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
             <mat-datepicker #endPicker />
+            <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
           </mat-form-field>
         </div>
       }

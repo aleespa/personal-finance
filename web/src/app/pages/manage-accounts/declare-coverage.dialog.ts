@@ -15,6 +15,7 @@ import { ApiService } from '../../core/api.service';
 import { FieldError, STALE_MESSAGE } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
+import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
 
@@ -29,6 +30,7 @@ export interface DeclareCoverageData {
 @Component({
   selector: 'app-declare-coverage-dialog',
   imports: [
+    DateTextCheck,
     MatButtonModule,
     MatDatepickerModule,
     MatDialogModule,
@@ -38,7 +40,7 @@ export interface DeclareCoverageData {
   providers: [provideDayFirstDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>Declare coverage · {{ data.accountId }}</h2>
+    <h2 mat-dialog-title>Declare coverage for {{ data.accountId }}</h2>
     <mat-dialog-content class="form">
       @if (stale()) {
         <p class="error stale" role="alert">
@@ -56,13 +58,16 @@ export interface DeclareCoverageData {
         <input
           matInput
           name="start"
+          pfDateText
+          (invalidChange)="startBad.set($event)"
           placeholder="dd/mm/yyyy"
           [matDatepicker]="startPicker"
           [value]="asDate(start())"
-          (dateChange)="start.set(iso($event.value))"
+          (dateChange)="startBad() && !$event.value ? null : start.set(iso($event.value))"
         />
         <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
         <mat-datepicker #startPicker />
+        <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
       </mat-form-field>
       @for (message of fieldErrors()['start'] ?? []; track message) {
         <p class="error field-error">{{ message }}</p>
@@ -72,13 +77,16 @@ export interface DeclareCoverageData {
         <input
           matInput
           name="end"
+          pfDateText
+          (invalidChange)="endBad.set($event)"
           placeholder="dd/mm/yyyy"
           [matDatepicker]="endPicker"
           [value]="asDate(end())"
-          (dateChange)="end.set(iso($event.value))"
+          (dateChange)="endBad() && !$event.value ? null : end.set(iso($event.value))"
         />
         <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
         <mat-datepicker #endPicker />
+        <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
       </mat-form-field>
       @for (message of fieldErrors()['end'] ?? []; track message) {
         <p class="error field-error">{{ message }}</p>
@@ -90,7 +98,7 @@ export interface DeclareCoverageData {
         matButton="filled"
         type="button"
         class="save"
-        [disabled]="saving() || !start() || !end()"
+        [disabled]="saving() || !start() || !end() || startBad() || endBad()"
         (click)="save(false)"
       >
         Save
@@ -118,6 +126,8 @@ export class DeclareCoverageDialog {
 
   protected readonly start = signal('');
   protected readonly end = signal('');
+  protected readonly startBad = signal(false);
+  protected readonly endBad = signal(false);
   protected readonly saving = signal(false);
   protected readonly stale = signal<string | null>(null);
   private readonly errors = signal<FieldError[]>([]);

@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -149,6 +150,7 @@ function insertAt(rows: Row[], date: string): number {
   selector: 'app-entries-editor-page',
   imports: [
     AgGridAngular,
+    DateTextCheck,
     MatButtonModule,
     MatDatepickerModule,
     MatFormFieldModule,
@@ -192,6 +194,8 @@ export class EntriesEditorPage {
   private counter = 0;
   /** YYYY-MM-DD, or '' for "up to the latest entry". */
   protected readonly coveredTo = signal('');
+  protected readonly fromBad = signal(false);
+  protected readonly toBad = signal(false);
   protected readonly coveredFrom = signal('');
   /** Messages under the coverage inputs, by field. */
   protected readonly coverageErrors = signal<Record<string, string[]>>({});
@@ -215,8 +219,8 @@ export class EntriesEditorPage {
     }
     const n = sorted.length;
     return (
-      `Covered ${formatDmy(sorted[0].start)} – ${formatDmy(through)} · ${n} ${n === 1 ? 'block' : 'blocks'}` +
-      (gaps ? ` · ${gaps} ${gaps === 1 ? 'gap' : 'gaps'}` : '')
+      `Covered ${formatDmy(sorted[0].start)} – ${formatDmy(through)}, ${n} ${n === 1 ? 'block' : 'blocks'}` +
+      (gaps ? `, ${gaps} ${gaps === 1 ? 'gap' : 'gaps'}` : '')
     );
   });
 
@@ -349,7 +353,7 @@ export class EntriesEditorPage {
     this.view().flatMap((row) =>
       Object.entries(row.errors).flatMap(([column, messages]) =>
         messages.map((msg) => {
-          const where = column === 'row' ? '' : ` · ${LABELS[column] ?? column}`;
+          const where = column === 'row' ? '' : `, ${LABELS[column] ?? column}`;
           return `${formatIsoDate(day(row.date))}${where}: ${msg}`;
         }),
       ),
@@ -542,6 +546,19 @@ export class EntriesEditorPage {
   /** The picker's value for a stored YYYY-MM-DD string (a local date, never shifted). */
   protected asDate(value: string): Date | null {
     return value ? parseIsoDate(value) : null;
+  }
+
+  /** An unreadable typed date (null) keeps the last good value; saving waits for a fix. */
+  protected setCoveredFrom(date: Date | null): void {
+    if (date !== null || !this.fromBad()) {
+      this.coveredFrom.set(this.iso(date));
+    }
+  }
+
+  protected setCoveredTo(date: Date | null): void {
+    if (date !== null || !this.toBad()) {
+      this.coveredTo.set(this.iso(date));
+    }
   }
 
   protected iso(date: Date | null): string {

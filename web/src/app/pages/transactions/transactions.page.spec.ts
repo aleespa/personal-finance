@@ -59,4 +59,18 @@ describe('TransactionsPage', () => {
     http.expectNone((r) => r.url === '/api/books/abc/versions/1/balances');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Select at least one account.');
   });
+
+  it('reads a typed start date day first', () => {
+    const fixture = TestBed.createComponent(TransactionsPage);
+    TestBed.tick();
+    http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances').flush({ columns: ['date'], rows: [] });
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input[matStartDate]') as HTMLInputElement;
+    input.value = '05/02/2025';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    TestBed.tick();
+    const request = http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances');
+    expect(request.request.params.get('start')).toBe('2025-02-05');
+    request.flush({ columns: ['date'], rows: [] });
+  });
 });

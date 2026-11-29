@@ -175,7 +175,7 @@ describe('flagCell', () => {
   it.each([
     ['gaps', 'warningHas gaps'],
     ['behind', 'warningBehind'],
-    ['gaps_behind', 'warningHas gaps · Behind'],
+    ['gaps_behind', 'warningHas gaps, behind'],
   ] as const)('flags %s with an icon and text', (flag, text) => {
     const element = cell(account('A', { flag })) as HTMLElement;
     expect(element.textContent).toBe(text);

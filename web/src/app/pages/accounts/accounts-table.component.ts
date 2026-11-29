@@ -36,7 +36,7 @@ const gainLoss: CellClassRules<AccountStats> = {
   loss: (p) => typeof p.value === 'number' && p.value <= -0.5,
 };
 
-/** A value with the date it happened, e.g. "£340 · 12 Jan 2020". */
+/** A value with the date it happened, e.g. "£340 on 12 Jan 2020". */
 function dated(field: 'lowest' | 'highest' | 'largest_increase' | 'largest_decrease', signed = false): ColDef<AccountStats> {
   return {
     colId: field,
@@ -45,7 +45,7 @@ function dated(field: 'lowest' | 'highest' | 'largest_increase' | 'largest_decre
       const point: DatedValue | null | undefined = p.data?.[field];
       if (!point) return dash;
       const value = signed ? formatSignedGbp(point.value) : formatGbp(point.value);
-      return `${value} · ${formatIsoDate(point.date)}`;
+      return `${value} on ${formatIsoDate(point.date)}`;
     },
     type: 'rightAligned',
     cellClass: 'amount',
@@ -54,7 +54,7 @@ function dated(field: 'lowest' | 'highest' | 'largest_increase' | 'largest_decre
   };
 }
 
-const FLAG_TEXT = { gaps: 'Has gaps', behind: 'Behind', gaps_behind: 'Has gaps · Behind' } as const;
+const FLAG_TEXT = { gaps: 'Has gaps', behind: 'Behind', gaps_behind: 'Has gaps, behind' } as const;
 
 /** "N (D days)" for an account's gaps; just "0" when it has none. */
 export function gapsText(row: AccountStats): string {

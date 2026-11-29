@@ -17,6 +17,7 @@ import {
   STALE_MESSAGE,
 } from '../../core/models';
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
+import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
 
@@ -224,6 +225,7 @@ export interface CloseAccountResult {
 @Component({
   selector: 'app-close-account-dialog',
   imports: [
+    DateTextCheck,
     MatButtonModule,
     MatDatepickerModule,
     MatDialogModule,
@@ -245,20 +247,23 @@ export interface CloseAccountResult {
           <input
             matInput
             name="closed_date"
+            pfDateText
+            (invalidChange)="dateBad.set($event)"
             placeholder="dd/mm/yyyy"
             [matDatepicker]="picker"
             [value]="date() ? parse(date()) : null"
-            (dateChange)="date.set($event.value ? iso($event.value) : '')"
+            (dateChange)="dateBad() && !$event.value ? null : date.set($event.value ? iso($event.value) : '')"
           />
           <mat-datepicker-toggle matIconSuffix [for]="picker" />
           <mat-datepicker #picker />
+          <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
           <mat-hint>Leave blank to close at the last entry.</mat-hint>
         </mat-form-field>
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button matButton type="button" mat-dialog-close>Cancel</button>
-      <button matButton="filled" type="button" class="confirm" (click)="confirm()">
+      <button matButton="filled" type="button" class="confirm" [disabled]="dateBad()" (click)="confirm()">
         {{ data.account.closed ? 'Reopen' : 'Close account' }}
       </button>
     </mat-dialog-actions>
@@ -269,6 +274,7 @@ export class CloseAccountDialog {
   private readonly dialogRef =
     inject<MatDialogRef<CloseAccountDialog, CloseAccountResult>>(MatDialogRef);
   protected readonly date = signal('');
+  protected readonly dateBad = signal(false);
   protected readonly parse = parseIsoDate;
   protected readonly iso = toIsoDate;
 

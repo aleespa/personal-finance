@@ -28,13 +28,13 @@ export const routes: Routes = [
     path: 'books',
     pathMatch: 'full',
     canActivate: [leaveBookGuard],
-    title: 'Books · Personal Finance',
+    title: 'Books - Personal Finance',
     loadComponent: () => import('./pages/books/books.page').then((m) => m.BooksPage),
   },
   {
     path: 'books/new',
     canActivate: [leaveBookGuard],
-    title: 'New Book · Personal Finance',
+    title: 'New Book - Personal Finance',
     loadComponent: () => import('./pages/new-book/new-book.page').then((m) => m.NewBookPage),
   },
   {
@@ -44,25 +44,25 @@ export const routes: Routes = [
     children: [
       {
         path: 'overview',
-        title: 'Overview · Personal Finance',
+        title: 'Overview - Personal Finance',
         ...needsVersion,
         loadComponent: () => import('./pages/overview/overview.page').then((m) => m.OverviewPage),
       },
       {
         path: 'accounts',
-        title: 'Accounts · Personal Finance',
+        title: 'Accounts - Personal Finance',
         ...needsVersion,
         loadComponent: () => import('./pages/accounts/accounts.page').then((m) => m.AccountsPage),
       },
       {
         path: 'coverage',
-        title: 'Coverage · Personal Finance',
+        title: 'Coverage - Personal Finance',
         ...needsVersion,
         loadComponent: () => import('./pages/coverage/coverage.page').then((m) => m.CoveragePage),
       },
       {
         path: 'investments',
-        title: 'Investments · Personal Finance',
+        title: 'Investments - Personal Finance',
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
         resolve: {
           version: guardAsResolver(versionLoadedGuard),
@@ -73,26 +73,26 @@ export const routes: Routes = [
       },
       {
         path: 'transactions',
-        title: 'Transactions · Personal Finance',
+        title: 'Transactions - Personal Finance',
         ...needsVersion,
         loadComponent: () =>
           import('./pages/transactions/transactions.page').then((m) => m.TransactionsPage),
       },
       {
         path: 'history',
-        title: 'History · Personal Finance',
+        title: 'History - Personal Finance',
         loadComponent: () => import('./pages/history/history.page').then((m) => m.HistoryPage),
       },
       {
         path: 'manage/accounts',
-        title: 'Manage accounts · Personal Finance',
+        title: 'Manage accounts - Personal Finance',
         ...manage,
         loadComponent: () =>
           import('./pages/manage-accounts/manage-accounts.page').then((m) => m.ManageAccountsPage),
       },
       {
         path: 'manage/accounts/:uid/entries',
-        title: 'Edit entries · Personal Finance',
+        title: 'Edit entries - Personal Finance',
         ...manage,
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
@@ -100,14 +100,14 @@ export const routes: Routes = [
       },
       {
         path: 'manage/tickers',
-        title: 'Tickers · Personal Finance',
+        title: 'Tickers - Personal Finance',
         ...manage,
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () => import('./pages/tickers/tickers.page').then((m) => m.TickersPage),
       },
       {
         path: 'manage/importers',
-        title: 'Importers · Personal Finance',
+        title: 'Importers - Personal Finance',
         ...manage,
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
@@ -115,7 +115,7 @@ export const routes: Routes = [
       },
       {
         path: 'manage/import',
-        title: 'Import · Personal Finance',
+        title: 'Import - Personal Finance',
         ...manage,
         loadComponent: () => import('./pages/import/import.page').then((m) => m.ImportPage),
       },
