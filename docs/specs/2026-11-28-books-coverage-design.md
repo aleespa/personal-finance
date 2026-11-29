@@ -55,6 +55,8 @@ cover its period.
 - Coverage for the synthetic `Holdings` account. It is derived from trades and has no
   coverage of its own.
 - Supporting old workbook layouts. The new coverage columns are required.
+- Shortening or removing coverage other than by undo isn't supported yet (known
+  limitation): declaring coverage only adds or replaces it.
 
 ## Anti-goals
 
@@ -71,8 +73,10 @@ cover its period.
 ### Block
 
 `(account_uid, start, end)`: whole dates, inclusive. A block is versioned like
-accounts and entries, carrying `valid_from` and `valid_to` update numbers. Its vintage
-is the `as_of` date of the update in its `valid_from`.
+accounts and entries, carrying `valid_from` and `valid_to` update numbers, plus
+`origin_update`, the update that first added that coverage. Its vintage is the `as_of`
+date of its `origin_update`: a block re-added by a trim or a confirmation keeps the
+vintage of the coverage it came from.
 
 - Blocks of one account never overlap among the open rows. When a new block overlaps
   older ones, the older blocks are trimmed: closed and re-added without the overlapped
@@ -151,14 +155,17 @@ Phase 4.)*
   - an account is flagged when it has gaps, or when its covered-through date is
     before the version's date. The flag text says which.
 - **Account detail:** a coverage timeline with one bar per block, coloured by vintage
-  (newest darkest, with a legend of update dates), gaps marked in a warning colour, and
+  (newest most prominent, with a legend of update dates; ranks run from 0.35 for the
+  oldest to 1 for the newest on the theme's one-hue scale, so old blocks still stand out), gaps marked in a warning colour, and
   hover showing a block's dates and vintage.
 - **Coverage page** (see Navigation): a coverage strip with one row per account, showing blocks and
   gaps across the whole history. It shows the Book's completeness at a glance.
 - **Balance charts:** uncovered periods, both gaps and the time after an account's
   covered-through date, are marked: the line is drawn dashed or greyed, with shading on
   the time axis. Totals include the last known balance through gaps, as today, but the
-  marking makes the assumption visible.
+  marking makes the assumption visible. The total line and the month-end balances by
+  bank shade every account's uncovered periods (a closed account's only until it
+  closed). The shading uses one opacity (0.18) so it shows on both themes.
 
 *(Claude's call: the exact visual is left to the builder, within the existing chart
 system.)*
@@ -201,9 +208,11 @@ Behaviour:
 ## Existing Books
 
 Books created in Phases 1–2 have no blocks. A migration gives each account one block
-from its first to its last entry date, marked as **assumed**. The dashboard shows
-assumed blocks with a distinct style, so the user knows to confirm or correct them. An
-account with no entries gets no block.
+from its first entry to its last entry, or to its closed date when that is later, marked
+as **assumed**. The dashboard shows assumed blocks with a distinct style, so the user
+knows to confirm or correct them. An account with no entries gets no block.
+**Confirm coverage** in Manage accounts marks an account's assumed blocks as confirmed:
+same dates and vintage, entries untouched, one update.
 
 *(Claude's call: the new rules can't leave existing Books invalid, and inferred
 coverage must not look like declared coverage.)*
