@@ -20,7 +20,7 @@ def declare_coverage(rows: BookRows, account_uid: UUID, start: date, end: date, 
     ]
     if (entry_ids or close) and not confirm:
         overlapped = [b for i, b in rows.blocks if i in set(close)]
-        raise NeedsConfirmation(_confirmation(account, start, end, overlapped, len(entry_ids)))
+        raise NeedsConfirmation(overlap_message(account, start, end, overlapped, len(entry_ids)))
     summary = f"Declared coverage for {account.account_id}: {start:%d %b %Y} to {end:%d %b %Y}"
     if entry_ids:
         summary += f", {_entries(len(entry_ids))} removed"
@@ -51,7 +51,7 @@ def _entries(n: int) -> str:
     return "1 entry" if n == 1 else f"{n} entries"
 
 
-def _confirmation(
+def overlap_message(
     account: AccountRecord, start: date, end: date, overlapped: list[BlockRecord], entries: int,
 ) -> str:
     declaring = f"{start:%d/%m/%Y} to {end:%d/%m/%Y}"
