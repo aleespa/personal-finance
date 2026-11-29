@@ -36,17 +36,33 @@ class TestBookSheets(unittest.TestCase):
         self.assertEqual(3, len(holdings))
         self.assertEqual({"DEMO1.L", "DEMO2.L"}, set(holdings["YF name"]))
 
-    def test_parity_with_workbook_pipeline(self):
-        direct = create_accounts(workbook_to_sheets(DEMO))
-        direct.calculate_balances()
+    def test_version_matches_the_raw_workbook(self):
+        """The version agrees with balances and trades read straight from the workbook."""
+        workbook = {name: normalize_column_names(df) for name, df in read_workbook(DEMO).items()}
+        ids = [str(i) for i in workbook["Accounts"]["account_id"]]
         version = build_version(
             content_from_workbook(read_workbook(DEMO)).content, date.today(), uuid4(), 1
         )
-        direct_summary, version_summary = compute_summary(direct), compute_summary(version.accounts)
-        for key in ["total_balance", "delta_1y", "total_credit", "unrealized_gains",
-                    "debit_accounts", "credit_accounts", "active_accounts", "closed_accounts"]:
-            self.assertAlmostEqual(direct_summary[key], version_summary[key], places=6, msg=key)
-        assert_frame_equal(direct.merged_balances, version.accounts.merged_balances)
+        merged = version.accounts.merged_balances
+        self.assertEqual(ids + ["Holdings"], list(version.accounts))
+        for account_id in ids:
+            with self.subTest(account=account_id):
+                sheet = workbook[account_id].dropna(how="all")
+                sheet = sheet.assign(date=pd.to_datetime(sheet["date"], dayfirst=True))
+                last = sheet.sort_values(["date", "transaction_number"]).iloc[-1]
+                self.assertAlmostEqual(merged.loc[last["date"], account_id], last["balance"], places=6)
+
+        # Average-cost basis of the trades left on the books, worked out by hand.
+        cost, shares = {}, {}
+        trades = pd.concat([workbook["Demo Investments"], workbook["Example Broker ISA"]])
+        for _, t in trades[trades["type"].isin(["Buy", "Sell"])].sort_values("date").iterrows():
+            held, basis = shares.get(t["isin"], 0.0), cost.get(t["isin"], 0.0)
+            if t["type"] == "Buy":
+                shares[t["isin"]], cost[t["isin"]] = held + t["shares"], basis + t["shares"] * t["price"]
+            else:
+                shares[t["isin"]], cost[t["isin"]] = held - t["shares"], basis * (1 - t["shares"] / held)
+        self.assertAlmostEqual(sum(cost.values()), 981.107368 * 3.9751 + 300.0, places=6)
+        self.assertAlmostEqual(merged["Holdings"].iloc[-1], sum(cost.values()), places=6)
 
     def test_holdings_frame_matches_the_investment_sheets(self):
         workbook = read_workbook(DEMO)

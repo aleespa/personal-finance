@@ -94,7 +94,8 @@ class SeedTests(unittest.TestCase):
 
 
     def test_does_not_fetch_prices(self):
-        with mock.patch("personal_finance.holdings.get_historical_holdings") as fetch,              mock.patch("personal_finance.data.get_historical_holdings") as fetch2:
+        with mock.patch("personal_finance.holdings.get_historical_holdings") as fetch, \
+             mock.patch("personal_finance.data.get_historical_holdings") as fetch2:
             content = content_from_workbook(read_workbook(DEMO)).content
         fetch.assert_not_called()
         fetch2.assert_not_called()
