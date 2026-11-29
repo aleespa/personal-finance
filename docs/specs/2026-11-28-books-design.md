@@ -207,16 +207,8 @@ version (and a `recipe change` update); every import records which version it us
   rows, the first one is kept (what the price lookup does today). Undoing the seed
   leaves an empty Book. *(Claude's calls.)*
 
-  The `Holdings` sheet is folded into accounts:
-  - A Holdings row that matches a trade row already in an account sheet (a broker
-    export pasted into a cash account: same date, ISIN and shares as a
-    `Market buy` / `Market sell` row) adds its trade details to that entry. Nothing is duplicated.
-  - Every other Holdings row (kept by hand, for a provider without an export) becomes a trade entry in an
-    investment account named `<Account> - Stocks` from the row's `Account` column
-    (e.g. `Broker B - Stocks`), or `Investments` when the column is absent (demo workbook).
-    The seed creates these accounts (type `Investment`, GBP) with a cash balance of 0
-    on every entry, so totals don't change. *(Claude's call.)*
-  - The seed's summary lists how many Holdings rows went each way.
+  Workbook layout, `Tickers` and the rejection of a `Holdings` sheet are in
+  `2026-11-29-books-strict-layout-design.md` (supersedes the earlier folding of Holdings rows).
 
 ### Import a bank file
 
@@ -342,7 +334,7 @@ Visual design follows the existing Material 3 app, light and dark.
 
 Each phase ends working and usable:
 
-1. Postgres + Books + seed from workbook (including folding Holdings into accounts) +
+1. Postgres + Books + seed from workbook (strict layout, see the strict-layout design) +
    dashboard served from a Book version with the version end date + History, undo,
    delete.
 2. Manual editing: accounts, entries (including trades), tickers.
