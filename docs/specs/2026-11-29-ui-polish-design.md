@@ -149,3 +149,75 @@ every task:
   - the side menu becomes the existing drawer.
 - **One memorable element:** the Import drop zone, a generous, calm target that clearly shows
   "drop here", then the chosen file. Everything else stays quiet and consistent.
+
+## Modern Material components (added 2026-11-29)
+
+The user wants every page to use the current Angular Material 22 components, so the app feels
+up to date. For tables the user chose option **A**: every hand-built table becomes `mat-table`.
+The alternatives were `mat-table` only where sorting helps, or keeping the hand-built tables.
+
+1. **Buttons.** Use only the unified API: `matButton="filled|tonal|outlined|elevated"`,
+   `matButton` (text), `matIconButton` and `matFab`. No `mat-button`, `mat-flat-button`,
+   `mat-icon-button` and so on remain.
+2. **Tables.** Books, History, Tickers, Coverage, Accounts (Manage), Importers (the list and the
+   editor's routes and try-rows tables) and the Import preview all use `mat-table`
+   (`MatTableModule`).
+   - Their look comes from `mat.table-overrides(...)` in `styles.scss`: header `title-small`,
+     52px rows, outline-variant dividers. `.table-scroll` stays for narrow screens.
+   - **Sorting:** `MatSort` headers where the order is the user's choice:
+     - Books: name and created;
+     - History: # and date;
+     - Tickers: name and ISIN;
+     - Importers: name.
+   - **No sorting** on Accounts, whose order is the user's own and is set by drag. Coverage,
+     the Import preview and the editor tables have no sorting either.
+   - `.data-table` is removed once nothing uses it.
+3. **Accounts on `mat-table`.**
+   - `cdkDropList` goes on the `mat-table` and `cdkDrag` on `mat-row`, with the handle and
+     `cdkDragPreviewContainer="parent"`.
+   - The preview cells take their widths from the **placeholder's** cells, through
+     `event.source.getPlaceholderElement()`. CDK emits `started` after moving the source row to
+     `<body>`, so the source row can't be used.
+   - Status is a `mat-chip` (Active or Closed, not clickable).
+   - The closed detail and the gap day count are also given as visually hidden text, not only in
+     tooltips.
+4. **Form controls.** Every remaining native `<select>`, `<input>` and `<textarea>` becomes a
+   Material control in a `mat-form-field` (`appearance="outline"`,
+   `subscriptSizing="dynamic"`).
+   - **Where:**
+     - the importer editor: name, target account, route values and route accounts;
+     - the entries editor: dates, balance, description and trade fields;
+     - the inline inputs in Tickers and Books.
+   - **Exceptions:** only the hidden file inputs behind the drop zone and the "Choose file"
+     buttons stay native.
+   - **The importer source** is a `textarea matInput` with `cdkTextareaAutosize` (minimum 12
+     rows), and stays monospace.
+   - **The "One account / Routing table" switch** is a `mat-button-toggle-group`.
+5. **Dates.** Every date field uses `mat-datepicker` with a toggle:
+   - Import From/To;
+   - the entries editor's Covered from/to and entry dates;
+   - any dialog still using a native date.
+
+   Pages or dialogs that need one use `provideNativeDateAdapter()`, as Transactions does, with
+   `MAT_DATE_LOCALE` staying `en-GB` (app.config). Values sent to the API keep their current
+   formats.
+6. **Side menu through supported overrides.**
+   - Use `mat.list-overrides(...)` and `mat.sidenav-overrides(...)` where an override token
+     exists, instead of CSS aimed at MDC internals.
+   - **Alignment:** the Dashboard and Manage group rows (leading icon plus trailing meta) line
+     up with Books, with padding-left 0 like the other items that have a leading icon.
+   - **The arrow:** keep the icon-font fix, and add `font-weight: normal; white-space: nowrap`.
+   - **The pill shape:** set it through `--mat-list-active-indicator-shape` or the overrides
+     mixin. Remove the ineffective `--mat-list-list-item-container-shape` line.
+7. **Review minors folded in:**
+   - **Drop zone:**
+     - its accessible name contains its visible text: "Drop a bank file here or choose one",
+       and with a file chosen, "Change bank file, <name> chosen";
+     - a file dropped anywhere else on the Import page is ignored (document-level
+       `dragover`/`drop` `preventDefault` while the page is open).
+   - **Import button:** with 0 rows it reads "Save empty import" (a range-only import).
+   - **Importers:** the header "New importer" is hidden while the list is empty, since the empty
+     state has its own.
+   - **App spec:** the narrow-drawer flake is fixed by waiting for the drawer animation.
+   - **CLAUDE.md "Frontend":** mention the shared `.page`, `.page-header`, `.page-subtitle` and
+     `.table-scroll` classes, and the overrides approach.
