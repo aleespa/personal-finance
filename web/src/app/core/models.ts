@@ -180,6 +180,8 @@ export interface AccountListItem extends AccountOut {
   covered_through: string | null;
   gaps: number;
   gap_days: number;
+  /** Some of its coverage is assumed (made for a Book created before coverage existed). */
+  assumed: boolean;
 }
 
 export interface AccountsList {

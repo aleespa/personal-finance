@@ -160,15 +160,67 @@ class TestCoverageEdits(unittest.TestCase):
             declare_coverage(self.rows, self.uid_a, date(2025, 2, 1), date(2025, 2, 28), False)
         self.assertEqual(
             ctx.exception.message,
-            "Bank A: 01/02/2025 to 28/02/2025 is already covered (added unknown). Declaring it replaces 1 entries.",
+            "Bank A: 01/02/2025 to 28/02/2025 is already covered (added unknown)."
+            " Declaring 01/02/2025 to 28/02/2025 replaces that coverage and 1 entry.",
         )
         change = declare_coverage(self.rows, self.uid_a, date(2025, 2, 1), date(2025, 2, 28), True)
         self.assertEqual(change.kind, "coverage")
         self.assertEqual(len(change.close.entries), 1)
         self.assertEqual(len(change.close.blocks), 1)
         self.assertEqual(
-            change.summary, "Declared coverage for Bank A: 01 Feb 2025 to 28 Feb 2025, 1 entries removed",
+            change.summary, "Declared coverage for Bank A: 01 Feb 2025 to 28 Feb 2025, 1 entry removed",
         )
+
+    def test_declare_coverage_names_only_the_dates_already_covered(self):
+        from personal_finance.books.content import BlockRecord
+        from personal_finance.books.edit_coverage import declare_coverage
+        blocks = [
+            BlockRecord(self.uid_a, date(2025, 1, 1), date(2025, 1, 20), vintage=date(2026, 1, 2)),
+            BlockRecord(self.uid_a, date(2025, 1, 21), date(2025, 1, 31), vintage=date(2026, 2, 1)),
+            BlockRecord(self.uid_a, date(2025, 3, 1), date(2025, 3, 10), vintage=date(2026, 2, 1)),
+        ]
+        entries = [e for e in self.content.entries if e.date.month != 2]  # 01/01 and 01/03 remain
+        rows = rows_of(replace(self.content, entries=entries, blocks=blocks))
+        with self.assertRaises(NeedsConfirmation) as ctx:
+            declare_coverage(rows, self.uid_a, date(2025, 1, 15), date(2025, 3, 5), False)
+        self.assertEqual(
+            ctx.exception.message,
+            "Bank A: 15/01/2025 to 31/01/2025, 01/03/2025 to 05/03/2025 are already covered"
+            " (added 02/01/2026, 01/02/2026). Declaring 15/01/2025 to 05/03/2025 replaces that coverage"
+            " and 1 entry.",
+        )
+        with self.assertRaises(NeedsConfirmation) as ctx:
+            declare_coverage(rows, self.uid_a, date(2025, 1, 25), date(2025, 1, 26), False)
+        self.assertEqual(
+            ctx.exception.message,
+            "Bank A: 25/01/2025 to 26/01/2025 is already covered (added 01/02/2026)."
+            " Declaring 25/01/2025 to 26/01/2025 replaces that coverage.",
+        )
+
+    def test_confirm_assumed_keeps_ranges_and_origin(self):
+        from personal_finance.books.content import BlockRecord
+        from personal_finance.books.edit_coverage import confirm_assumed
+        blocks = [
+            BlockRecord(self.uid_a, date(2025, 1, 1), date(2025, 1, 31), True, 1, date(2026, 1, 2), 1),
+            BlockRecord(self.uid_a, date(2025, 2, 1), date(2025, 3, 1), False, 2, date(2026, 2, 1), 2),
+            BlockRecord(uuid4(), date(2025, 1, 1), date(2025, 3, 1), True, 1, date(2026, 1, 2), 1),
+        ]
+        rows = rows_of(replace(self.content, blocks=blocks))
+        change = confirm_assumed(rows, self.uid_a)
+        self.assertEqual((change.kind, change.summary), ("coverage", "Confirmed coverage for Bank A"))
+        self.assertEqual(change.close.blocks, [1])
+        self.assertEqual(change.close.entries, [])
+        self.assertEqual(change.add.entries, [])
+        self.assertEqual(
+            [(b.start, b.end, b.assumed, b.origin) for b in change.add.blocks],
+            [(date(2025, 1, 1), date(2025, 1, 31), False, 1)],
+        )
+        confirmed = rows_of(preview(rows, change))
+        with self.assertRaises(EditInvalid) as ctx:
+            confirm_assumed(confirmed, self.uid_a)
+        self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
+        with self.assertRaises(EditInvalid):
+            confirm_assumed(rows, uuid4())
 
     def test_declare_coverage_for_a_gap_needs_no_confirmation(self):
         from personal_finance.books.edit_coverage import declare_coverage

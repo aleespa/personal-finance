@@ -134,6 +134,13 @@ export class ApiService {
     });
   }
 
+  /** Marks an account's assumed coverage as confirmed; dates and entries stay as they are. */
+  confirmCoverage(id: string, uid: string, base: number | null): Observable<UpdateInfo> {
+    return this.http.post<UpdateInfo>(`/api/books/${id}/accounts/${uid}/coverage/confirm`, {
+      base_update: base,
+    });
+  }
+
   getTickers(id: string): Observable<TickersList> {
     return this.http.get<TickersList>(`/api/books/${id}/tickers`);
   }
