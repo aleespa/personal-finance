@@ -27,7 +27,7 @@ router = APIRouter()
 
 def _save(
     request: Request, book_id: UUID, base_update: Optional[int], compute: Callable[[BookRows], Change],
-    nest: bool = False,
+    nest: bool = False, file: tuple[str, bytes] | None = None, importer_row: int | None = None,
 ) -> JSONResponse | UpdateInfo:
     repo = _repo(request)
     rows = repo.load_rows(book_id)
@@ -51,6 +51,7 @@ def _save(
             return JSONResponse({"detail": [{"loc": ["body"], "msg": str(error)}]}, status_code=422)
     update = repo.apply_update(
         book_id, change.kind, change.summary, change.add, change.close, expected_latest=base_update,
+        file=file, importer_row=importer_row,
     )
     request.app.state.versions.forget(book_id)
     return _update_info(update, update.seq)

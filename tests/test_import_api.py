@@ -1,0 +1,213 @@
+import json
+import unittest
+
+from fastapi.testclient import TestClient
+
+from personal_finance.api.main import create_app
+from tests import import_fixtures as fx
+from tests.db_support import reset_database, test_database_url
+from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
+
+CARD = {"account_id": "Demo Card", "bank": "Demo", "account_number": None, "type": "Credit Card",
+        "currency": "GBP", "closed": False, "closed_date": None}
+BROKER = {**CARD, "account_id": "Broker Pot", "type": "Investment"}
+BAD_SOURCE = "import requests\ndef parse(file):\n    return None\n"
+RAISES = "def parse(file):\n    x = 1\n    raise ValueError('boom')\n"
+ANY_BOOK = "00000000-0000-0000-0000-000000000000"
+
+
+class ImportApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        reset_database().dispose()
+        cls.app = create_app(frontend_dir=None, database_url=test_database_url())
+        cls.client = TestClient(cls.app)
+        cls.addClassCleanup(cls.app.state.books.engine.dispose)
+
+    def book(self, *accounts):
+        book = self.client.post("/api/books", json={"name": "B"}).json()["id"]
+        base = None
+        for account in accounts:
+            r = self.client.post(f"/api/books/{book}/accounts", json={"base_update": base, "account": account})
+            self.assertEqual(r.status_code, 201, r.text)
+            base = r.json()["seq"]
+        return book
+
+    def uids(self, book):
+        return {a["account_id"]: a["uid"] for a in self.client.get(f"/api/books/{book}/accounts").json()["accounts"]}
+
+    def base(self, book):
+        return self.client.get(f"/api/books/{book}/importers").json()["base_update"]
+
+    def add_importer(self, book, name, source, account_uid=None, routes=None):
+        r = self.client.post(f"/api/books/{book}/importers", json={
+            "base_update": self.base(book), "name": name, "source": source,
+            "account_uid": account_uid, "routes": routes,
+        })
+        self.assertEqual(r.status_code, 201, r.text)
+        return r
+
+    def first_importer(self, book):
+        return self.client.get(f"/api/books/{book}/importers").json()["importers"][0]["importer_uid"]
+
+    def card_book(self):
+        book = self.book(CARD)
+        uid = self.uids(book)["Demo Card"]
+        upload, source = fx.card_xlsx()
+        self.add_importer(book, "Card", source, uid)
+        return book, uid, self.first_importer(book), upload
+
+    def post_import(self, path, book, importer, upload, **fields):
+        data = {"importer_uid": importer, "base_update": str(self.base(book)), **fields}
+        return self.client.post(f"/api/books/{book}/{path}", data=data, files={"file": upload})
+
+    def preview(self, book, importer, upload, **fields):
+        return self.post_import("imports/preview", book, importer, upload, **fields)
+
+    def confirm(self, book, importer, upload, **fields):
+        return self.post_import("imports", book, importer, upload, **fields)
+
+    def test_importer_crud_and_history(self):
+        book = self.book(CARD)
+        uid = self.uids(book)["Demo Card"]
+        _, source = fx.card_xlsx()
+        r = self.add_importer(book, "Zed", source, uid)
+        self.assertEqual(r.json()["kind"], "importer change")
+        self.add_importer(book, "Alpha", source, uid)
+        listed = self.client.get(f"/api/books/{book}/importers").json()
+        self.assertEqual([i["name"] for i in listed["importers"]], ["Alpha", "Zed"])
+        self.assertEqual(listed["base_update"], 3)
+        iid = listed["importers"][0]["importer_uid"]
+        r = self.client.patch(f"/api/books/{book}/importers/{iid}", json={
+            "base_update": 3, "name": "Beta", "source": source, "account_uid": uid, "routes": None})
+        self.assertEqual(r.status_code, 201, r.text)
+        r = self.client.delete(f"/api/books/{book}/importers/{iid}?base_update=4")
+        self.assertEqual(r.status_code, 201, r.text)
+        names = [i["name"] for i in self.client.get(f"/api/books/{book}/importers").json()["importers"]]
+        self.assertEqual(names, ["Zed"])
+        r = self.client.delete(f"/api/books/{book}/importers/{iid}?base_update=5")
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"][0]["loc"], ["path", "importer_uid"])
+        kinds = [u["kind"] for u in self.client.get(f"/api/books/{book}/updates").json()]
+        self.assertEqual(kinds.count("importer change"), 4)
+
+    def test_importer_save_rejects_bad_import(self):
+        book = self.book(CARD)
+        uid = self.uids(book)["Demo Card"]
+        r = self.client.post(f"/api/books/{book}/importers", json={
+            "base_update": 1, "name": "X", "source": BAD_SOURCE, "account_uid": uid, "routes": None})
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"][0], {
+            "loc": ["body", "source"],
+            "msg": "Line 1: 'requests' can't be imported; importers can use the standard library, pandas and pf_import."})
+
+    def test_try_returns_rows_and_error(self):
+        (name, data), source = fx.card_xlsx()
+        r = self.client.post(f"/api/books/{ANY_BOOK}/importers/try", data={"source": source},
+                             files={"file": (name, data)})
+        self.assertEqual(r.status_code, 200, r.text)
+        out = r.json()
+        self.assertIsNone(out["error"])
+        self.assertEqual(out["row_count"], 2)
+        self.assertEqual(out["columns"], ["Date", "Description", "Amount", "Reference"])
+        self.assertEqual(out["rows"][0]["Date"], "2026-08-19T00:00:00")
+        r = self.client.post(f"/api/books/{ANY_BOOK}/importers/try", data={"source": RAISES},
+                             files={"file": (name, data)})
+        out = r.json()
+        self.assertEqual(out["error"]["line"], 3)
+        self.assertIn("boom", out["error"]["message"])
+        self.assertEqual(out["rows"], [])
+
+    def test_try_unmapped_values(self):
+        (name, data), source = fx.multi_account_csv()
+        r = self.client.post(f"/api/books/{ANY_BOOK}/importers/try",
+                             data={"source": source, "routes": json.dumps({"Current": ANY_BOOK})},
+                             files={"file": (name, data)})
+        self.assertEqual(r.json()["unmapped_values"], ["Savings"])
+
+    def test_preview_then_confirm_card(self):
+        book, uid, importer, upload = self.card_book()
+        r = self.preview(book, importer, upload)
+        self.assertEqual(r.status_code, 200, r.text)
+        out = r.json()
+        self.assertEqual((out["start"], out["end"]), ("2026-08-19", "2026-08-20"))
+        self.assertTrue(out["accounts"][0]["needs_opening_balance"])
+        self.assertEqual(len(out["errors"]), 1)
+        r = self.confirm(book, importer, upload)
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"][0]["loc"], ["body"])
+        r = self.confirm(book, importer, upload, opening_balances=json.dumps({uid: 0}))
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual(r.json()["kind"], "import")
+        entries = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
+        self.assertEqual([e["balance"] for e in entries["entries"]], [-40.0, -52.5])
+        self.assertEqual(entries["covered_through"], "2026-08-20")
+        f = self.client.get(f"/api/books/{book}/updates/{r.json()['seq']}/file")
+        self.assertEqual(f.status_code, 200)
+        self.assertEqual(f.content, upload[1])
+
+    def test_confirm_with_errors_is_422(self):
+        book = self.book(CARD)
+        uid = self.uids(book)["Demo Card"]
+        self.add_importer(book, "Bad", RAISES, uid)
+        importer = self.first_importer(book)
+        r = self.confirm(book, importer, ("x.csv", b"a"))
+        self.assertEqual(r.status_code, 422)
+        detail = r.json()["detail"]
+        self.assertEqual(detail[0]["loc"], ["body"])
+        self.assertTrue(detail[0]["msg"].startswith("Line 3"))
+
+    def test_overlap_needs_confirm(self):
+        book, uid, importer, upload = self.card_book()
+        r = self.confirm(book, importer, upload, opening_balances=json.dumps({uid: 0}))
+        self.assertEqual(r.status_code, 201, r.text)
+        opening = json.dumps({uid: 0})
+        r = self.confirm(book, importer, upload, opening_balances=opening)
+        self.assertEqual(r.status_code, 409, r.text)
+        r = self.confirm(book, importer, upload, opening_balances=opening, confirm="true")
+        self.assertEqual(r.status_code, 201, r.text)
+
+    def test_confirm_stale_is_409(self):
+        book, uid, importer, upload = self.card_book()
+        r = self.client.post(f"/api/books/{book}/imports", data={
+            "importer_uid": importer, "base_update": "1", "opening_balances": json.dumps({uid: 0})},
+            files={"file": upload})
+        self.assertEqual(r.status_code, 409)
+
+    def test_preview_bad_date_is_422(self):
+        book, uid, importer, upload = self.card_book()
+        r = self.preview(book, importer, upload, start="nope")
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"][0]["loc"], ["body", "start"])
+
+    def test_undo_import_restores_entries(self):
+        book, uid, importer, upload = self.card_book()
+        r = self.confirm(book, importer, upload, opening_balances=json.dumps({uid: 0}))
+        seq = r.json()["seq"]
+        self.assertEqual(self.client.post(f"/api/books/{book}/updates/{seq}/undo").status_code, 200)
+        entries = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
+        self.assertEqual(entries["entries"], [])
+        self.assertIsNone(entries["covered_through"])
+
+    def test_broker_import_adds_trades_and_tickers(self):
+        book = self.book(BROKER)
+        uid = self.uids(book)["Broker Pot"]
+        upload, source = fx.broker_csv()
+        self.add_importer(book, "Broker", source, uid)
+        importer = self.first_importer(book)
+        opening = json.dumps({uid: 0})
+        out = self.preview(book, importer, upload, opening_balances=opening).json()
+        self.assertEqual(out["missing_tickers"], ["XS0000000001"])
+        trade = out["accounts"][0]["rows"][0]
+        self.assertEqual(trade["trade"]["isin"], "XS0000000001")
+        r = self.confirm(book, importer, upload, opening_balances=opening,
+                         tickers=json.dumps({"XS0000000001": "DEMO.L"}))
+        self.assertEqual(r.status_code, 201, r.text)
+        entries = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
+        self.assertEqual(entries["tickers"], {"XS0000000001": "DEMO.L"})
+        self.assertEqual(len(entries["entries"]), 2)
+        self.assertEqual(entries["entries"][1]["trade"]["shares"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
