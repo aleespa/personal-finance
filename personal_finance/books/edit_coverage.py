@@ -23,7 +23,7 @@ def declare_coverage(rows: BookRows, account_uid: UUID, start: date, end: date, 
         raise NeedsConfirmation(overlap_message(account, start, end, overlapped, len(entry_ids)))
     summary = f"Declared coverage for {account.account_id}: {start:%d %b %Y} to {end:%d %b %Y}"
     if entry_ids:
-        summary += f", {_entries(len(entry_ids))} removed"
+        summary += f", {entries_text(len(entry_ids))} removed"
     return Change(KIND, summary, BookContent([], [], {}, add), Closures(entries=entry_ids, blocks=close))
 
 
@@ -47,7 +47,7 @@ def _account(rows: BookRows, account_uid: UUID) -> AccountRecord:
     return account
 
 
-def _entries(n: int) -> str:
+def entries_text(n: int) -> str:
     return "1 entry" if n == 1 else f"{n} entries"
 
 
@@ -56,7 +56,7 @@ def overlap_message(
 ) -> str:
     declaring = f"{start:%d/%m/%Y} to {end:%d/%m/%Y}"
     if not overlapped:
-        return f"{account.account_id}: declaring {declaring} replaces {_entries(entries)}."
+        return f"{account.account_id}: declaring {declaring} replaces {entries_text(entries)}."
     # The dates already covered: each overlapped block clipped to [start, end], contiguous ones merged.
     ranges: list[list[date]] = []
     for b in sorted(overlapped, key=lambda b: b.start):
@@ -71,7 +71,7 @@ def overlap_message(
     if any(b.vintage is None for b in overlapped):
         added.append("unknown")
     verb = "is" if len(ranges) == 1 else "are"
-    replaces = "that coverage" + (f" and {_entries(entries)}" if entries else "")
+    replaces = "that coverage" + (f" and {entries_text(entries)}" if entries else "")
     return (
         f"{account.account_id}: {named} {verb} already covered (added {', '.join(added)})."
         f" Declaring {declaring} replaces {replaces}."

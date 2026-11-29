@@ -6,7 +6,7 @@ from uuid import UUID
 
 from personal_finance.books import coverage
 from personal_finance.books.content import BookContent, EntryRecord, ImporterRecord
-from personal_finance.books.edit_coverage import overlap_message
+from personal_finance.books.edit_coverage import entries_text, overlap_message
 from personal_finance.books.editing import Change
 from personal_finance.books.repository import BookRows, Closures
 
@@ -86,7 +86,11 @@ def plan_import(
         needs_opening = False
         given = [_balance(e) for e in entries]
         amounts = [e.amount for e in entries]
-        if all(b is not None for b in given):
+        blank = [n for n, b in enumerate(given, 1) if b is None]
+        if blank and len(blank) < len(given):
+            errors.append(f"{name}: Balance is blank in {_rows_text(blank)}.")
+            balances = [float("nan") if b is None else b for b in given]
+        elif not blank:
             balances = given
             if all(a is not None for a in amounts):
                 broken = [
@@ -124,7 +128,7 @@ def plan_import(
         )
         after = [e for d, _, _, e in existing if d.date() > last]
         next_balance = after[0].balance if after else None
-        closing = balances[-1] if balances else 0.0
+        closing = balances[-1] if balances else (opening or 0.0)
         plans.append(AccountPlan(uid, name, filled, len(replaced_ids), message, opening, needs_opening,
                                  closing, next_balance))
         add_entries += filled
@@ -132,14 +136,14 @@ def plan_import(
         close_entries += replaced_ids
         close_all_blocks += close_blocks
         n = len(filled)
-        part = f"{name} {n} entries"
+        part = f"{name} {entries_text(n)}"
         if replaced_ids:
             part += f" ({len(replaced_ids)} replaced)"
         summary_parts.append(part)
 
-    traded = {e.trade.isin for e in add_entries if e.trade is not None}
     known = {isin for _, isin, _ in rows.tickers}
-    given_tickers = {k: v.strip() for k, v in tickers.items() if k in traded and v and v.strip()}
+    traded = {e.trade.isin for e in add_entries if e.trade is not None}
+    given_tickers = {k: v.strip() for k, v in tickers.items() if k in traded and k not in known and v and v.strip()}
     missing = sorted(i for i in traded if i not in known and i not in given_tickers)
     overlaps = any(p.overlap_message is not None for p in plans)
     change = None

@@ -80,6 +80,12 @@ class TestBalances(unittest.TestCase):
         bad = ok + [entry((8, 4), 20.0, 5.006)]
         self.assertEqual(len(plan(rows(blocks=[COVER]), bad).errors), 1)
 
+    def test_partial_balance_column_is_an_error(self):
+        es = [entry((8, 1), 10.0, 10.0), entry((8, 2), NAN, 5.0), entry((8, 3), NAN, 1.0)]
+        p = plan(rows(blocks=[COVER]), es)
+        self.assertEqual(p.errors, ["Acct: Balance is blank in row(s) 2, 3."])
+        self.assertIsNone(p.change)
+
     def test_computed_balance_from_opening(self):
         r = rows([entry((7, 30), 100.0, 5.0)], [COVER])
         p = plan(r, NEW)
@@ -125,7 +131,7 @@ class TestClosedAndTickers(unittest.TestCase):
         es = [entry((8, 3), amount=-5.0, trade=t), entry((8, 4), amount=-5.0, trade=t2),
               entry((8, 5), amount=-5.0, trade=t3)]
         r = rows(blocks=[COVER], accounts=[inv], tickers=[("XS0000000003", "F3.L")])
-        p = plan(r, es, opening={UID: 0.0}, tickers={"XS0000000001": "F1.L", "XS0000000002": " ", "XS0000000009": "Z"})
+        p = plan(r, es, opening={UID: 0.0}, tickers={"XS0000000001": "F1.L", "XS0000000002": " ", "XS0000000003": "NEW", "XS0000000009": "Z"})
         self.assertEqual(p.missing_tickers, ["XS0000000002"])
         self.assertEqual(p.errors, [])
         self.assertEqual(p.change.add.tickers, {"XS0000000001": "F1.L"})
