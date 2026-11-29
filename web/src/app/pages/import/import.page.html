@@ -55,20 +55,26 @@
             <input
               matInput
               class="start"
-              type="date"
-              [value]="start()"
-              (input)="setStart($any($event.target).value)"
-            />
+              placeholder="dd/mm/yyyy"
+              [matDatepicker]="startPicker"
+              [value]="startDate()"
+              (dateChange)="setStartDate($event.value)"
+                          />
+            <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
+            <mat-datepicker #startPicker />
           </mat-form-field>
           <mat-form-field>
             <mat-label>To</mat-label>
             <input
               matInput
               class="end"
-              type="date"
-              [value]="end()"
-              (input)="setEnd($any($event.target).value)"
-            />
+              placeholder="dd/mm/yyyy"
+              [matDatepicker]="endPicker"
+              [value]="endDate()"
+              (dateChange)="setEndDate($event.value)"
+                          />
+            <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
+            <mat-datepicker #endPicker />
           </mat-form-field>
         </div>
       }

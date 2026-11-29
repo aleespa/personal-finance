@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MAT_DATE_LOCALE } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -77,6 +78,7 @@ describe('ImportPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
         { provide: BookService, useValue: { afterSave } },
         { provide: MatSnackBar, useValue: { open: snack } },
         {
@@ -145,20 +147,21 @@ describe('ImportPage', () => {
     const input = q<HTMLInputElement>(f, sel);
     input.value = value;
     input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
     await new Promise((r) => setTimeout(r, 450));
   }
 
   it('previews when an importer and a file are chosen, and fills the range', async () => {
     const fixture = await setup();
     await choose(fixture, preview());
-    expect(q<HTMLInputElement>(fixture, 'input.start').value).toBe('2026-01-01');
-    expect(q<HTMLInputElement>(fixture, 'input.end').value).toBe('2026-01-31');
+    expect(q<HTMLInputElement>(fixture, 'input.start').value).toBe('01/01/2026');
+    expect(q<HTMLInputElement>(fixture, 'input.end').value).toBe('31/01/2026');
   });
 
   it('previews again when the range changes', async () => {
     const fixture = await setup();
     await choose(fixture, preview());
-    await typeInto(fixture, 'input.start', '2026-01-05');
+    await typeInto(fixture, 'input.start', '05/01/2026');
     const req = http.expectOne('/api/books/a/imports/preview');
     expect((req.request.body as FormData).get('start')).toBe('2026-01-05');
     expect((req.request.body as FormData).get('end')).toBe('2026-01-31');
@@ -307,8 +310,9 @@ describe('ImportPage', () => {
     const fixture = await setup();
     await choose(fixture, preview());
     expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(false);
-    q<HTMLInputElement>(fixture, 'input.start').value = '2026-01-05';
+    q<HTMLInputElement>(fixture, 'input.start').value = '05/01/2026';
     q<HTMLInputElement>(fixture, 'input.start').dispatchEvent(new Event('input'));
+    q<HTMLInputElement>(fixture, 'input.start').dispatchEvent(new Event('change'));
     await settle(fixture);
     expect(q<HTMLButtonElement>(fixture, 'button.confirm').disabled).toBe(true);
     await new Promise((r) => setTimeout(r, 450));
@@ -322,14 +326,52 @@ describe('ImportPage', () => {
     expect(q(fixture, 'mat-form-field mat-select.importer')).toBeTruthy();
   });
 
-  it('dates are matInput date fields', async () => {
+  it('dates are matInput fields with a datepicker toggle', async () => {
     const fixture = await setup();
     await choose(fixture, preview());
     for (const sel of ['input.start', 'input.end']) {
       const input = q<HTMLInputElement>(fixture, sel);
-      expect(input.type).toBe('date');
+      expect(input.type).toBe('text');
       expect(input.classList).toContain('mat-mdc-input-element');
+      expect(input.closest('mat-form-field')?.querySelector('mat-datepicker-toggle')).toBeTruthy();
     }
+  });
+
+  it('sends the typed range as ISO dates, reading dd/mm/yyyy day first', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview());
+    await typeInto(fixture, 'input.end', '09/02/2026');
+    const req = http.expectOne('/api/books/a/imports/preview');
+    expect((req.request.body as FormData).get('end')).toBe('2026-02-09');
+    req.flush(preview({ end: '2026-02-09' }));
+    await settle(fixture);
+  });
+
+  it('labels the empty drop zone for choosing or dropping a file', async () => {
+    const fixture = await setup();
+    expect(q(fixture, '.drop-zone').getAttribute('aria-label')).toBe(
+      'Drop a bank file here or choose one',
+    );
+  });
+
+  it('stops the browser opening a file dropped outside the zone, only while alive', async () => {
+    const fixture = await setup();
+    const outside = new Event('drop', { cancelable: true });
+    document.dispatchEvent(outside);
+    expect(outside.defaultPrevented).toBe(true);
+    const over = new Event('dragover', { cancelable: true });
+    document.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(true);
+    fixture.destroy();
+    const after = new Event('drop', { cancelable: true });
+    document.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+
+  it('names an import with no rows "Save empty import"', async () => {
+    const fixture = await setup();
+    await choose(fixture, preview({ accounts: [account({ row_count: 0, rows: [] })] }));
+    expect(q(fixture, 'button.confirm').textContent).toContain('Save empty import');
   });
 
   it('account preview shows stat tiles', async () => {
@@ -446,7 +488,7 @@ describe('ImportPage', () => {
 
     it('labels the zone with the chosen file', async () => {
       const f = await ready();
-      expect(q(f, '.drop-zone').getAttribute('aria-label')).toBe('Choose a bank file');
+      expect(q(f, '.drop-zone').getAttribute('aria-label')).toBe('Drop a bank file here or choose one');
       drop(f, [new File(['a'], 'd.csv')]);
       await settle(f);
       expect(q(f, '.drop-zone').getAttribute('aria-label')).toBe('Change bank file, d.csv chosen');

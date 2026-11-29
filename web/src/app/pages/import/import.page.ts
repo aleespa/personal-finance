@@ -3,12 +3,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   DestroyRef,
   computed,
   inject,
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -24,6 +26,8 @@ import { BookService } from '../../core/book.service';
 import { FieldError, ImportPreview, ImportersList, STALE_MESSAGE } from '../../core/models';
 import { routeParam } from '../../core/route-param';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
+import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
+import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { errorMessage } from '../../shared/errors';
 
 const DEBOUNCE_MS = 400;
@@ -39,12 +43,14 @@ const TRADE_COLUMNS = ['date', 'description', 'type', 'isin', 'shares', 'price',
     DecimalPipe,
     MatButtonModule,
     MatCardModule,
+    MatDatepickerModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
     MatSelectModule,
     MatTableModule,
   ],
+  providers: [provideDayFirstDateAdapter()],
   templateUrl: './import.page.html',
   styleUrl: './import.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,6 +99,9 @@ export class ImportPage {
   ]);
   protected readonly confirmLabel = computed(() => {
     const n = (this.result()?.accounts ?? []).reduce((sum, a) => sum + a.row_count, 0);
+    if (n === 0) {
+      return 'Save empty import';
+    }
     return `Import ${n} ${n === 1 ? 'entry' : 'entries'}`;
   });
   protected readonly canConfirm = computed(() => {
@@ -110,7 +119,16 @@ export class ImportPage {
 
   constructor() {
     this.loadList(false);
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    // A file dropped outside the zone would make the browser open it and leave the page.
+    const doc = inject(DOCUMENT);
+    const stop = (event: Event) => event.preventDefault();
+    doc.addEventListener('dragover', stop);
+    doc.addEventListener('drop', stop);
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+      doc.removeEventListener('dragover', stop);
+      doc.removeEventListener('drop', stop);
+    });
   }
 
   private loadList(thenPreview: boolean): void {
@@ -143,7 +161,7 @@ export class ImportPage {
 
   protected readonly zoneLabel = computed(() => {
     const chosen = this.file();
-    return chosen ? `Change bank file, ${chosen.name} chosen` : 'Choose a bank file';
+    return chosen ? `Change bank file, ${chosen.name} chosen` : 'Drop a bank file here or choose one';
   });
 
   protected dragLeave(event: DragEvent): void {
@@ -193,6 +211,18 @@ export class ImportPage {
   protected setStart(value: string): void {
     this.start.set(value);
     this.schedule();
+  }
+
+  /** The picker's value: the local date of the ISO string, so it never shifts by time zone. */
+  protected readonly startDate = computed(() => (this.start() ? parseIsoDate(this.start()) : null));
+  protected readonly endDate = computed(() => (this.end() ? parseIsoDate(this.end()) : null));
+
+  protected setStartDate(date: Date | null): void {
+    this.setStart(date ? toIsoDate(date) : '');
+  }
+
+  protected setEndDate(date: Date | null): void {
+    this.setEnd(date ? toIsoDate(date) : '');
   }
 
   protected setEnd(value: string): void {
