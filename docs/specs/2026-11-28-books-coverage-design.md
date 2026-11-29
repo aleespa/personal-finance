@@ -229,8 +229,7 @@ coverage must not look like declared coverage.)*
 
 ## Effect on Phase 4 (bank imports)
 
-The parent design's import flow changes as follows. That design will be updated when
-Phase 4 is planned.
+Implemented by `docs/specs/2026-11-29-books-importers-design.md`. The parent design's import flow changes as follows.
 
 - The user picks a file, a recipe and the **date range the file covers**. The range
   defaults to the file's first and last transaction dates, and the user confirms or
