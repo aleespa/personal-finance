@@ -119,7 +119,8 @@ describe('App', () => {
     const arrow = (label: string) =>
       groupButton(element, label)!.querySelector('mat-icon.group-arrow') as HTMLElement;
     expect(arrow('Dashboard').textContent?.trim()).toBe('expand_more');
-    expect(arrow('Dashboard').hasAttribute('matListItemMeta')).toBe(false);
+    expect(arrow('Dashboard').closest('.mdc-list-item__end')).toBe(arrow('Dashboard'));
+    expect(getComputedStyle(arrow('Dashboard')).fontFamily).toContain('Material Symbols');
     expect(arrow('Dashboard').getAttribute('aria-hidden')).toBe('true');
     expect(arrow('Manage').classList.contains('open')).toBe(false);
     groupButton(element, 'Manage')!.click();

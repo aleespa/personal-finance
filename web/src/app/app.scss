@@ -52,11 +52,10 @@
 }
 
 mat-nav-list {
+  --mat-list-list-item-container-shape: 999px;
   padding-inline: 12px;
 
-  .mat-mdc-list-item {
-    border-radius: 999px;
-  }
+
 }
 
 .book-name {
@@ -65,12 +64,18 @@ mat-nav-list {
   color: var(--mat-sys-on-surface-variant);
 }
 
-mat-divider {
+mat-sidenav mat-divider {
   margin: 8px 0 0;
 }
 
-.group-arrow {
-  margin-left: auto;
+// Beats the end slot's text typography so the ligature renders as an icon.
+.group .group-arrow {
+  font-family: 'Material Symbols Outlined';
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  font-feature-settings: 'liga';
   transition: transform 150ms;
 
   &.open {
@@ -79,7 +84,7 @@ mat-divider {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .group-arrow {
+  .group .group-arrow {
     transition: none;
   }
 }

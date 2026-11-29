@@ -65,7 +65,7 @@
         >
           <mat-icon matListItemIcon>dashboard</mat-icon>
           <span matListItemTitle>Dashboard</span>
-          <mat-icon class="group-arrow" [class.open]="dashboardOpen()" aria-hidden="true">expand_more</mat-icon>
+          <mat-icon matListItemMeta class="group-arrow" [class.open]="dashboardOpen()" aria-hidden="true">expand_more</mat-icon>
         </button>
         <div id="nav-dashboard" role="group" aria-label="Dashboard">
           @if (dashboardOpen()) {
@@ -121,7 +121,7 @@
           >
             <mat-icon matListItemIcon>tune</mat-icon>
             <span matListItemTitle>Manage</span>
-            <mat-icon class="group-arrow" [class.open]="manageOpen()" aria-hidden="true">expand_more</mat-icon>
+            <mat-icon matListItemMeta class="group-arrow" [class.open]="manageOpen()" aria-hidden="true">expand_more</mat-icon>
           </button>
           <div id="nav-manage" role="group" aria-label="Manage">
             @if (manageOpen()) {
