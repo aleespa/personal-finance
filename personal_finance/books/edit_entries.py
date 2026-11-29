@@ -284,15 +284,17 @@ def _validate(
             elif item.id in seen:
                 problems.append((where + ("id",), "Duplicate entry"))
             seen.add(item.id)
+        if item.trade is not None and account_type != "Investment":
+            problems += _trade_problems(where + ("trade",), item.trade, account_type)
+            continue
         if same[i]:
             continue  # stored values are only checked once the user changes them
         if not _finite(item.balance):
             problems.append((where + ("balance",), "Balance must be a number."))
-        # A stored trade resent as it is passes whatever the account type: seeding attaches
-        # trades to any account, and an Investment account can change type later.
-        trade_unchanged = old[i] is not None and _display(old[i].trade) == _normal(item.trade)
-        if item.trade is not None and not trade_unchanged:
-            problems += _trade_problems(where + ("trade",), item.trade, account_type)
+        if item.trade is not None:
+            old_trade = old[i] is not None and _display(old[i].trade) == _normal(item.trade)
+            if not old_trade:
+                problems += _trade_problems(where + ("trade",), item.trade, account_type)
     return problems
 
 

@@ -148,6 +148,29 @@ class TestEditAccounts(unittest.TestCase):
         self.assertEqual(preview(rows_of(content), noop), content)
 
 
+class TestTypeChangeWithTrades(unittest.TestCase):
+    def setUp(self):
+        self.content = content_from_workbook(investment_sheets()).content
+        self.rows = rows_of(self.content)
+        account = self.content.accounts[0]
+        self.uid = account.account_uid
+        self.savings = AccountInput(account.account_id, account.bank, account.account_number, "Savings",
+                                    account.currency, False, None)
+
+    def test_type_change_of_account_with_trades_rejected(self):
+        with self.assertRaises(EditInvalid) as ctx:
+            edit_account(self.rows, self.uid, self.savings)
+        self.assertEqual(ctx.exception.problems, [
+            (("body", "type"), "This account has trades; it must stay an Investment account."),
+        ])
+
+    def test_type_change_without_trades_allowed(self):
+        entries = [replace(e, trade=None) for e in self.content.entries]
+        rows = rows_of(BookContent(self.content.accounts, entries, self.content.tickers))
+        change = edit_account(rows, self.uid, self.savings)
+        self.assertEqual(change.add.accounts[0].type, "Savings")
+
+
 class TestCoverageEdits(unittest.TestCase):
     def setUp(self):
         self.content = content_from_workbook(simple_sheets()).content  # covered 2025-01-01 to 2025-03-01

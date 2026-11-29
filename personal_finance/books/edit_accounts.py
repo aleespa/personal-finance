@@ -105,6 +105,10 @@ def _validate(rows: BookRows, data: AccountInput, own: AccountRecord | None) -> 
         problems.append((("body", "account_id"), f"Account id '{account_id}' is already used."))
     if data.type not in ACCOUNT_TYPES:
         problems.append((("body", "type"), f"Type must be one of {', '.join(ACCOUNT_TYPES)}."))
+    elif own is not None and own.type == "Investment" and data.type != "Investment" and any(
+        e.trade is not None for _, e in rows.entries if e.account_uid == own.account_uid
+    ):
+        problems.append((("body", "type"), "This account has trades; it must stay an Investment account."))
     if data.currency not in CURRENCIES:
         problems.append((("body", "currency"), f"Currency must be one of {', '.join(CURRENCIES)}."))
     if data.closed_date is not None:
