@@ -136,15 +136,24 @@ def read_investment_data(data: dict[str, pd.DataFrame], account_id: str) -> pd.D
     if rows.empty:
         raise WorkbookValidationError(f"Sheet '{account_id}' has no entries.")
     rows = validate_sheet(rows, INVESTMENT_SCHEMA, account_id)
-    for column in ("isin", "name"):
-        text = rows[column].astype("string").str.strip()
-        rows[column] = text.str.upper().astype(object) if column == "isin" else text.astype(object)
-        rows[column] = rows[column].where(rows[column].notna() & (rows[column] != ""), float("nan"))
+    rows = clean_trade_text(rows)
     _check_trades(rows, account_id)
     return rows
 
 
-def _check_trades(rows: pd.DataFrame, account_id: str) -> None:
+def clean_trade_text(rows: pd.DataFrame) -> pd.DataFrame:
+    """Trim the ISIN (upper-cased) and Name columns; blanks become NaN."""
+    rows = rows.copy()
+    for column in ("isin", "name"):
+        text = rows[column].astype("string").str.strip()
+        rows[column] = text.str.upper().astype(object) if column == "isin" else text.astype(object)
+        rows[column] = rows[column].where(rows[column].notna() & (rows[column] != ""), float("nan"))
+    return rows
+
+
+def _check_trades(
+    rows: pd.DataFrame, label: str, where: str = "Excel row(s)", offset: int = 2
+) -> None:
     trade = rows["type"].isin(["Buy", "Sell"])
     checks = [
         ("'ISIN' is blank on Buy/Sell rows", trade & rows["isin"].isna()),
@@ -153,13 +162,13 @@ def _check_trades(rows: pd.DataFrame, account_id: str) -> None:
         ("'Price' must be 0 or more on Buy/Sell rows", trade & ~(rows["price"] >= 0)),
     ]
     lines = [
-        f"{message} in Excel row(s) {excel_rows(rows.index[bad])}"
+        f"{message} in {where} {excel_rows(rows.index[bad], offset)}"
         for message, bad in checks
         if bad.any()
     ]
     if lines:
         raise WorkbookValidationError(
-            f"Sheet '{account_id}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
+            f"Sheet '{label}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
         )
 
 

@@ -53,7 +53,7 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
         transactions = read(sheets, row["account_id"])
         accounts.append(_account_record(row, len(accounts)))
         blocks.append(_block(accounts[-1].account_uid, row, transactions))
-        account_entries = _entries(accounts[-1].account_uid, transactions, investment)
+        account_entries = entries_from_rows(accounts[-1].account_uid, transactions, investment)
         entries.extend(account_entries)
         isins = {e.trade.isin for e in account_entries if e.trade}
         if isins:
@@ -188,7 +188,7 @@ def _number(value) -> float | None:
     return None if math.isnan(value) else float(value)
 
 
-def _entries(account_uid: UUID, transactions: pd.DataFrame, investment: bool) -> list[EntryRecord]:
+def entries_from_rows(account_uid: UUID, transactions: pd.DataFrame, investment: bool) -> list[EntryRecord]:
     records = []
     for _, row in transactions.iterrows():
         raw = {
@@ -262,6 +262,8 @@ def _fill_amounts(records: list[EntryRecord]) -> list[EntryRecord]:
     previous = None
     for i in order:
         record = records[i]
+        if math.isnan(record.balance):
+            continue
         if record.amount is None:
             amount = record.balance if previous is None else record.balance - previous
             filled[i] = EntryRecord(**{**record.__dict__, "amount": amount})

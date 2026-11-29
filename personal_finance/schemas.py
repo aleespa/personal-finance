@@ -57,6 +57,18 @@ INVESTMENT_SCHEMA = pa.DataFrameSchema(
     strict=False,
 )
 
+IMPORT_CASH_SCHEMA = pa.DataFrameSchema(
+    {
+        "date": pa.Column(pa.DateTime),
+        "amount": pa.Column(float, coerce=True, nullable=True, required=False),
+        "balance": pa.Column(float, coerce=True, nullable=True, required=False),
+    },
+    strict=False,
+)
+
+# Imports may omit the balance (an investment account's cash balance is then unknown).
+IMPORT_INVESTMENT_SCHEMA = INVESTMENT_SCHEMA.update_column("balance", nullable=True)
+
 TICKERS_SCHEMA = pa.DataFrameSchema(
     {
         "isin": pa.Column(str, coerce=True, unique=True),
@@ -66,13 +78,19 @@ TICKERS_SCHEMA = pa.DataFrameSchema(
 )
 
 
-def validate_sheet(df: pd.DataFrame, schema: pa.DataFrameSchema, sheet: str) -> pd.DataFrame:
+def validate_sheet(
+    df: pd.DataFrame,
+    schema: pa.DataFrameSchema,
+    sheet: str,
+    where: str = "Excel row(s)",
+    offset: int = 2,
+) -> pd.DataFrame:
     """Validate a normalized sheet, raising WorkbookValidationError listing every problem."""
     try:
         return schema.validate(df, lazy=True)
     except pa.errors.SchemaErrors as errors:
         raise WorkbookValidationError(
-            format_failures(errors.failure_cases, sheet, schema)
+            format_failures(errors.failure_cases, sheet, schema, where, offset)
         ) from None
 
 
@@ -105,7 +123,11 @@ def parse_dates(
 
 
 def format_failures(
-    failures: pd.DataFrame, sheet: str, schema: pa.DataFrameSchema | None = None
+    failures: pd.DataFrame,
+    sheet: str,
+    schema: pa.DataFrameSchema | None = None,
+    where: str = "Excel row(s)",
+    offset: int = 2,
 ) -> str:
     lines = []
     failures = failures.copy()
@@ -121,25 +143,25 @@ def format_failures(
     for (column, check), group in failures.groupby(["column", "check"], dropna=False, sort=False):
         header = _header(column)
         values = _values(group["failure_case"])
-        rows = excel_rows(group["index"].dropna())
-        where = f" in Excel row(s) {rows}" if rows else ""
+        rows = excel_rows(group["index"].dropna(), offset)
+        at = f" in {where} {rows}" if rows else ""
 
         if check == "column_in_dataframe":
             missing = ", ".join(f"'{_header(c)}'" for c in group["failure_case"])
             lines.append(f"missing required column(s) {missing}")
         elif check == "not_nullable":
-            lines.append(f"'{header}' is blank{where}")
+            lines.append(f"'{header}' is blank{at}")
         elif check.startswith("coerce_dtype") or check.startswith("dtype"):
-            lines.append(f"'{header}' must be a {_kind(check)}{where} (got {values})")
+            lines.append(f"'{header}' must be a {_kind(check)}{at} (got {values})")
         elif check.startswith("isin"):
             allowed = _allowed(schema, column)
-            lines.append(f"'{header}' must be one of {allowed}{where} (got {values})")
+            lines.append(f"'{header}' must be one of {allowed}{at} (got {values})")
         elif check == "field_uniqueness":
-            lines.append(f"'{header}' must be unique; duplicated value(s) {values}{where}")
+            lines.append(f"'{header}' must be unique; duplicated value(s) {values}{at}")
         elif check.startswith("greater_than_or_equal_to"):
-            lines.append(f"'{header}' must not be negative{where} (got {values})")
+            lines.append(f"'{header}' must not be negative{at} (got {values})")
         else:
-            lines.append(f"'{header}' fails {check}{where} (got {values})")
+            lines.append(f"'{header}' fails {check}{at} (got {values})")
 
     return f"Sheet '{sheet}' has problems:\n" + "\n".join(f"- {line}" for line in lines)
 
@@ -151,9 +173,9 @@ def _header(column) -> str:
     return special.get(column, str(column).replace("_", " ").capitalize())
 
 
-def excel_rows(index) -> str:
+def excel_rows(index, offset: int = 2) -> str:
     # pandas index is zero-based; Excel rows are one-based with a header row.
-    rows = sorted({int(i) + 2 for i in index})
+    rows = sorted({int(i) + offset for i in index})
     shown = ", ".join(str(r) for r in rows[:10])
     return shown + (f" and {len(rows) - 10} more" if len(rows) > 10 else "")
 

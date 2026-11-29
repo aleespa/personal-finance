@@ -1,0 +1,122 @@
+"""Check an importer script's output and split it into entries per account."""
+from uuid import UUID
+
+import pandas as pd
+
+from personal_finance.books.content import AccountRecord, EntryRecord, ImporterRecord
+from personal_finance.books.seed import entries_from_rows
+from personal_finance.data import _check_trades, clean_trade_text, normalize_column_names
+from personal_finance.schemas import (
+    IMPORT_CASH_SCHEMA,
+    IMPORT_INVESTMENT_SCHEMA,
+    WorkbookValidationError,
+    excel_rows,
+    validate_sheet,
+)
+
+_ROWS = "row(s)"
+
+
+class ImportProblems(ValueError):
+    def __init__(self, lines: list[str]):
+        super().__init__("\n".join(lines))
+        self.lines = lines
+
+
+def split_output(
+    frame: pd.DataFrame, importer: ImporterRecord, accounts: dict[UUID, AccountRecord]
+) -> dict[UUID, list[EntryRecord]]:
+    frame = normalize_column_names(frame).reset_index(drop=True)
+    problems = _check_frame(frame, importer)
+    if problems:
+        raise ImportProblems(problems)
+
+    parts, problems = _split(frame, importer, accounts)
+    result: dict[UUID, list[EntryRecord]] = {}
+    for uid, rows in parts.items():
+        account = accounts[uid]
+        try:
+            result[uid] = _entries(account, rows)
+        except WorkbookValidationError as error:
+            problems.extend(str(error).splitlines())
+    if problems:
+        raise ImportProblems(problems)
+    return result
+
+
+def _check_frame(frame: pd.DataFrame, importer: ImporterRecord) -> list[str]:
+    problems = []
+    if "date" not in frame.columns:
+        return ["The output has no 'Date' column."]
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    bad = frame["date"].isna()
+    if bad.any():
+        problems.append(f"'Date' is blank or not a date in {_ROWS} {excel_rows(frame.index[bad], 1)}")
+    elif frame["date"].dt.tz is not None:
+        problems.append("'Date' has a time zone; use .dt.tz_localize(None).")
+    else:
+        earlier = frame["date"] < frame["date"].shift()
+        if earlier.any():
+            i = int(earlier.idxmax())
+            problems.append(f"Rows must be oldest first; row {i + 1} is earlier than row {i}.")
+    if "amount" not in frame.columns and "balance" not in frame.columns:
+        problems.append("The output needs an 'Amount' or a 'Balance' column.")
+    if importer.routes is None and "account" in frame.columns:
+        problems.append(
+            "The output has an 'Account' column, but the importer sends rows to one account."
+        )
+    if importer.routes is not None and "account" not in frame.columns:
+        problems.append("The output needs an 'Account' column; the importer routes rows by it.")
+    return problems
+
+
+def _text(value) -> str:
+    if pd.isna(value):
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def _split(
+    frame: pd.DataFrame, importer: ImporterRecord, accounts: dict[UUID, AccountRecord]
+) -> tuple[dict[UUID, pd.DataFrame], list[str]]:
+    problems: list[str] = []
+    if importer.routes is None:
+        targets = {importer.account_uid: frame}
+    else:
+        routes = {_text(key): uid for key, uid in importer.routes.items()}
+        keys = frame["account"].map(_text)
+        unknown = list(dict.fromkeys(keys[~keys.isin(routes)]))
+        if unknown:
+            shown = ", ".join(f"'{v}'" for v in unknown)
+            problems.append(f"Account value(s) {shown} are not in the importer's routing table.")
+        targets = {
+            uid: frame[keys.map(routes) == uid].drop(columns="account")
+            for uid in dict.fromkeys(routes.values())
+        }
+        targets = {uid: rows for uid, rows in targets.items() if not rows.empty}
+    for uid in targets:
+        if uid not in accounts:
+            problems.append("The importer sends rows to an account that no longer exists.")
+    return {uid: rows for uid, rows in targets.items() if uid in accounts}, problems
+
+
+def _entries(account: AccountRecord, rows: pd.DataFrame) -> list[EntryRecord]:
+    label = f"Output for '{account.account_id}'"
+    investment = account.type == "Investment"
+    rows = rows.copy()
+    rows["transaction_number"] = rows.groupby(rows["date"].dt.normalize()).cumcount() + 1.0
+    if "balance" not in rows.columns:
+        rows["balance"] = float("nan")
+    rows = validate_sheet(
+        rows,
+        IMPORT_INVESTMENT_SCHEMA if investment else IMPORT_CASH_SCHEMA,
+        label,
+        where=_ROWS,
+        offset=1,
+    )
+    if investment:
+        rows = clean_trade_text(rows)
+        _check_trades(rows, label, _ROWS, 1)
+    return entries_from_rows(account.account_uid, rows, investment)
