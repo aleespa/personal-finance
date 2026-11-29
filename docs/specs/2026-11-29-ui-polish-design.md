@@ -123,3 +123,29 @@ The other parts each had one sensible way and were approved as shown.
 ## Left to the builder
 
 Exact spacing values beyond those given, component file split, and spec structure.
+
+## Craft rules (from the frontend-design guidance)
+
+The identity stays as it is: Material 3 tokens, Roboto, the validated chart palette. The user
+asked for polish, not a rebrand, and the dashboard is already approved. These rules apply to
+every task:
+
+- **No template chrome:**
+  - no all-caps labels or eyebrow text above headings;
+  - no middle-dot meta strings. Write "Routing, 2 values" and "data.csv (1.2 KB)", not
+    "Routing · 2 values" / "data.csv · 1.2 KB";
+  - no "→" appended to buttons;
+  - no decorative gradients or shadows. Cards use the existing surface-container tokens.
+- **Motion only answers an action:** the group arrow rotating, the drop zone highlighting while
+  something is dragged over it. Respect `prefers-reduced-motion: reduce` (no transition).
+- **Visible keyboard focus** on every interactive element, including the drop zone, the drag
+  handle and the side-menu items (`:focus-visible` outline using `--mat-sys-primary`).
+- **Copy:** sentence case and plain verbs; a button says what happens ("Import 61 entries",
+  "Save importer"). Empty states invite the next action ("No importers yet. Create one to turn
+  a bank file into entries.").
+- **Errors** say what went wrong and how to fix it, without apologising.
+- **Responsive down to 360px wide:**
+  - tables scroll horizontally inside their container rather than squeezing;
+  - the side menu becomes the existing drawer.
+- **One memorable element:** the Import drop zone, a generous, calm target that clearly shows
+  "drop here", then the chosen file. Everything else stays quiet and consistent.
