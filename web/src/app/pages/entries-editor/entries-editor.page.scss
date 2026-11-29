@@ -1,28 +1,15 @@
 .editor {
   max-width: 1280px;
-  margin: 24px auto;
-  padding: 0 16px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
-
-  .back {
-    flex-basis: 100%;
-    justify-content: flex-start;
-    width: fit-content;
-  }
-}
-
-h1 {
-  font: var(--mat-sys-headline-small);
-  margin: 0;
+.page-header .back {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  width: fit-content;
 }
 
 .account,

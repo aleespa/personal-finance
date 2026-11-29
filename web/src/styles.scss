@@ -39,3 +39,63 @@ body {
   @include mat.form-field-density(-4);
   width: 160px;
 }
+
+// Shared page chrome for the Books, Manage, History and Coverage pages.
+.page {
+  padding: 8px 32px 32px;
+  box-sizing: border-box;
+
+  @media (max-width: 720px) {
+    padding: 8px 16px 16px;
+  }
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 24px;
+  margin-bottom: 24px;
+
+  h1 {
+    font: var(--mat-sys-headline-small);
+    margin: 0;
+  }
+
+  .page-subtitle {
+    flex-basis: 100%;
+    order: 1;
+    margin: 4px 0 0;
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  td,
+  th {
+    padding: 0 12px;
+    height: 52px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    text-align: left;
+  }
+
+  th {
+    font: var(--mat-sys-title-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nowrap {
+    white-space: nowrap;
+  }
+}

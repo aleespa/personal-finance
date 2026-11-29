@@ -1,5 +1,5 @@
-<section class="books">
-  <header class="head">
+<section class="books page">
+  <header class="page-header">
     <h1>Books</h1>
     @if (books()?.length) {
       <button matButton type="button" class="new-empty" (click)="newEmpty()">
@@ -27,7 +27,7 @@
         </a>
       </div>
     } @else {
-      <table class="table">
+      <table class="data-table">
         <thead>
           <tr>
             <th>Name</th>

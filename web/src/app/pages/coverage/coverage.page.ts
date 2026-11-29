@@ -15,7 +15,9 @@ import { formatDmy } from '../../shared/format';
   selector: 'app-coverage-page',
   imports: [ChartCardComponent, CoverageLegendComponent, MatCardModule, MatIconModule, MatProgressSpinnerModule],
   template: `
-    <h1>Coverage</h1>
+    <header class="page-header">
+      <h1>Coverage</h1>
+    </header>
     <app-chart-card title="Coverage" [figureResource]="chart" [height]="chartHeight()" />
     @if (table.value(); as t) {
       <app-coverage-legend [accounts]="t.accounts" />
@@ -26,7 +28,7 @@ import { formatDmy } from '../../shared/format';
       @if (error(); as message) {
         <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
       } @else if (table.value(); as t) {
-        <table>
+        <table class="data-table">
           <thead>
             <tr>
               <th>Account</th>
@@ -61,16 +63,14 @@ import { formatDmy } from '../../shared/format';
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: 8px; }
-    h1 { font: var(--mat-sys-headline-small); margin: 0 0 8px; }
     .table-card { padding: 16px; margin-top: 8px; overflow-x: auto; }
     .note { margin: 0 0 12px; font: var(--mat-sys-body-medium); color: var(--mat-sys-on-surface-variant); }
-    table { width: 100%; border-collapse: collapse; font: var(--mat-sys-body-medium); }
-    th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--mat-sys-outline-variant); vertical-align: top; }
-    th { font: var(--mat-sys-label-large); color: var(--mat-sys-on-surface-variant); }
+    td { vertical-align: top; }
     .loading { display: flex; justify-content: center; padding: 24px; }
     .message { display: flex; align-items: center; gap: 8px; color: var(--mat-sys-on-surface-variant); }
     .message mat-icon { color: var(--mat-sys-error); }
   `,
+  host: { class: 'page' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CoveragePage {

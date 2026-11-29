@@ -73,6 +73,11 @@ main {
   max-width: 1440px;
   margin: 0 auto;
   padding: 16px;
+
+  // Pages with the shared .page class bring their own padding.
+  &:has(.page) {
+    padding: 0;
+  }
 }
 
 @media (max-width: 720px) {

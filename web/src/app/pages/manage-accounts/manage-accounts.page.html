@@ -1,6 +1,7 @@
-<section class="accounts">
-  <header class="head">
+<section class="accounts page">
+  <header class="page-header">
     <h1>Accounts</h1>
+    <p class="page-subtitle">Order, coverage and entries of each account.</p>
     <button matButton="filled" type="button" class="add" (click)="add()">
       <mat-icon>add</mat-icon>Add account
     </button>
@@ -19,7 +20,7 @@
     @if (data.accounts.length === 0) {
       <p class="empty">No accounts yet.</p>
     } @else {
-      <table class="table">
+      <table class="data-table">
         <thead>
           <tr>
             <th>Account id</th>

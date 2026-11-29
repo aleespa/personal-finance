@@ -67,6 +67,14 @@ describe('TickersPage', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  it('shows the page header with its subtitle', async () => {
+    const fixture = await setup();
+    const header = el(fixture).querySelector('header.page-header');
+    expect(header?.querySelector('.page-subtitle')?.textContent?.trim()).toBe(
+      'Yahoo Finance tickers used to price holdings.',
+    );
+  });
+
   it('renders rows and warns on a held ISIN without a ticker', async () => {
     const fixture = await setup();
     const rows = Array.from(el(fixture).querySelectorAll('tr.ticker-row'));

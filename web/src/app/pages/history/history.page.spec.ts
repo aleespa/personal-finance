@@ -64,6 +64,15 @@ describe('HistoryPage', () => {
     return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tr.update-row'));
   }
 
+  it('shows the page header with its subtitle', async () => {
+    const fixture = await setup();
+    const header = (fixture.nativeElement as HTMLElement).querySelector('header.page-header');
+    expect(header?.querySelector('h1')?.textContent).toContain('History');
+    expect(header?.querySelector('.page-subtitle')?.textContent?.trim()).toBe(
+      'Every change to this Book. Undo removes the latest.',
+    );
+  });
+
   it('renders Undo only on the can_undo row', async () => {
     const fixture = await setup();
     expect(rowsOf(fixture).map((r) => !!r.querySelector('button.undo'))).toEqual([
