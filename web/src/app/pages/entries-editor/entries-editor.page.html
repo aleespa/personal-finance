@@ -29,28 +29,36 @@
     <div class="coverage-bar">
       <p class="coverage">{{ coverageLine() }}</p>
       @if (d.blocks.length === 0) {
-        <label class="cover-field">
-          <span>Covered from</span>
+        <mat-form-field class="cover-field" subscriptSizing="dynamic">
+          <mat-label>Covered from</mat-label>
           <input
-            type="date"
+            matInput
             name="covered_from"
-            [value]="coveredFrom()"
-            (input)="coveredFrom.set(dateValue($event))"
+            placeholder="dd/mm/yyyy"
+            [matDatepicker]="fromPicker"
+            [value]="asDate(coveredFrom())"
+            (dateChange)="coveredFrom.set(iso($event.value))"
           />
-        </label>
+          <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
+          <mat-datepicker #fromPicker />
+        </mat-form-field>
         @for (message of coverageErrors()['covered_from'] ?? []; track message) {
           <span class="field-error covered-from-error">{{ message }}</span>
         }
       }
-      <label class="cover-field">
-        <span>Covered to</span>
+      <mat-form-field class="cover-field" subscriptSizing="dynamic">
+        <mat-label>Covered to</mat-label>
         <input
-          type="date"
+          matInput
           name="covered_to"
-          [value]="coveredTo()"
-          (input)="coveredTo.set(dateValue($event))"
+          placeholder="dd/mm/yyyy"
+          [matDatepicker]="toPicker"
+          [value]="asDate(coveredTo())"
+          (dateChange)="coveredTo.set(iso($event.value))"
         />
-      </label>
+        <mat-datepicker-toggle matIconSuffix [for]="toPicker" />
+        <mat-datepicker #toPicker />
+      </mat-form-field>
       <span class="hint">Leave empty to cover up to the latest entry.</span>
       @for (message of coverageErrors()['covered_to'] ?? []; track message) {
         <span class="field-error covered-to-error">{{ message }}</span>
@@ -94,9 +102,10 @@
       </span>
       <span class="group helper">
         @if (!selectedTrade()) {
-          <label class="amount-field">
-            <span>Amount</span>
+          <mat-form-field class="amount-field" subscriptSizing="dynamic">
+            <mat-label>Amount</mat-label>
             <input
+              matInput
               class="amount"
               type="number"
               step="0.01"
@@ -104,7 +113,7 @@
               [value]="amount() ?? ''"
               (input)="onAmountInput($event)"
             />
-          </label>
+          </mat-form-field>
         }
         <button
           matButton
@@ -136,20 +145,23 @@
       <div class="tickers">
         <p class="hint">New ISINs need a Yahoo Finance ticker, saved with these entries.</p>
         @for (isin of unknownIsins(); track isin) {
-          <label class="ticker-field">
-            <span>{{ isin }}</span>
-            <input
-              class="ticker"
-              [name]="isin"
-              autocomplete="off"
-              placeholder="Ticker"
-              [value]="newTickers()[isin] ?? ''"
-              (input)="onTickerInput(isin, $event)"
-            />
+          <div class="ticker-field">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ isin }}</mat-label>
+              <input
+                matInput
+                class="ticker"
+                [name]="isin"
+                autocomplete="off"
+                placeholder="Ticker"
+                [value]="newTickers()[isin] ?? ''"
+                (input)="onTickerInput(isin, $event)"
+              />
+            </mat-form-field>
             @if (!newTickers()[isin]?.trim()) {
               <span class="warning">No ticker: prices will fall back to the cost basis.</span>
             }
-          </label>
+          </div>
         }
       </div>
     }

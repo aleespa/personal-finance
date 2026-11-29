@@ -9,7 +9,10 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AgGridAngular } from 'ag-grid-angular';
@@ -29,6 +32,7 @@ import { routeParam } from '../../core/route-param';
 import { ThemeService } from '../../core/theme.service';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { parseIsoDate, toIsoDate, toNaiveIso } from '../../shared/dates';
+import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
 import {
   formatDmy,
@@ -143,7 +147,16 @@ function insertAt(rows: Row[], date: string): number {
 /** Edits one account's entries, newest first; saves the whole list as one update. */
 @Component({
   selector: 'app-entries-editor-page',
-  imports: [AgGridAngular, MatButtonModule, MatIconModule, RouterLink],
+  imports: [
+    AgGridAngular,
+    MatButtonModule,
+    MatDatepickerModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    RouterLink,
+  ],
+  providers: [provideDayFirstDateAdapter()],
   templateUrl: './entries-editor.page.html',
   styleUrl: './entries-editor.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -526,8 +539,13 @@ export class EntriesEditorPage {
     return index === -1 ? rows.length : index;
   }
 
-  protected dateValue(event: Event): string {
-    return (event.target as HTMLInputElement).value;
+  /** The picker's value for a stored YYYY-MM-DD string (a local date, never shifted). */
+  protected asDate(value: string): Date | null {
+    return value ? parseIsoDate(value) : null;
+  }
+
+  protected iso(date: Date | null): string {
+    return date ? toIsoDate(date) : '';
   }
 
   protected select(key: string | null): void {

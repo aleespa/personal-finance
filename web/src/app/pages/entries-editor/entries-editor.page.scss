@@ -47,25 +47,15 @@
   gap: 4px;
 }
 
-.amount-field,
-.ticker-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: var(--mat-sys-body-medium);
-
-  input {
-    font: inherit;
-    padding: 6px 8px;
-    border: 1px solid var(--mat-sys-outline);
-    border-radius: 4px;
-    background: var(--mat-sys-surface);
-    color: var(--mat-sys-on-surface);
-  }
+.amount-field {
+  width: 150px;
 }
 
-input.amount {
-  width: 110px;
+.ticker-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
 
 .spacer {
@@ -132,9 +122,7 @@ input.amount {
   }
 
   .cover-field {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+    width: 190px;
   }
 
   .hint {

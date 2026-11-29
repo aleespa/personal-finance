@@ -223,8 +223,9 @@ describe('EntriesEditorPage', () => {
     const { fixture, editor, element } = await setup();
     expect(editor.hasUnsavedChanges()).toBe(false);
     const input = element.querySelector('input[name="covered_to"]') as HTMLInputElement;
-    input.value = '2025-04-30';
+    input.value = '30/04/2025';
     input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
     await settle(fixture);
     expect(editor.hasUnsavedChanges()).toBe(true);
     click(element, 'button.save');
@@ -236,11 +237,36 @@ describe('EntriesEditorPage', () => {
     await vi.waitFor(() => http.expectOne(URL).flush(ENTRIES));
   });
 
+  it('uses Material fields for the coverage dates, amount and tickers', async () => {
+    const none = await setup2({ ...ENTRIES, entries: [], blocks: [], covered_through: null });
+    for (const name of ['covered_from', 'covered_to']) {
+      const input = none.element.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+      expect(input.classList).toContain('mat-mdc-input-element');
+      expect(input.closest('mat-form-field')?.querySelector('mat-datepicker-toggle')).toBeTruthy();
+    }
+    const broker = await setup(BROKER);
+    broker.editor.select('e1');
+    await settle(broker.fixture);
+    const amount = broker.element.querySelector('input.amount') as HTMLInputElement;
+    expect(amount.closest('mat-form-field')).toBeTruthy();
+  });
+
+  it('sends covered_from as a date-only value', async () => {
+    const none = await setup2({ ...ENTRIES, entries: [], blocks: [], covered_through: null });
+    const input = none.element.querySelector('input[name="covered_from"]') as HTMLInputElement;
+    input.value = '02/01/2025';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    await settle(none.fixture);
+    expect(none.editor.hasUnsavedChanges()).toBe(true);
+  });
+
   it('shows a covered_to 422 under the input', async () => {
     const { fixture, element } = await setup();
     const input = element.querySelector('input[name="covered_to"]') as HTMLInputElement;
-    input.value = '2025-01-01';
+    input.value = '01/01/2025';
     input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
     await settle(fixture);
     click(element, 'button.save');
     http.expectOne(URL).flush(
