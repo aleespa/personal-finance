@@ -100,8 +100,11 @@
   </app-chart-card>
 
   @if (hasCoverage()) {
-    <app-chart-card title="Coverage" [figureResource]="accountCoverage" [height]="200" />
     @if (selectedCoverage(); as accounts) {
+      <mat-card appearance="outlined" class="coverage-card">
+        <h2 class="coverage-title">Coverage</h2>
+        <app-coverage-timeline [accounts]="accounts" [endDate]="coverage.value()!.end_date" />
+      </mat-card>
       <app-coverage-legend [accounts]="accounts" />
     }
   }

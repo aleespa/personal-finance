@@ -108,7 +108,7 @@ describe('AccountsPage', () => {
       'charts/account-line': 'Big',
       'charts/account-flows': 'Big',
       'charts/account-activity': 'Big',
-      'charts/account-coverage': 'Big',
+      'charts/account-coverage': undefined,
       entries: 'Big',
     });
     const table = fixture.debugElement.query(By.directive(AccountsTableComponent));
@@ -125,10 +125,29 @@ describe('AccountsPage', () => {
     TestBed.tick();
     fixture.detectChanges();
 
-    expect(Object.values(detailRequests())).toEqual(['Small', 'Small', 'Small', 'Small', 'Small']);
+    expect(Object.values(detailRequests())).toEqual(['Small', 'Small', 'Small', undefined, 'Small']);
     const cards = (fixture.nativeElement as HTMLElement).querySelector('.kpis')?.textContent;
     expect(cards).toContain('£1,234');
   });
+  it('shows the account coverage as a read-only timeline', async () => {
+    const fixture = await render({ accounts: [account('Big', { balance: 900 })] });
+    const block = { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01', assumed: false };
+    const other = { id: 'Other', uid: 'u2', covered_from: null, covered_through: null, assumed: false, behind: false, blocks: [], gaps: [] };
+    http.expectOne('/api/books/abc/versions/1/coverage').flush({
+      end_date: '2025-03-01',
+      accounts: [
+        { ...other, id: 'Big', uid: 'u1', covered_from: '2025-01-01', covered_through: '2025-03-01', blocks: [block] },
+        other,
+      ],
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const timeline = (fixture.nativeElement as HTMLElement).querySelector('app-coverage-timeline')!;
+    expect(Array.from(timeline.querySelectorAll('.label')).map((l) => l.textContent?.trim())).toEqual(['Big']);
+    expect(timeline.querySelector('rect.block[role="button"]')).toBeNull();
+    expect(detailRequests()['charts/account-coverage']).toBeUndefined();
+  });
+
   it('does not request a coverage chart for Holdings', async () => {
     const fixture = await render({
       accounts: [account('Small', { balance: 10 }), account('Holdings', { balance: 900 })],

@@ -144,3 +144,14 @@ h2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.coverage-card {
+  padding: 16px;
+  min-width: 0;
+}
+
+.coverage-card .coverage-title {
+  font: var(--mat-sys-title-medium);
+  color: var(--mat-sys-on-surface);
+  margin: 0 0 12px;
+}

@@ -13,6 +13,7 @@ import { AccountStats, AccountsTable, CoverageTable, EntriesTable, PlotlyFigure 
 import { BookService } from '../../core/book.service';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 import { CoverageLegendComponent } from '../../shared/coverage-legend.component';
+import { CoverageTimelineComponent } from '../../shared/coverage-timeline.component';
 import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatIsoDate, formatSignedGbp } from '../../shared/format';
 import { AccountsTableComponent } from './accounts-table.component';
@@ -24,6 +25,7 @@ import { EntriesTableComponent } from './entries-table.component';
     AccountsTableComponent,
     ChartCardComponent,
     CoverageLegendComponent,
+    CoverageTimelineComponent,
     EntriesTableComponent,
     MatButtonModule,
     MatButtonToggleModule,
@@ -90,9 +92,6 @@ export class AccountsPage {
   protected readonly activity = httpResource<PlotlyFigure>(() => this.request('charts/account-activity'));
   /** Holdings has no coverage, so it gets no chart. */
   protected readonly hasCoverage = computed(() => this.account() !== undefined && this.account() !== 'Holdings');
-  protected readonly accountCoverage = httpResource<PlotlyFigure>(() =>
-    this.hasCoverage() ? this.request('charts/account-coverage') : undefined,
-  );
   protected readonly coverage = httpResource<CoverageTable>(() => this.workbook.url('coverage'));
   /** The shown account's coverage, for the legend. */
   protected readonly selectedCoverage = computed(() => {
