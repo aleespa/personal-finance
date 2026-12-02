@@ -1,4 +1,5 @@
 """Coverage edits for an account: pure functions returning a Change."""
+from dataclasses import replace
 from datetime import date, timedelta
 from uuid import UUID
 
@@ -38,6 +39,57 @@ def confirm_assumed(rows: BookRows, account_uid: UUID) -> Change:
         KIND, f"Confirmed coverage for {account.account_id}", BookContent([], [], {}, add),
         Closures(blocks=[i for i, _ in assumed]),
     )
+
+
+def remove_coverage(rows: BookRows, account_uid: UUID, start: date, confirm: bool) -> Change:
+    """Remove the account's block starting on `start` and every later block, with their entries.
+
+    Removal is by whole blocks, so coverage ends earlier and no gap is made. A closed account whose
+    closed date is on or after `start` is reopened, since its coverage no longer reaches the closure.
+    """
+    account = _account(rows, account_uid)
+    blocks = [(i, b) for i, b in rows.blocks if b.account_uid == account_uid]
+    if not any(b.start == start for _, b in blocks):
+        raise EditInvalid([
+            (("body", "start"), f"No coverage block of {account.account_id} starts on {start:%d/%m/%Y}."),
+        ])
+    removed = [(i, b) for i, b in blocks if b.start >= start]
+    entry_ids = [i for i, e in rows.entries if e.account_uid == account_uid and e.date.date() >= start]
+    through = max(b.end for _, b in removed)
+    all_gone = len(removed) == len(blocks)
+    reopen = account.closed_date is not None and account.closed_date >= start
+    if not confirm:
+        message = (
+            f"{account.account_id}: removing coverage from {start:%d/%m/%Y} removes"
+            f" {blocks_text(len(removed))} ({start:%d/%m/%Y} to {through:%d/%m/%Y})"
+            f" and {entries_text(len(entry_ids))}."
+        )
+        if all_gone:
+            message += (
+                f" This removes all of {account.account_id}'s coverage,"
+                " so it will no longer appear on the dashboard."
+            )
+        if reopen:
+            message += f" It also reopens the account, closed on {account.closed_date:%d/%m/%Y}."
+        raise NeedsConfirmation(message)
+    summary = (
+        f"Removed coverage for {account.account_id} from {start:%d %b %Y}:"
+        f" {blocks_text(len(removed))}, {entries_text(len(entry_ids))} removed"
+    )
+    accounts: list[AccountRecord] = []
+    account_ids: list[int] = []
+    if reopen:
+        summary += ", account reopened"
+        accounts = [replace(account, closed_date=None, status="Active")]
+        account_ids = [i for i, a in rows.accounts if a.account_uid == account_uid]
+    return Change(
+        KIND, summary, BookContent(accounts, [], {}, []),
+        Closures(accounts=account_ids, entries=entry_ids, blocks=[i for i, _ in removed]),
+    )
+
+
+def blocks_text(n: int) -> str:
+    return "1 block" if n == 1 else f"{n} blocks"
 
 
 def _account(rows: BookRows, account_uid: UUID) -> AccountRecord:

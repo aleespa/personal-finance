@@ -268,6 +268,96 @@ class TestCoverageEdits(unittest.TestCase):
             declare_coverage(self.rows, self.uid_a, date(2025, 4, 30), date(2025, 4, 1), False)
         self.assertEqual(ctx.exception.problems, [(("body", "end"), "End must be on or after start.")])
 
+    def _three_blocks(self, closed=None):
+        """Bank A covered Jan, Feb and Mar 2025 as three blocks; entries 01/01, 01/02 09:30, 01/03."""
+        from personal_finance.books.content import BlockRecord
+        a = replace(self.content.accounts[0], closed_date=closed, status="Closed" if closed else "Active")
+        uid = a.account_uid
+        entries = [replace(e, date=e.date.replace(hour=9, minute=30)) if e.date.month == 2 else e
+                   for e in self.content.entries]
+        blocks = [BlockRecord(uid, date(2025, 1, 1), date(2025, 1, 31)),
+                  BlockRecord(uid, date(2025, 2, 1), date(2025, 2, 28)),
+                  BlockRecord(uid, date(2025, 3, 1), date(2025, 3, 31))]
+        return rows_of(replace(self.content, accounts=[a], entries=entries, blocks=blocks))
+
+    def test_remove_coverage_needs_confirmation_with_counts(self):
+        from personal_finance.books.edit_coverage import remove_coverage
+        with self.assertRaises(NeedsConfirmation) as ctx:
+            remove_coverage(self._three_blocks(), self.uid_a, date(2025, 2, 1), False)
+        self.assertEqual(
+            ctx.exception.message,
+            "Bank A: removing coverage from 01/02/2025 removes 2 blocks (01/02/2025 to 31/03/2025)"
+            " and 2 entries.",
+        )
+
+    def test_remove_coverage_closes_later_blocks_and_entries_from_start(self):
+        from personal_finance.books.edit_coverage import remove_coverage
+        rows = self._three_blocks()
+        change = remove_coverage(rows, self.uid_a, date(2025, 2, 1), True)
+        self.assertEqual(change.kind, "coverage")
+        self.assertEqual(
+            change.summary, "Removed coverage for Bank A from 01 Feb 2025: 2 blocks, 2 entries removed",
+        )
+        self.assertEqual(change.close.accounts, [])
+        kept = preview(rows, change)
+        self.assertEqual([(b.start, b.end) for b in kept.blocks], [(date(2025, 1, 1), date(2025, 1, 31))])
+        # The 01/02 entry at 09:30 goes too.
+        self.assertEqual([e.date.date() for e in kept.entries], [date(2025, 1, 1)])
+
+    def test_remove_coverage_from_a_block_after_a_gap_keeps_earlier_blocks(self):
+        from personal_finance.books.content import BlockRecord
+        from personal_finance.books.edit_coverage import remove_coverage
+        blocks = [BlockRecord(self.uid_a, date(2025, 1, 1), date(2025, 1, 31)),
+                  BlockRecord(self.uid_a, date(2025, 3, 1), date(2025, 3, 31))]
+        entries = [e for e in self.content.entries if e.date.month != 2]
+        rows = rows_of(replace(self.content, entries=entries, blocks=blocks))
+        change = remove_coverage(rows, self.uid_a, date(2025, 3, 1), True)
+        self.assertEqual(change.summary, "Removed coverage for Bank A from 01 Mar 2025: 1 block, 1 entry removed")
+        kept = preview(rows, change)
+        self.assertEqual([(b.start, b.end) for b in kept.blocks], [(date(2025, 1, 1), date(2025, 1, 31))])
+        self.assertEqual([e.date.date() for e in kept.entries], [date(2025, 1, 1)])
+
+    def test_remove_coverage_start_must_be_a_block_start(self):
+        from personal_finance.books.edit_coverage import remove_coverage
+        with self.assertRaises(EditInvalid) as ctx:
+            remove_coverage(self._three_blocks(), self.uid_a, date(2025, 2, 2), True)
+        self.assertEqual(
+            ctx.exception.problems,
+            [(("body", "start"), "No coverage block of Bank A starts on 02/02/2025.")],
+        )
+        with self.assertRaises(EditInvalid) as ctx:
+            remove_coverage(self._three_blocks(), uuid4(), date(2025, 2, 1), True)
+        self.assertEqual(ctx.exception.problems[0][0], ("path", "account_uid"))
+
+    def test_remove_all_coverage_says_the_account_leaves_the_dashboard(self):
+        from personal_finance.books.edit_coverage import remove_coverage
+        rows = self._three_blocks()
+        with self.assertRaises(NeedsConfirmation) as ctx:
+            remove_coverage(rows, self.uid_a, date(2025, 1, 1), False)
+        self.assertTrue(ctx.exception.message.endswith(
+            " This removes all of Bank A's coverage, so it will no longer appear on the dashboard."
+        ))
+        kept = preview(rows, remove_coverage(rows, self.uid_a, date(2025, 1, 1), True))
+        self.assertEqual((kept.blocks, kept.entries), ([], []))
+        self.assertEqual([a.account_id for a in kept.accounts], ["Bank A"])
+
+    def test_remove_coverage_reopens_a_closed_account(self):
+        from personal_finance.books.edit_coverage import remove_coverage
+        rows = self._three_blocks(closed=date(2025, 3, 20))
+        with self.assertRaises(NeedsConfirmation) as ctx:
+            remove_coverage(rows, self.uid_a, date(2025, 3, 1), False)
+        self.assertTrue(ctx.exception.message.endswith(" It also reopens the account, closed on 20/03/2025."))
+        change = remove_coverage(rows, self.uid_a, date(2025, 3, 1), True)
+        self.assertTrue(change.summary.endswith(", account reopened"))
+        (acc,) = preview(rows, change).accounts
+        self.assertEqual(
+            (acc.closed_date, acc.status, acc.position), (None, "Active", rows.accounts[0][1].position),
+        )
+        early = self._three_blocks(closed=date(2025, 1, 15))
+        change = remove_coverage(early, self.uid_a, date(2025, 2, 1), True)
+        self.assertEqual((change.close.accounts, change.add.accounts), ([], []))
+        self.assertFalse(change.summary.endswith("reopened"))
+
     def test_delete_account_closes_blocks(self):
         change = delete_account(self.rows, self.uid_a, True)
         self.assertEqual(change.close.blocks, [i for i, _ in self.rows.blocks])
