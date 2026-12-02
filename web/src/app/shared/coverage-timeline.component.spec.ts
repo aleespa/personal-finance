@@ -1,0 +1,145 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+
+import { AccountCoverage } from '../core/models';
+import { ThemeService } from '../core/theme.service';
+import { sequentialColor } from './chart-theme';
+import { CoverageTimelineComponent } from './coverage-timeline.component';
+
+const ACCOUNTS: AccountCoverage[] = [
+  {
+    id: 'Bank A',
+    uid: 'u1',
+    covered_from: '2025-01-01',
+    covered_through: '2025-03-31',
+    assumed: false,
+    behind: false,
+    blocks: [
+      { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01', assumed: false },
+      { start: '2025-02-10', end: '2025-02-28', update: 2, vintage: '2025-03-01', assumed: false },
+      { start: '2025-03-01', end: '2025-03-31', update: 3, vintage: '2025-04-01', assumed: true },
+    ],
+    gaps: [{ start: '2025-02-01', end: '2025-02-09', days: 9 }],
+  },
+  {
+    id: 'Bank B',
+    uid: 'u2',
+    covered_from: '2025-01-01',
+    covered_through: '2025-01-31',
+    assumed: false,
+    behind: true,
+    blocks: [
+      { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01', assumed: false },
+    ],
+    gaps: [],
+  },
+];
+
+describe('CoverageTimelineComponent', () => {
+  let fixture: ComponentFixture<CoverageTimelineComponent>;
+  let el: HTMLElement;
+
+  function setup(selectable: boolean): void {
+    fixture = TestBed.createComponent(CoverageTimelineComponent);
+    fixture.componentRef.setInput('accounts', ACCOUNTS);
+    fixture.componentRef.setInput('endDate', '2025-04-30');
+    fixture.componentRef.setInput('selectable', selectable);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  const blocks = () => Array.from(el.querySelectorAll<SVGRectElement>('rect.block'));
+  const bankA = () => blocks().filter((b) => b.dataset['account'] === 'u1');
+  const classes = (r: Element) => Array.from(r.classList);
+
+  function render(): void {
+    fixture.detectChanges();
+  }
+
+  it('draws one row per account and one rect per block', () => {
+    setup(true);
+    expect(el.querySelectorAll('.label').length).toBe(2);
+    expect(blocks().length).toBe(4);
+    expect(el.querySelectorAll('rect.gap').length).toBe(1);
+    expect(el.querySelectorAll('rect.behind').length).toBe(1);
+    expect(bankA()[2].classList.contains('assumed')).toBe(true);
+  });
+
+  it('colours blocks by vintage rank', () => {
+    setup(true);
+    const mode = TestBed.inject(ThemeService).mode();
+    expect(bankA()[2].getAttribute('fill')).toBe(sequentialColor(1, mode));
+  });
+
+  it('selects a block on click and marks the cascade', () => {
+    setup(true);
+    bankA()[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    render();
+    expect(fixture.componentInstance.selected()).toEqual({ accountUid: 'u1', start: '2025-02-10' });
+    const [jan, feb, mar] = bankA();
+    expect(classes(feb)).toContain('selected');
+    expect(classes(feb)).toContain('in-cascade');
+    expect(classes(mar)).toContain('in-cascade');
+    expect(classes(jan)).toContain('dimmed');
+    expect(classes(blocks()[3])).toContain('dimmed');
+  });
+
+  it('previews the cascade on hover without selecting', () => {
+    setup(true);
+    bankA()[1].dispatchEvent(new MouseEvent('mouseenter'));
+    render();
+    expect(classes(bankA()[1])).toContain('in-cascade');
+    expect(classes(bankA()[2])).toContain('in-cascade');
+    expect(classes(bankA()[1])).not.toContain('selected');
+    expect(fixture.componentInstance.selected()).toBeNull();
+    expect(el.querySelector('[role="tooltip"]')?.textContent).toContain(
+      '10/02/2025 to 28/02/2025 (added 01/03/2025)',
+    );
+  });
+
+  it('selects with Enter and clears with Escape', () => {
+    setup(true);
+    bankA()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    render();
+    expect(fixture.componentInstance.selected()).toEqual({ accountUid: 'u1', start: '2025-01-01' });
+    bankA()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    render();
+    expect(fixture.componentInstance.selected()).toBeNull();
+  });
+
+  it('clicking the selected block again clears it', () => {
+    setup(true);
+    bankA()[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    render();
+    bankA()[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    render();
+    expect(fixture.componentInstance.selected()).toBeNull();
+  });
+
+  it('ignores a selection that matches no block', () => {
+    setup(true);
+    fixture.componentInstance.selected.set({ accountUid: 'u1', start: '1999-01-01' });
+    render();
+    expect(
+      blocks().some((b) => b.classList.contains('in-cascade') || b.classList.contains('dimmed')),
+    ).toBe(false);
+  });
+
+  it('labels blocks for screen readers when selectable', () => {
+    setup(true);
+    expect(bankA()[0].getAttribute('role')).toBe('button');
+    expect(bankA()[0].getAttribute('tabindex')).toBe('0');
+    expect(bankA()[0].getAttribute('aria-label')).toBe(
+      'Bank A, 01/01/2025 to 31/01/2025, added 01/02/2025',
+    );
+    expect(bankA()[2].getAttribute('aria-label')).toBe('Bank A, 01/03/2025 to 31/03/2025, assumed');
+  });
+
+  it('is not interactive when not selectable', () => {
+    setup(false);
+    expect(bankA()[0].getAttribute('role')).toBeNull();
+    expect(bankA()[0].getAttribute('tabindex')).toBeNull();
+    bankA()[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    render();
+    expect(fixture.componentInstance.selected()).toBeNull();
+  });
+});

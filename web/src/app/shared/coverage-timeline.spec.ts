@@ -1,6 +1,13 @@
 import { AccountCoverage, CoverageBlock } from '../core/models';
 import { VINTAGE_FLOOR } from './chart-theme';
-import { MIN_BLOCK_PX, cascade, dayMs, spanX, timeTicks, vintageRankMap } from './coverage-timeline';
+import {
+  MIN_BLOCK_PX,
+  cascade,
+  dayMs,
+  spanX,
+  timeTicks,
+  vintageRankMap,
+} from './coverage-timeline';
 
 function block(start: string, end: string, vintage: string | null = null): CoverageBlock {
   return { start, end, update: 1, vintage, assumed: false };
@@ -32,7 +39,12 @@ describe('coverage timeline helpers', () => {
 
   it('uses month ticks on a short range', () => {
     const s = { startMs: dayMs('2025-01-01'), endMs: dayMs('2025-04-02'), width: 600 };
-    expect(timeTicks(s).map((t) => t.label)).toEqual(['Jan 2025', 'Feb 2025', 'Mar 2025', 'Apr 2025']);
+    expect(timeTicks(s).map((t) => t.label)).toEqual([
+      'Jan 2025',
+      'Feb 2025',
+      'Mar 2025',
+      'Apr 2025',
+    ]);
   });
 
   it('uses year ticks on a long range', () => {
@@ -44,7 +56,10 @@ describe('coverage timeline helpers', () => {
 
   it('ranks vintages oldest to newest, unknown at the floor', () => {
     const ranks = vintageRankMap([
-      account([block('2025-01-01', '2025-01-31', '2025-03-01'), block('2025-02-01', '2025-02-28', null)]),
+      account([
+        block('2025-01-01', '2025-01-31', '2025-03-01'),
+        block('2025-02-01', '2025-02-28', null),
+      ]),
       account([block('2025-01-01', '2025-01-31', '2025-02-01')]),
     ]);
     expect(ranks.get('2025-02-01')).toBe(VINTAGE_FLOOR);

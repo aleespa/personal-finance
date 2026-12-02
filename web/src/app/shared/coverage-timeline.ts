@@ -48,7 +48,9 @@ export function timeTicks(scale: TimeScale): { ms: number; label: string }[] {
       return ticks.map((ms) => {
         const d = new Date(ms);
         const label =
-          step === 12 ? `${d.getUTCFullYear()}` : `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+          step === 12
+            ? `${d.getUTCFullYear()}`
+            : `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
         return { ms, label };
       });
     }
@@ -92,5 +94,7 @@ export function vintageRankMap(accounts: AccountCoverage[]): Map<string | null, 
 
 /** The blocks removed with the one starting on `start`: it and the account's later blocks. */
 export function cascade(account: AccountCoverage, start: string): CoverageBlock[] {
-  return account.blocks.filter((b) => b.start >= start).sort((a, b) => a.start.localeCompare(b.start));
+  return account.blocks
+    .filter((b) => b.start >= start)
+    .sort((a, b) => a.start.localeCompare(b.start));
 }
