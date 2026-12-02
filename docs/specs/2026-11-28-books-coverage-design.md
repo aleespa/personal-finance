@@ -56,7 +56,8 @@ cover its period.
   coverage of its own.
 - Supporting old workbook layouts. The new coverage columns are required.
 - Shortening or removing coverage other than by undo isn't supported yet (known
-  limitation): declaring coverage only adds or replaces it.
+  limitation): declaring coverage only adds or replaces it. *(Removing whole blocks from
+  one onwards was added later: `docs/specs/2026-12-02-coverage-editor-design.md`.)*
 
 ## Anti-goals
 

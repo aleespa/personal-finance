@@ -21,7 +21,6 @@ from personal_finance.api.models import (
 )
 from personal_finance.figures.account_detail import plot_account_activity, plot_account_flows
 from personal_finance.books.coverage import Gap, covered_through, first_covered, gaps, uncovered_ranges
-from personal_finance.figures.coverage import plot_account_coverage, plot_coverage
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
 from personal_finance.figures.holdings_analysis import (
@@ -236,20 +235,6 @@ def _uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
         else:
             merged.append(g)
     return merged
-
-
-@router.get("/books/{book_id}/versions/{seq}/charts/account-coverage")
-def account_coverage_chart(workbook: Version, account: str) -> Response:
-    _check_account(workbook, account)
-    blocks = workbook.coverage.get(account, [])
-    return figure_response(plot_account_coverage(
-        blocks, workbook.end_date, account, _closed_dates(workbook).get(account)
-    ))
-
-
-@router.get("/books/{book_id}/versions/{seq}/charts/coverage")
-def coverage_chart(workbook: Version) -> Response:
-    return figure_response(plot_coverage(workbook.coverage, workbook.end_date, _closed_dates(workbook)))
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/account-flows")

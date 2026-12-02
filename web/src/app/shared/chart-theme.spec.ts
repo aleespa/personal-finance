@@ -160,7 +160,6 @@ describe('sequentialColor', () => {
 });
 
 describe('vintageRanks', () => {
-  // Pinned to the same values as vintage_ranks in tests/test_coverage_figures.py.
   it('maps oldest to newest onto 0.35..1', () => {
     expect(vintageRanks(3)).toEqual([0.35, 0.675, 1]);
     expect(vintageRanks(1)).toEqual([1]);

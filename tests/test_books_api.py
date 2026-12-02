@@ -122,8 +122,6 @@ class CoverageApiTests(unittest.TestCase):
         seed = content_from_workbook(sheets).content
         repo.apply_update(uuid.UUID(book), "seed", "s", seed, as_of=date(2025, 3, 31))
         base = f"/api/books/{book}/versions/1"
-        fig = self.client.get(f"{base}/charts/account-coverage", params={"account": "Bank A"}).json()
-        self.assertNotIn("behind", [t["name"] for t in fig["data"]])
         self.assertFalse(self.client.get(f"{base}/coverage").json()["accounts"][0]["behind"])
         line = self.client.get(f"{base}/charts/account-line", params={"account": "Bank A"}).json()
         self.assertEqual(
@@ -131,14 +129,13 @@ class CoverageApiTests(unittest.TestCase):
             [],  # without the closed date this would shade 2 to 31 March
         )
 
-    def test_coverage_charts(self):
-        one = self.client.get(f"{self.base}/charts/account-coverage", params={"account": "Bank A"})
-        self.assertEqual(one.status_code, 200, one.text)
+    def test_coverage_charts_are_gone(self):
+        # The frontend draws coverage itself from GET coverage.
+        self.assertEqual(self.client.get(f"{self.base}/charts/coverage").status_code, 404)
         self.assertEqual(
-            self.client.get(f"{self.base}/charts/account-coverage", params={"account": "x"}).status_code,
-            422,
+            self.client.get(f"{self.base}/charts/account-coverage", params={"account": "Bank A"}).status_code,
+            404,
         )
-        self.assertEqual(self.client.get(f"{self.base}/charts/coverage").status_code, 200)
 
 
 class BooksApiTests(unittest.TestCase):

@@ -200,15 +200,15 @@ export function sequentialColor(rank: number, mode: ThemeMode): string {
 }
 
 /**
- * Lowest vintage rank, so the oldest coverage still stands out from the surface.
- * Must match VINTAGE_FLOOR in personal_finance/figures/coverage.py.
+ * Lowest vintage rank, so the oldest coverage still stands out from the surface. Used by the
+ * coverage timeline and its legend (the only place vintage ranks are defined).
  */
 export const VINTAGE_FLOOR = 0.35;
 
 /**
  * Ranks of `count` vintages, oldest first, on [VINTAGE_FLOOR, 1]: the newest is 1 (the most
  * prominent end of the theme's scale), and a single vintage is 1. An unknown vintage uses
- * VINTAGE_FLOOR. Same values as vintage_ranks in personal_finance/figures/coverage.py.
+ * VINTAGE_FLOOR.
  */
 export function vintageRanks(count: number): number[] {
   return Array.from(
