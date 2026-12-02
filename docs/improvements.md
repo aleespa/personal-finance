@@ -68,10 +68,10 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
   - *Proposal:* a "Liabilities" group, or a separate debts bar next to it.
   - *Decision / notes:*
 
-- [ ] **7. Raw vs 7-day average account line** (S)
+- [x] **7. Raw vs 7-day average account line** (S)
   - *Why:* the account line is always smoothed, which hides exact balances.
   - *Proposal:* a toggle on the chart card.
-  - *Decision / notes:*
+  - *Decision / notes:* Done as B6: the account balance line has a 7-day average / Daily toggle.
 
 ## Investments
 
@@ -90,11 +90,11 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
 
 ## UX
 
-- [ ] **10. Survive a browser refresh** (S)
+- [x] **10. Survive a browser refresh** (S)
   - *Why:* the server still holds the workbook, but the UI forgets its id and
     sends you back to upload.
   - *Proposal:* keep the workbook id in `sessionStorage` (no data stored on disk).
-  - *Decision / notes:*
+  - *Decision / notes:* Done differently: Books live in Postgres and the URL names the Book and version, so a refresh reloads the same page.
 
 - [ ] **11. One date-range filter for all charts** (M)
   - *Why:* each chart has its own range slider.
@@ -114,11 +114,11 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
 
 ## Engineering
 
-- [ ] **14. Tests without network** (S)
+- [x] **14. Tests without network** (S)
   - *Why:* tests that build the Holdings account fetch prices missing from
     `price_cache.csv`, so they depend on the network and today's date.
   - *Proposal:* a fixture price cache or a mocked yfinance for tests.
-  - *Decision / notes:*
+  - *Decision / notes:* Done: `tests/offline_prices.py` stubs price fetching, so the tests run offline.
 
 - [ ] **15. CI on GitHub Actions** (S)
   - *Why:* nothing runs the tests automatically.
