@@ -145,6 +145,24 @@ export class ApiService {
     });
   }
 
+  /**
+   * Removes an account's coverage block starting on `start` (YYYY-MM-DD), every later block and
+   * their entries. Without `confirm` the server answers 409 with what would be removed.
+   */
+  removeCoverage(
+    id: string,
+    uid: string,
+    base: number | null,
+    start: string,
+    confirm: boolean,
+  ): Observable<UpdateInfo> {
+    return this.http.post<UpdateInfo>(`/api/books/${id}/accounts/${uid}/coverage/remove`, {
+      base_update: base,
+      start,
+      confirm,
+    });
+  }
+
   getTickers(id: string): Observable<TickersList> {
     return this.http.get<TickersList>(`/api/books/${id}/tickers`);
   }

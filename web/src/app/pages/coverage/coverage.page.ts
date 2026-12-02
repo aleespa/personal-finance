@@ -1,22 +1,31 @@
-import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 
+import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
-import { CoverageTable, PlotlyFigure } from '../../core/models';
-import { ChartCardComponent } from '../../shared/chart-card.component';
+import { CoverageTable, STALE_MESSAGE } from '../../core/models';
+import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { CoverageLegendComponent } from '../../shared/coverage-legend.component';
+import { cascade } from '../../shared/coverage-timeline';
+import {
+  CoverageSelection,
+  CoverageTimelineComponent,
+} from '../../shared/coverage-timeline.component';
 import { errorMessage } from '../../shared/errors';
 import { formatDmy } from '../../shared/format';
 
 @Component({
   selector: 'app-coverage-page',
   imports: [
-    ChartCardComponent,
     CoverageLegendComponent,
+    CoverageTimelineComponent,
+    MatButtonModule,
     MatCardModule,
     MatIconModule,
     MatProgressSpinnerModule,
@@ -26,8 +35,36 @@ import { formatDmy } from '../../shared/format';
     <header class="page-header">
       <h1>Coverage</h1>
     </header>
-    <app-chart-card title="Coverage" [figureResource]="chart" [height]="chartHeight()" />
     @if (table.value(); as t) {
+      <mat-card appearance="outlined" class="timeline-card">
+        <app-coverage-timeline
+          [accounts]="t.accounts"
+          [endDate]="t.end_date"
+          [selectable]="book.isLatest()"
+          [(selected)]="selected"
+        />
+        @if (!book.isLatest()) {
+          <p class="note hint">Go to the latest version to remove coverage.</p>
+        } @else if (selection(); as s) {
+          <div class="selection">
+            <div class="selection-text">
+              <strong>{{ s.account }}</strong>
+              <span>
+                Removes {{ dmy(s.start) }} to {{ dmy(s.end) }} ({{ s.blocks }}
+                {{ s.blocks === 1 ? 'block' : 'blocks' }}) and the entries in it
+              </span>
+            </div>
+            <button matButton="outlined" class="remove" [disabled]="saving()" (click)="remove()">
+              Remove
+            </button>
+            @if (removeError(); as message) {
+              <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
+            }
+          </div>
+        } @else {
+          <p class="note hint">Select a block to remove it and the account’s later coverage.</p>
+        }
+      </mat-card>
       <app-coverage-legend [accounts]="t.accounts" />
     }
 
@@ -86,6 +123,32 @@ import { formatDmy } from '../../shared/format';
       flex-direction: column;
       gap: 8px;
     }
+    .timeline-card {
+      padding: 16px;
+    }
+    .hint {
+      margin: 12px 0 0;
+    }
+    .selection {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      margin-top: 12px;
+    }
+    .selection-text {
+      display: flex;
+      flex-direction: column;
+      font: var(--mat-sys-body-medium);
+    }
+    .remove {
+      --mat-button-outlined-label-text-color: var(--mat-sys-error);
+      --mat-button-outlined-outline-color: var(--mat-sys-error);
+    }
+    .selection .message {
+      flex-basis: 100%;
+      margin: 0;
+    }
     .table-card {
       padding: 16px;
       margin-top: 8px;
@@ -115,16 +178,79 @@ import { formatDmy } from '../../shared/format';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CoveragePage {
-  private readonly book = inject(BookService);
+  protected readonly book = inject(BookService);
+  private readonly api = inject(ApiService);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly table = httpResource<CoverageTable>(() => this.book.url('coverage'));
   protected readonly columns = ['id', 'from', 'to', 'gaps', 'assumed'];
   protected readonly error = computed(() => errorMessage(this.table.error()));
-  protected readonly chart = httpResource<PlotlyFigure>(() => this.book.url('charts/coverage'));
-  /** One row per account; the server sizes the figure the same way. */
-  protected readonly chartHeight = computed(() =>
-    Math.max(160, 40 * (this.table.value()?.accounts.length ?? 0) + 80),
-  );
+  protected readonly selected = signal<CoverageSelection | null>(null);
+  protected readonly saving = signal(false);
+  protected readonly removeError = signal<string | null>(null);
+
+  /** What removing the selected block takes: it and the account's later blocks. */
+  protected readonly selection = computed(() => {
+    const s = this.selected();
+    const account = s && this.table.value()?.accounts.find((a) => a.uid === s.accountUid);
+    if (!s || !account || !account.blocks.some((b) => b.start === s.start)) {
+      return null;
+    }
+    const blocks = cascade(account, s.start);
+    const end = blocks.reduce((last, b) => (b.end > last ? b.end : last), blocks[0].end);
+    return { uid: account.uid, account: account.id, start: s.start, end, blocks: blocks.length };
+  });
+
+  protected remove(): void {
+    this.send(false);
+  }
+
+  private send(confirm: boolean): void {
+    const s = this.selection();
+    const bookId = this.book.book()?.id;
+    if (!s || !bookId) {
+      return;
+    }
+    this.saving.set(true);
+    this.removeError.set(null);
+    this.api
+      .removeCoverage(bookId, s.uid, this.book.book()?.latest_update ?? null, s.start, confirm)
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.selected.set(null);
+          this.book.afterSave(bookId).subscribe();
+        },
+        error: (error: unknown) => {
+          this.saving.set(false);
+          const detail = error instanceof HttpErrorResponse ? error.error?.detail : undefined;
+          if (
+            !confirm &&
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            typeof detail === 'string' &&
+            detail !== STALE_MESSAGE
+          ) {
+            this.confirmRemoval(detail);
+          } else if (Array.isArray(detail)) {
+            this.removeError.set(detail.map((d: { msg: string }) => d.msg).join(' '));
+          } else {
+            this.removeError.set(errorMessage(error) ?? 'Could not remove coverage.');
+          }
+        },
+      });
+  }
+
+  private confirmRemoval(message: string): void {
+    this.dialog
+      .open(ConfirmDialog, { data: { title: 'Remove coverage?', message, confirmLabel: 'Remove' } })
+      .afterClosed()
+      .subscribe((confirmed) => {
+        if (confirmed === true) {
+          this.send(true);
+        }
+      });
+  }
 
   protected readonly dmy = formatDmy;
 }
