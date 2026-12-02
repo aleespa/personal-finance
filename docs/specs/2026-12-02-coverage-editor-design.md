@@ -90,8 +90,8 @@ Plotly could only approximate.
 - Summary: `"Removed coverage for <id> from 01 Mar 2025: 3 blocks, 42 entries removed"`
   (`entries_text`, block singular/plural).
 - Kind: `"coverage"` (same as declare/confirm).
-- **Closed account (Claude's call):** if the account has a `closed_date` on or after
-  `start`, the change also re-adds the account row without the closed date (close the
+- **Closed account (Claude's call):** if the account has a `closed_date` after the
+  coverage that remains (or no coverage remains), the change also re-adds the account row without the closed date (close the
   old account row, add the same record with `closed_date=None`), and the confirmation
   says "and reopens the account". Reason: a closed account is covered up to its closed
   date (Phase 3 rule); once that coverage is removed, the closure is no longer backed

@@ -142,4 +142,36 @@ describe('CoverageTimelineComponent', () => {
     render();
     expect(fixture.componentInstance.selected()).toBeNull();
   });
+
+  it('draws a one-day block on top of the block that follows it', () => {
+    fixture = TestBed.createComponent(CoverageTimelineComponent);
+    fixture.componentRef.setInput('accounts', [
+      {
+        ...ACCOUNTS[1],
+        blocks: [
+          { start: '2015-01-01', end: '2015-01-01', update: 1, vintage: null, assumed: false },
+          { start: '2015-01-02', end: '2024-12-31', update: 1, vintage: null, assumed: false },
+        ],
+        behind: false,
+      },
+    ]);
+    fixture.componentRef.setInput('endDate', '2024-12-31');
+    fixture.componentRef.setInput('selectable', true);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    expect(blocks().map((b) => b.dataset['start'])).toEqual(['2015-01-02', '2015-01-01']);
+  });
+
+  it('shows no selection once it is no longer selectable', () => {
+    setup(true);
+    bankA()[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    render();
+    fixture.componentRef.setInput('selectable', false);
+    render();
+    expect(
+      blocks().some((b) =>
+        ['in-cascade', 'dimmed', 'selected'].some((c) => b.classList.contains(c)),
+      ),
+    ).toBe(false);
+  });
 });

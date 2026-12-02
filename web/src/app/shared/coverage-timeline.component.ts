@@ -17,6 +17,7 @@ import { ThemeService } from '../core/theme.service';
 import { coverageStatusColors, sequentialColor } from './chart-theme';
 import {
   DAY_MS,
+  MIN_BLOCK_PX,
   TimeScale,
   cascade,
   dayMs,
@@ -312,7 +313,10 @@ export class CoverageTimelineComponent {
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((b) =>
           this.blockView(account, b, scale, sequentialColor(ranks.get(b.vintage) ?? 1, mode)),
-        );
+        )
+        // Blocks widened to MIN_BLOCK_PX overlap their neighbour; draw them last so they stay
+        // on top and clickable. Keyboard order follows, which keeps them reachable either way.
+        .sort((a, b) => Number(a.width <= MIN_BLOCK_PX) - Number(b.width <= MIN_BLOCK_PX));
       const gaps = account.gaps.map((g) => ({
         ...spanX(scale, g.start, g.end),
         title: `Gap ${formatDmy(g.start)} to ${formatDmy(g.end)} (${g.days} ${g.days === 1 ? 'day' : 'days'})`,
@@ -335,7 +339,7 @@ export class CoverageTimelineComponent {
       this.accounts().some(
         (a) => a.uid === s.accountUid && a.blocks.some((b) => b.start === s.start),
       );
-    const selected = this.selected();
+    const selected = this.selectable() ? this.selected() : null;
     if (exists(selected)) {
       return selected;
     }

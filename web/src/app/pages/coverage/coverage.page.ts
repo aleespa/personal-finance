@@ -1,8 +1,17 @@
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
+import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
@@ -41,7 +50,8 @@ import { formatDmy } from '../../shared/format';
           [accounts]="t.accounts"
           [endDate]="t.end_date"
           [selectable]="book.isLatest()"
-          [(selected)]="selected"
+          [selected]="selected()"
+          (selectedChange)="select($event)"
         />
         @if (!book.isLatest()) {
           <p class="note hint">Go to the latest version to remove coverage.</p>
@@ -181,6 +191,7 @@ export class CoveragePage {
   protected readonly book = inject(BookService);
   private readonly api = inject(ApiService);
   private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
 
   protected readonly table = httpResource<CoverageTable>(() => this.book.url('coverage'));
   protected readonly columns = ['id', 'from', 'to', 'gaps', 'assumed'];
@@ -201,6 +212,19 @@ export class CoveragePage {
     return { uid: account.uid, account: account.id, start: s.start, end, blocks: blocks.length };
   });
 
+  constructor() {
+    // A selection belongs to the version it was made on.
+    effect(() => {
+      this.book.meta();
+      untracked(() => this.select(null));
+    });
+  }
+
+  protected select(selection: CoverageSelection | null): void {
+    this.selected.set(selection);
+    this.removeError.set(null);
+  }
+
   protected remove(): void {
     this.send(false);
   }
@@ -219,7 +243,14 @@ export class CoveragePage {
         next: () => {
           this.saving.set(false);
           this.selected.set(null);
-          this.book.afterSave(bookId).subscribe();
+          // A Book left without entries has no version to show: History explains why.
+          this.book.afterSave(bookId).subscribe({
+            complete: () => {
+              if (this.book.meta() === null) {
+                void this.router.navigateByUrl(`/books/${bookId}/history`);
+              }
+            },
+          });
         },
         error: (error: unknown) => {
           this.saving.set(false);

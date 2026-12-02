@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { BookService } from '../../core/book.service';
@@ -67,7 +68,7 @@ describe('CoveragePage', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [CoveragePage],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
     const books = TestBed.inject(BookService);
@@ -151,7 +152,24 @@ describe('CoveragePage', () => {
     expect(element.querySelector('.selection')).toBeNull();
   });
 
-  it('shows a 422 problem in the panel', async () => {
+  it('opens History when the latest version can no longer be shown', async () => {
+    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+      afterClosed: () => of(true),
+    } as never);
+    const books = TestBed.inject(BookService);
+    vi.spyOn(books, 'afterSave').mockImplementation(() => {
+      books.meta.set(null);
+      return of(undefined);
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const { element } = await renderSelected();
+    element.querySelector<HTMLButtonElement>('button.remove')!.click();
+    http.expectOne(REMOVE_URL).flush({ detail: 'msg' }, { status: 409, statusText: 'Conflict' });
+    http.expectOne(REMOVE_URL).flush({ seq: 3 }, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledWith('/books/abc/history');
+  });
+
+  it('clears an error when another block is selected', async () => {
     const { fixture, element } = await renderSelected();
     element.querySelector<HTMLButtonElement>('button.remove')!.click();
     http
@@ -164,6 +182,25 @@ describe('CoveragePage', () => {
         },
         { status: 422, statusText: 'Unprocessable Entity' },
       );
+    fixture.detectChanges();
+    element
+      .querySelector<SVGRectElement>('rect.block[data-start="2025-01-01"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(element.querySelector('.selection [role="alert"]')).toBeNull();
+  });
+
+  it('shows a 422 problem in the panel', async () => {
+    const { fixture, element } = await renderSelected();
+    element.querySelector<HTMLButtonElement>('button.remove')!.click();
+    http.expectOne(REMOVE_URL).flush(
+      {
+        detail: [
+          { loc: ['body', 'start'], msg: 'No coverage block of Bank A starts on 10/02/2025.' },
+        ],
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
     fixture.detectChanges();
     expect(element.querySelector('.selection [role="alert"]')?.textContent).toContain(
       'No coverage block of Bank A starts on 10/02/2025.',

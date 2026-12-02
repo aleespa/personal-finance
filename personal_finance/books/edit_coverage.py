@@ -45,7 +45,8 @@ def remove_coverage(rows: BookRows, account_uid: UUID, start: date, confirm: boo
     """Remove the account's block starting on `start` and every later block, with their entries.
 
     Removal is by whole blocks, so coverage ends earlier and no gap is made. A closed account whose
-    closed date is on or after `start` is reopened, since its coverage no longer reaches the closure.
+    closed date is after the remaining coverage is reopened, since its coverage no longer reaches
+    the closure.
     """
     account = _account(rows, account_uid)
     blocks = [(i, b) for i, b in rows.blocks if b.account_uid == account_uid]
@@ -57,7 +58,11 @@ def remove_coverage(rows: BookRows, account_uid: UUID, start: date, confirm: boo
     entry_ids = [i for i, e in rows.entries if e.account_uid == account_uid and e.date.date() >= start]
     through = max(b.end for _, b in removed)
     all_gone = len(removed) == len(blocks)
-    reopen = account.closed_date is not None and account.closed_date >= start
+    # A closed account must be covered to its closed date; reopen it when what remains ends earlier.
+    remaining_through = max((b.end for _, b in blocks if b.start < start), default=None)
+    reopen = account.closed_date is not None and (
+        remaining_through is None or account.closed_date > remaining_through
+    )
     if not confirm:
         message = (
             f"{account.account_id}: removing coverage from {start:%d/%m/%Y} removes"

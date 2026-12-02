@@ -358,6 +358,20 @@ class TestCoverageEdits(unittest.TestCase):
         self.assertEqual((change.close.accounts, change.add.accounts), ([], []))
         self.assertFalse(change.summary.endswith("reopened"))
 
+    def test_remove_coverage_reopens_when_the_closed_date_falls_after_the_remaining_coverage(self):
+        from personal_finance.books.content import BlockRecord
+        from personal_finance.books.edit_coverage import remove_coverage
+        a = replace(self.content.accounts[0], closed_date=date(2025, 2, 15), status="Closed")
+        blocks = [BlockRecord(self.uid_a, date(2025, 1, 1), date(2025, 1, 31)),
+                  BlockRecord(self.uid_a, date(2025, 3, 1), date(2025, 3, 31))]
+        entries = [e for e in self.content.entries if e.date.month == 1]
+        rows = rows_of(replace(self.content, accounts=[a], entries=entries, blocks=blocks))
+        with self.assertRaises(NeedsConfirmation) as ctx:
+            remove_coverage(rows, self.uid_a, date(2025, 3, 1), False)
+        self.assertTrue(ctx.exception.message.endswith(" It also reopens the account, closed on 15/02/2025."))
+        (acc,) = preview(rows, remove_coverage(rows, self.uid_a, date(2025, 3, 1), True)).accounts
+        self.assertEqual((acc.closed_date, acc.status), (None, "Active"))
+
     def test_delete_account_closes_blocks(self):
         change = delete_account(self.rows, self.uid_a, True)
         self.assertEqual(change.close.blocks, [i for i, _ in self.rows.blocks])
