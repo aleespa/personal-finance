@@ -1,7 +1,15 @@
 import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -20,6 +28,7 @@ import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
     ChartCardComponent,
     DatePipe,
     MatCardModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatIconModule,
     MatProgressSpinnerModule,
@@ -68,8 +77,17 @@ export class OverviewPage {
     this.workbook.request('charts/balance-treemap', { month: this.month() }),
   );
 
+  /** Cumulative: every year's running total from January, one line per year. */
+  protected readonly cumulative = signal(false);
+  protected readonly monthlyTitle = computed(() =>
+    this.cumulative()
+      ? 'Cumulative change in total balance, by year'
+      : 'Monthly change in total balance',
+  );
   protected readonly monthlyDiff = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/monthly-diff', { year: this.year() }),
+    this.cumulative()
+      ? this.workbook.request('charts/monthly-cumulative')
+      : this.workbook.request('charts/monthly-diff', { year: this.year() }),
   );
 
   protected readonly totalLine = httpResource<PlotlyFigure>(() =>

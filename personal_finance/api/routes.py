@@ -28,7 +28,7 @@ from personal_finance.figures.holdings_analysis import (
     plot_tickers_evolution,
 )
 from personal_finance.figures.holdings_pnl import plot_holdings_pnl
-from personal_finance.figures.monthly_bars import plot_monthly_diff_plotly
+from personal_finance.figures.monthly_bars import plot_monthly_cumulative, plot_monthly_diff_plotly
 from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by_bank
 from personal_finance.books.repository import BookNotFound, VersionNotFound
 from personal_finance.books.version import LoadedVersion
@@ -186,6 +186,11 @@ def monthly_diff_chart(workbook: Version, year: int) -> Response:
     if year not in workbook.year_data:
         raise HTTPException(422, f"No monthly data for {year}.")
     return figure_response(plot_monthly_diff_plotly(year, workbook.year_data[year]))
+
+
+@router.get("/books/{book_id}/versions/{seq}/charts/monthly-cumulative")
+def monthly_cumulative_chart(workbook: Version) -> Response:
+    return figure_response(plot_monthly_cumulative(workbook.year_data))
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/account-line")

@@ -80,3 +80,38 @@ describe('OverviewPage coverage line', () => {
     expect((await line(0, 3)).text).toBe('3 accounts are behind');
   });
 });
+
+describe('OverviewPage monthly change', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [OverviewPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(BookService).meta.set(META);
+  });
+
+  const requested = (path: string) =>
+    http.match((r) => r.url === `/api/books/abc/versions/2/charts/${path}`).length;
+
+  it('shows one year of monthly changes until Cumulative is ticked', async () => {
+    const fixture = TestBed.createComponent(OverviewPage);
+    TestBed.tick();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const card = element.querySelector('app-chart-card.monthly')!;
+    expect(requested('monthly-diff')).toBe(1);
+    expect(card.querySelector('mat-select')).not.toBeNull();
+    expect(card.textContent).toContain('Monthly change in total balance');
+
+    card.querySelector<HTMLInputElement>('mat-checkbox input')!.click();
+    TestBed.tick();
+    fixture.detectChanges();
+
+    expect(requested('monthly-cumulative')).toBe(1);
+    expect(card.querySelector('mat-select')).toBeNull();
+    expect(card.textContent).toContain('Cumulative change in total balance, by year');
+  });
+});

@@ -136,6 +136,8 @@ class DemoWorkbookTests(unittest.TestCase):
         year = self.meta["years"][0]
         month = self.meta["months"][0]
         self.assert_figure("monthly-diff", year=year)
+        cumulative = self.assert_figure("monthly-cumulative")
+        self.assertEqual(len(cumulative["data"]), len(self.meta["years"]))
         self.assert_figure("account-line")
         self.assert_figure("account-line", account="Northbank Current")
         self.assert_figure("balance-treemap")

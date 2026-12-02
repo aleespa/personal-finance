@@ -71,15 +71,20 @@
     </mat-form-field>
   </app-chart-card>
 
-  <app-chart-card class="monthly" title="Monthly change in total balance" [figureResource]="monthlyDiff">
-    <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
-      <mat-label>Year</mat-label>
-      <mat-select [(value)]="year">
-        @for (y of years(); track y) {
-          <mat-option [value]="y">{{ y }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+  <app-chart-card class="monthly" [title]="monthlyTitle()" [figureResource]="monthlyDiff">
+    <mat-checkbox controls [checked]="cumulative()" (change)="cumulative.set($event.checked)">
+      Cumulative
+    </mat-checkbox>
+    @if (!cumulative()) {
+      <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Year</mat-label>
+        <mat-select [(value)]="year">
+          @for (y of years(); track y) {
+            <mat-option [value]="y">{{ y }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
   </app-chart-card>
 
   <app-chart-card class="wide" title="Total balance (7-day average)" [figureResource]="totalLine" />
