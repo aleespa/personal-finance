@@ -103,9 +103,9 @@ Plotly could only approximate.
 `EditInvalid`). `_check_coverage` passes by construction.
 
 **Removing all of an account's coverage** (selecting its first block) leaves the account
-with no entries, so versions leave it out (existing rule) and it disappears from the
-Coverage page and dashboard. It stays in Manage > Accounts, where "Declare coverage"
-brings it back. If it was the Book's only account with entries, `_save` skips the build
+with no entries, so the dashboard tabs leave it out (existing rule). The Coverage page
+keeps it as an empty row (a version's coverage lists every account, with or without
+entries), and Manage > Accounts' "Declare coverage" brings it back. If it was the Book's only account with entries, `_save` skips the build
 (existing rule) and the Book shows its "no entries yet" state. The confirmation says so:
 "This removes all of <id>'s coverage; it will no longer appear on the dashboard."
 
