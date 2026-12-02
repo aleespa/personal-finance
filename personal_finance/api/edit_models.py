@@ -147,6 +147,12 @@ class ConfirmCoverageBody(BaseModel):
     base_update: Optional[int]
 
 
+class RemoveCoverageBody(BaseModel):
+    base_update: Optional[int]
+    start: date
+    confirm: bool = False
+
+
 class CoverageBody(BaseModel):
     base_update: Optional[int]
     start: date

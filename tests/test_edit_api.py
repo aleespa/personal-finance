@@ -310,6 +310,50 @@ class EditApiTests(unittest.TestCase):
         r = self.client.post(url, json={"base_update": 3})
         self.assertEqual((r.status_code, r.json()["detail"]), (409, STALE))
 
+    def book_with_two_blocks(self):
+        book, uid = self.book_with_entries()  # block 31/01 to 28/02/2025, update 2
+        r = self.client.post(
+            f"/api/books/{book}/accounts/{uid}/coverage",
+            json={"base_update": 2, "start": "2025-03-01", "end": "2025-03-31"},
+        )
+        self.assertEqual(r.status_code, 201, r.text)
+        return book, uid
+
+    def test_remove_coverage_409_then_confirm_then_undo(self):
+        book, uid = self.book_with_two_blocks()
+        url = f"/api/books/{book}/accounts/{uid}/coverage/remove"
+        blocks = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()["blocks"]
+        self.assertEqual([b["start"] for b in blocks], ["2025-01-31", "2025-03-01"])
+        r = self.client.post(url, json={"base_update": 3, "start": "2025-03-01"})
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("removing coverage from 01/03/2025", r.json()["detail"])
+        r = self.client.post(url, json={"base_update": 3, "start": "2025-03-01", "confirm": True})
+        self.assertEqual((r.status_code, r.json()["kind"]), (201, "coverage"), r.text)
+        after = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
+        self.assertEqual([b["start"] for b in after["blocks"]], ["2025-01-31"])
+        self.assertTrue(self.client.post(f"/api/books/{book}/updates/4/undo").json()["undone"])
+        restored = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
+        self.assertEqual(restored["blocks"], blocks)
+
+    def test_remove_coverage_bad_start_is_422_and_stale_is_409(self):
+        book, uid = self.book_with_two_blocks()
+        url = f"/api/books/{book}/accounts/{uid}/coverage/remove"
+        r = self.client.post(url, json={"base_update": 3, "start": "2025-03-02", "confirm": True})
+        self.assertEqual(r.status_code, 422, r.text)
+        self.assertEqual(r.json()["detail"][0]["loc"], ["body", "start"])
+        r = self.client.post(url, json={"base_update": 1, "start": "2025-03-01", "confirm": True})
+        self.assertEqual((r.status_code, r.json()["detail"]), (409, STALE))
+
+    def test_remove_all_coverage_of_the_only_account(self):
+        book, uid = self.book_with_two_blocks()
+        r = self.client.post(
+            f"/api/books/{book}/accounts/{uid}/coverage/remove",
+            json={"base_update": 3, "start": "2025-01-31", "confirm": True},
+        )
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertIn("2 blocks, 2 entries removed", r.json()["summary"])
+        self.assertEqual(self.client.get(f"/api/books/{book}/versions/4/meta").status_code, 409)
+
     def test_coverage_stale_is_409_first(self):
         book, uid = self.book_with_entries()
         r = self.client.post(
