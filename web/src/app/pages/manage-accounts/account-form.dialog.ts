@@ -43,11 +43,10 @@ function isNewBankField(error: FieldError): boolean {
 /** The bank select's value for "create a new bank". */
 const NEW_BANK = '__new__';
 
-/** Mirrors books/banks.default_color: the first palette colour no bank uses (Holdings aside). */
+/** Mirrors books/banks.default_color: the first palette colour no bank uses. */
 export function defaultBankColor(banks: readonly BankOut[]): string {
-  const own = banks.filter((b) => !b.holdings);
-  const used = new Set(own.map((b) => b.color.toLowerCase()));
-  return BANK_PALETTE.find((c) => !used.has(c)) ?? BANK_PALETTE[own.length % BANK_PALETTE.length];
+  const used = new Set(banks.map((b) => b.color.toLowerCase()));
+  return BANK_PALETTE.find((c) => !used.has(c)) ?? BANK_PALETTE[banks.length % BANK_PALETTE.length];
 }
 
 /** Closes with `true` after a save, `'reload'` when the Book changed, else undefined. */
@@ -208,7 +207,7 @@ export class AccountFormDialog {
 
   protected readonly accountId = signal(this.data.account?.account_id ?? '');
   protected readonly newBank = NEW_BANK;
-  /** Open banks the account can join (not Holdings), loaded when the dialog opens. */
+  /** Open banks the account can join, loaded when the dialog opens. */
   protected readonly banks = signal<BankOut[]>([]);
   /** A bank uid, null for no bank, or NEW_BANK. */
   protected readonly bank = signal<string | null>(this.data.account?.bank_uid ?? null);
@@ -250,7 +249,7 @@ export class AccountFormDialog {
   constructor() {
     this.api.listBanks(this.data.bookId).subscribe({
       next: (list) => {
-        this.banks.set(list.banks.filter((b) => !b.holdings));
+        this.banks.set(list.banks);
         this.newBankColor.set(defaultBankColor(list.banks));
       },
       error: (error: unknown) => this.otherError.set(errorMessage(error)),

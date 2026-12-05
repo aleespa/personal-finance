@@ -147,13 +147,21 @@ describe('AccountsPage', () => {
     expect(detailRequests()['charts/account-coverage']).toBeUndefined();
   });
 
-  it('does not request a coverage chart for Holdings', async () => {
+  it('an account called Holdings is an ordinary account', async () => {
     const fixture = await render({
       accounts: [account('Small', { balance: 10 }), account('Holdings', { balance: 900 })],
     });
-    expect(detailRequests()['charts/account-coverage']).toBeUndefined();
+    const block = { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01' };
+    http.expectOne('/api/books/abc/versions/1/coverage').flush({
+      end_date: '2025-03-01',
+      accounts: [{ id: 'Holdings', uid: 'u1', covered_from: '2025-01-01', covered_through: '2025-03-01',
+                   behind: false, shade: ['#2a78d4', 0, 1], blocks: [block], gaps: [] }],
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).not.toContain('Coverage');
+    expect(element.textContent).toContain('Coverage');
+    expect(Array.from(element.querySelectorAll('h3')).map((h) => h.textContent?.trim())).toContain('Entries');
   });
 
   describe('Edit entries link', () => {

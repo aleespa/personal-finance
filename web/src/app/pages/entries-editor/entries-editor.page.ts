@@ -226,7 +226,7 @@ export class EntriesEditorPage {
 
   /**
    * Investment accounts take trades; another account shows them too when it
-   * already has some (seeded from Holdings, or kept after a type change).
+   * already has some (kept after a type change).
    */
   protected readonly showTrades = computed(() => {
     const data = this.data();

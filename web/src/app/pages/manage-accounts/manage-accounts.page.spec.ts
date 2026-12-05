@@ -60,9 +60,9 @@ const LIST: AccountsList = {
 const BANKS: BanksOut = {
   base_update: 4,
   banks: [
-    { bank_uid: 'b-north', name: 'Northbank', color: '#2a78d6', holdings: false, accounts: 3 },
-    { bank_uid: 'b-west', name: 'Westgate Bank', color: '#eb6834', holdings: false, accounts: 0 },
-    { bank_uid: 'b-hold', name: 'Holdings', color: '#b8860b', holdings: true, accounts: 0 },
+    { bank_uid: 'b-north', name: 'Northbank', color: '#2a78d6', accounts: 3 },
+    { bank_uid: 'b-west', name: 'Westgate Bank', color: '#eb6834', accounts: 0 },
+    { bank_uid: 'b-hold', name: 'Holdings', color: '#b8860b', accounts: 0 },
   ],
 };
 
@@ -449,12 +449,12 @@ describe('ManageAccountsPage', () => {
   const bankOptions = () =>
     Array.from(document.querySelectorAll<HTMLElement>('mat-option')).map((o) => o.textContent?.trim());
 
-  it('bank select lists No bank, open banks (not Holdings) and New bank…', async () => {
+  it('bank select lists No bank, every open bank and New bank…', async () => {
     const fixture = await setup();
     await openAdd(fixture);
     (overlay().querySelector('mat-select[name="bank"] .mat-mdc-select-trigger') as HTMLElement).click();
     await settle(fixture);
-    expect(bankOptions()).toEqual(['No bank', 'Northbank', 'Westgate Bank', 'New bank…']);
+    expect(bankOptions()).toEqual(['No bank', 'Northbank', 'Westgate Bank', 'Holdings', 'New bank…']);
   });
 
   it('choosing an existing bank sends bank_uid', async () => {
@@ -477,7 +477,7 @@ describe('ManageAccountsPage', () => {
     await chooseBank(fixture, 'New bank…');
     const name = overlay().querySelector('[name="new_bank_name"]') as HTMLInputElement;
     expect(name).not.toBeNull();
-    // Northbank and Westgate Bank use palette slots 0 and 1; Holdings doesn't count.
+    // Northbank and Westgate Bank use palette slots 0 and 1; Holdings' colour isn't a palette one.
     expect(overlay().querySelector('button.swatch[aria-pressed="true"]')?.getAttribute('aria-label'))
       .toBe('Use colour ' + BANK_PALETTE[2]);
     name.value = ' Harbor ';

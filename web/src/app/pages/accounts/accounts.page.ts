@@ -68,7 +68,7 @@ export class AccountsPage {
     this.table.value()?.accounts.find((a) => a.id === this.account()),
   );
 
-  /** The entries editor for the shown account; only on the latest version (Holdings has no uid). */
+  /** The entries editor for the shown account; only on the latest version. */
   protected readonly editEntriesLink = computed(() => {
     const meta = this.workbook.meta();
     const uid = meta?.accounts.find((a) => a.id === this.account())?.uid;
@@ -90,8 +90,7 @@ export class AccountsPage {
   );
   protected readonly flows = httpResource<PlotlyFigure>(() => this.request('charts/account-flows'));
   protected readonly activity = httpResource<PlotlyFigure>(() => this.request('charts/account-activity'));
-  /** Holdings has no coverage, so it gets no chart. */
-  protected readonly hasCoverage = computed(() => this.account() !== undefined && this.account() !== 'Holdings');
+  protected readonly hasCoverage = computed(() => this.account() !== undefined);
   protected readonly coverage = httpResource<CoverageTable>(() => this.workbook.url('coverage'));
   /** The shown account's coverage, for the legend. */
   protected readonly selectedCoverage = computed(() => {

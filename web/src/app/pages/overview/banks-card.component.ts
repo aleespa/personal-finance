@@ -15,9 +15,6 @@ import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
 import { BankColorDialog, BankColorDialogData } from './bank-color.dialog';
 
-/** Holdings keeps its name; only its colour can change. */
-const HOLDINGS = 'Holdings';
-
 /** The Overview's per-bank summary; colours and names are editable on the latest version. */
 @Component({
   selector: 'app-banks-card',
@@ -57,7 +54,7 @@ export class BanksCardComponent {
   }
 
   protected canRename(row: BankRow): boolean {
-    return this.canEdit(row) && row.name !== HOLDINGS;
+    return this.canEdit(row);
   }
 
   protected openColor(row: BankRow): void {

@@ -2,8 +2,7 @@
 
 export interface AccountInfo {
   id: string;
-  /** Null for Holdings. */
-  uid: string | null;
+  uid: string;
   bank: string | null;
   type: string;
   currency: string;
@@ -150,7 +149,7 @@ export interface EntryColumn {
   kind: 'date' | 'text' | 'number' | 'money' | 'signed_money';
 }
 
-/** An account's entries (or Holdings' trades), newest first. */
+/** An account's entries, newest first. */
 export interface EntriesTable {
   columns: EntryColumn[];
   rows: Record<string, number | string | null>[];
@@ -348,7 +347,6 @@ export interface BankOut {
   bank_uid: string;
   name: string;
   color: string;
-  holdings: boolean;
   accounts: number;
 }
 

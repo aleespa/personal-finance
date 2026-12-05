@@ -114,7 +114,7 @@
   </div>
 
   <mat-card appearance="outlined" class="entries-card">
-    <h3>{{ account() === 'Holdings' ? 'Trades' : 'Entries' }}</h3>
+    <h3>Entries</h3>
     @if (entriesError(); as message) {
       <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
     } @else if (entries.value(); as e) {

@@ -55,7 +55,7 @@ export function entryColumn(column: EntryColumn): ColDef<Row> {
   }
 }
 
-/** An account's entries (or Holdings' trades), newest first. */
+/** An account's entries, newest first. */
 @Component({
   selector: 'app-entries-table',
   imports: [AgGridAngular],

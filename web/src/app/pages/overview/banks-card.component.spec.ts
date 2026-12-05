@@ -168,6 +168,15 @@ describe('BanksCardComponent', () => {
     expect(el(f).querySelector('.swatch-dot')).not.toBeNull();
   });
 
+  it('a bank called Holdings can be renamed like any other', async () => {
+    const holdings = { ...TABLE.rows[0], bank_uid: '33333333-3333-3333-3333-333333333333', name: 'Holdings' };
+    const fixture = TestBed.createComponent(BanksCardComponent);
+    TestBed.tick();
+    http.expectOne('/api/books/abc/versions/2/banks').flush({ rows: [holdings] });
+    await settle(fixture);
+    expect(rows(fixture)[0].querySelector('button.rename')).not.toBeNull();
+  });
+
   it('No bank row has no swatch button', async () => {
     const f = await setup();
     const none = rows(f)[2];
