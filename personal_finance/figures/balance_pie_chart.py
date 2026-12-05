@@ -1,7 +1,7 @@
 import pandas as pd
 import plotly.graph_objects as go
 
-from personal_finance.figures.bank_colors import HOLDINGS, bank_groups, bank_of
+from personal_finance.figures.bank_colors import HOLDINGS, bank_groups, bank_of, shade_meta
 from personal_finance.figures.colors import NEGATIVE, OTHER, POSITIVE
 
 
@@ -32,6 +32,7 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
     parents = []
     values = []
     tile_colors = []
+    tile_shades = []  # per tile: shade_meta for account tiles, else None
 
     # 1. Bank groups and their accounts
     for group, color in groups.brand.items():
@@ -47,6 +48,7 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
         parents.append("")
         values.append(sum(positive_balances[aid] for aid in acc_ids))
         tile_colors.append(color)
+        tile_shades.append(None)
 
         for aid in acc_ids:
             bank = bank_of(accounts[aid])
@@ -55,6 +57,7 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
             parents.append(group)
             values.append(positive_balances[aid])
             tile_colors.append(groups.shade[aid])
+            tile_shades.append(shade_meta(groups, aid))
 
     # 2. Holdings
     if "Holdings" in positive_balances.index:
@@ -93,12 +96,14 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
             parents.append("")
             values.append(current_holdings_sum)
             tile_colors.append(groups.brand.get(HOLDINGS, OTHER))
+            tile_shades.append(None)
             
             ids.extend(holdings_sub_ids)
             labels.extend(holdings_sub_labels)
             parents.extend(holdings_sub_parents)
             values.extend(holdings_sub_values)
             tile_colors.extend(holdings_sub_colors)
+            tile_shades.extend([None] * len(holdings_sub_colors))
 
     fig = go.Figure(go.Treemap(
         ids=ids,
@@ -107,6 +112,7 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
         values=values,
         branchvalues="total",
         marker=dict(colors=tile_colors, line=dict(width=0.5)),
+        meta={"shades": tile_shades},
         texttemplate="<b>%{label}</b><br>£%{value:,.2f}",
         hovertemplate="<b>%{label}</b><br>Balance: £%{value:,.2f}<extra></extra>",
         textfont=dict(size=14),

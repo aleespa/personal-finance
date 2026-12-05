@@ -86,3 +86,73 @@ export function ensureContrast(color: string, surface: string, minRatio = 3): st
   }
   return color;
 }
+
+/** Shades keep clear of near-black and near-white. */
+const SHADE_LIMITS: [number, number] = [0.08, 0.92];
+const SHADE_STEP = 0.1;
+
+/**
+ * The `index`-th of `count` shades of `base` (a colour already readable on
+ * `surface`): `base` itself first, then the same hue stepped lighter and darker
+ * in turn, every shade keeping `minRatio` contrast on `surface`. When the
+ * readable lightness range is too narrow for full steps, the shades are spread
+ * evenly across it instead, so siblings never coincide.
+ */
+export function shadeOnSurface(
+  base: string,
+  index: number,
+  count: number,
+  surface: string,
+  minRatio = 3,
+): string {
+  const rgb = parseHex(base);
+  if (!rgb || index === 0 || count < 2) {
+    return base;
+  }
+  const [h, s, l] = rgbToHsl(rgb);
+  const at = (light: number) => toHex(hslToRgb([h, s, light]));
+  const readable = (light: number) => contrastRatio(at(light), surface) >= minRatio;
+
+  // The readable lightness band, within the limits. The base itself may sit outside it
+  // (light palette slots are used as they are), but every other shade lies inside.
+  let lo = 1;
+  let hi = 0;
+  for (let x = SHADE_LIMITS[0]; x <= SHADE_LIMITS[1] + 1e-9; x += 0.005) {
+    if (readable(x)) {
+      lo = Math.min(lo, x);
+      hi = Math.max(hi, x);
+    }
+  }
+  if (lo > hi) {
+    return base;
+  }
+  // Keep a step's distance from a base that lies outside the band.
+  if (l > hi) hi = Math.min(hi, l - SHADE_STEP);
+  if (l < lo) lo = Math.max(lo, l + SHADE_STEP);
+  if (lo > hi) {
+    hi = lo;
+  }
+
+  const stepped: number[] = [];
+  for (let step = 1; stepped.length < count - 1 && step < 20; step++) {
+    for (const sign of [1, -1]) {
+      const value = l + sign * step * SHADE_STEP;
+      if (value >= lo && value <= hi && stepped.length < count - 1) {
+        stepped.push(value);
+      }
+    }
+  }
+  if (stepped.length === count - 1) {
+    return at(stepped[index - 1]);
+  }
+  // Too narrow for full steps: spread evenly across the band. Inside the band the point
+  // nearest the base becomes the base; outside it every point is a sibling.
+  const inside = l >= lo && l <= hi;
+  const n = inside ? count : count - 1;
+  const points = n < 2 ? [(lo + hi) / 2] : Array.from({ length: n }, (_, i) => lo + ((hi - lo) * i) / (n - 1));
+  const nearest = inside
+    ? points.reduce((best, p, i) => (Math.abs(p - l) < Math.abs(points[best] - l) ? i : best), 0)
+    : -1;
+  const others = points.filter((_, i) => i !== nearest).sort((a, b) => Math.abs(a - l) - Math.abs(b - l));
+  return at(others[index - 1]);
+}

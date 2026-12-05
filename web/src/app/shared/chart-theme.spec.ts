@@ -1,4 +1,6 @@
+import { contrastRatio } from './contrast';
 import {
+  BANK_PALETTE,
   VINTAGE_FLOOR,
   sequentialColor,
   themedData,
@@ -165,5 +167,69 @@ describe('vintageRanks', () => {
     expect(vintageRanks(1)).toEqual([1]);
     expect(vintageRanks(0)).toEqual([]);
     expect(VINTAGE_FLOOR).toBe(0.35);
+  });
+});
+
+
+describe('account shades', () => {
+  const SURFACE = { light: '#faf9fd', dark: '#121316' } as const;
+  const DARK_STEPS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'];
+  const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const distance = (a: string, b: string) =>
+    Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+
+  const barsOf = (brand: string, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      type: 'bar',
+      marker: { color: '#000000' },
+      meta: { shade: [brand, i, count] },
+    }));
+
+  for (const mode of ['light', 'dark'] as const) {
+    BANK_PALETTE.forEach((slot, n) => {
+      for (const count of [2, 3, 4]) {
+        it(`${mode}: ${count} shades of ${slot} are distinct and readable`, () => {
+          const colors = themedData(barsOf(slot, count), mode).map(
+            (t) => (t['marker'] as { color: string }).color,
+          );
+          expect(colors[0]).toBe(mode === 'dark' ? DARK_STEPS[n] : slot);
+          // Palette slots are used as they are (some light ones sit below 3:1); every other shade is readable.
+          for (const c of colors.slice(1)) {
+            expect(contrastRatio(c, SURFACE[mode])).toBeGreaterThanOrEqual(3);
+          }
+          for (let i = 0; i < count; i++) {
+            for (let j = i + 1; j < count; j++) {
+              expect(distance(colors[i], colors[j]), `${colors[i]} vs ${colors[j]}`).toBeGreaterThanOrEqual(24);
+            }
+          }
+        });
+      }
+    });
+  }
+
+  it('shades a custom near-white bank colour in light mode', () => {
+    const colors = themedData(barsOf('#fafafa', 3), 'light').map(
+      (t) => (t['marker'] as { color: string }).color,
+    );
+    expect(new Set(colors).size).toBe(3);
+    colors.forEach((c) => expect(contrastRatio(c, SURFACE.light)).toBeGreaterThanOrEqual(3));
+  });
+
+  it('rebuilds treemap account tiles from meta.shades and leaves other tiles alone', () => {
+    const [trace] = themedData(
+      [
+        {
+          type: 'treemap',
+          marker: { colors: ['#eb6834', '#eb6834', '#000001', '#1baf7a'] },
+          meta: { shades: [null, ['#eb6834', 0, 2], ['#eb6834', 1, 2], null] },
+        },
+      ],
+      'light',
+    );
+    const colors = (trace['marker'] as { colors: string[] }).colors;
+    expect(colors[0]).toBe('#eb6834');
+    expect(colors[1]).toBe('#eb6834');
+    expect(distance(colors[1], colors[2])).toBeGreaterThanOrEqual(24);
+    expect(colors[3]).toBe('#1baf7a');
   });
 });

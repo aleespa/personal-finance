@@ -4,7 +4,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from personal_finance.books.coverage import Gap
-from personal_finance.figures.bank_colors import bank_groups, bank_of
+from personal_finance.figures.bank_colors import bank_groups, shade_meta, bank_of
 from personal_finance.figures.coverage import shade_uncovered
 
 View = Literal["bank", "account"]
@@ -85,6 +85,7 @@ def plot_stacked_ts_balance_by_bank(
                             legendgrouptitle_text=group,
                             showlegend=show_legend,
                             marker_color=groups.shade[account_id],
+                            meta={"shade": shade_meta(groups, account_id)},
                             hovertemplate=(
                                 f"<b>%{{fullData.name}}</b> ({bank}) · %{{x|%b %Y}}<br>"
                                 "£%{y:,.0f}<extra></extra>"

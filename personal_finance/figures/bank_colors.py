@@ -31,6 +31,9 @@ class BankGroups:
     brand: dict[str, str]
     # account id -> a shade of its group's colour (the first account gets the colour itself)
     shade: dict[str, str]
+    # account id -> (its index in its group, the group's account count): the frontend rebuilds
+    # shades from the themed group colour with these (figure trace `meta`)
+    shade_index: dict[str, tuple[int, int]]
 
 
 def bank_of(account) -> str:
@@ -50,11 +53,19 @@ def bank_groups(accounts, colors: dict[str, str]) -> BankGroups:
     }
     brand = {bank: color.lower() for bank, color in brand.items()}
     shades: dict[str, str] = {}
+    shade_index: dict[str, tuple[int, int]] = {}
     for bank in ranked:
         members = [aid for aid, b in group_of.items() if b == bank]
         for index, account_id in enumerate(members):
             shades[account_id] = shade(brand[bank], index, len(members))
-    return BankGroups(group_of=group_of, brand=brand, shade=shades)
+            shade_index[account_id] = (index, len(members))
+    return BankGroups(group_of=group_of, brand=brand, shade=shades, shade_index=shade_index)
+
+
+def shade_meta(groups: BankGroups, account_id: str) -> list:
+    """[group colour, index, count]: what the frontend needs to rebuild an account's shade."""
+    index, count = groups.shade_index[account_id]
+    return [groups.brand[groups.group_of[account_id]], index, count]
 
 
 def shade(color: str, index: int, count: int) -> str:

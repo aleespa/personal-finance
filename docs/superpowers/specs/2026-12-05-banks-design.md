@@ -232,8 +232,14 @@ as transactions.
   Where used:
   - the by-account view of `balances-by-bank` (replacing `palette`);
   - account tiles under a bank in `balance_pie_chart` (the treemap uses the same builder).
-- The frontend's `themedData()` keeps lifting explicit colours to 3:1 contrast. Palette-slot
-  swapping no longer applies to bank colours. Shades are explicit colours.
+- The frontend's `themedData()` keeps lifting explicit colours to 3:1 contrast, and a bank colour
+  equal to a palette slot still swaps to that slot's dark step in dark mode. Shades are rebuilt
+  on the frontend after theming (revised after the final review: server shades collapsed once
+  lifted): each shaded trace carries `meta.shade = [bank colour, index, count]` (treemaps carry
+  `meta.shades`, one entry or null per tile), and `shadeOnSurface` (`shared/contrast.ts`) steps
+  the themed bank colour's lightness within the band that keeps 3:1 on the surface, spreading
+  evenly when the band is narrow, so siblings stay distinct on screen in both themes. The
+  server's `shade` colour remains as the unthemed fallback.
 - `CLAUDE.md`'s "Never add a ninth palette colour or generated hues" becomes: the categorical
   palette stays eight validated colours; bank colours are user-chosen and shades are generated
   only from them.

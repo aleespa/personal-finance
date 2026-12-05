@@ -1,5 +1,5 @@
 import { ThemeMode } from '../core/theme.service';
-import { ensureContrast } from './contrast';
+import { ensureContrast, shadeOnSurface } from './contrast';
 
 /**
  * Chart chrome and colours per theme. Categorical slots come from the
@@ -74,6 +74,12 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
     }
     return Array.isArray(value) ? value.map(recolor) : value;
   };
+  /** An account's shade, rebuilt from its themed bank colour (`meta` from the server). */
+  const shade = (meta: unknown): string | null => {
+    if (!Array.isArray(meta) || typeof meta[0] !== 'string') return null;
+    const [brand, index, count] = meta as [string, number, number];
+    return shadeOnSurface(recolor(brand) as string, index, count, surface);
+  };
   const isNumeric = (value: unknown): boolean =>
     typeof value === 'number' || (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'number'));
 
@@ -84,6 +90,12 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
       const copy: Record<string, unknown> = { ...marker };
       for (const key of ['color', 'colors']) {
         if (key in copy) copy[key] = recolor(copy[key]);
+      }
+      const meta = trace['meta'] as { shade?: unknown; shades?: unknown[] } | undefined;
+      const own = shade(meta?.shade);
+      if (own) copy['color'] = own;
+      if (Array.isArray(meta?.shades) && Array.isArray(copy['colors'])) {
+        copy['colors'] = (copy['colors'] as unknown[]).map((c, i) => shade(meta.shades![i]) ?? c);
       }
       if (trace['type'] === 'bar' || trace['type'] === 'treemap') {
         const width = trace['type'] === 'treemap' ? 2 : 1;

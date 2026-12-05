@@ -142,3 +142,35 @@ class ChartColourTests(unittest.TestCase):
             elif parent != "Holdings":
                 account_id = tile_id[len(parent) + 1:]
                 self.assertEqual(color, self.groups.shade[account_id], tile_id)
+
+
+class ShadeMetaTests(unittest.TestCase):
+    """Shades are rebuilt by the frontend after theming, so figures say which shade each is."""
+
+    setUpClass = classmethod(ChartColourTests.setUpClass.__func__)
+
+    def test_by_account_traces_carry_shade_meta(self):
+        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view="account", colors=self.colors)
+        for trace in fig.data:
+            group = self.groups.group_of[trace.name]
+            index, count = self.groups.shade_index[trace.name]
+            self.assertEqual(list(trace.meta["shade"]), [self.groups.brand[group], index, count], trace.name)
+
+    def test_treemap_carries_shade_meta_per_tile(self):
+        trace = plot_account_balance_pie(
+            self.accounts, self.accounts.merged_balances.index.max(), self.colors,
+        ).data[0]
+        shades = trace.meta["shades"]
+        self.assertEqual(len(shades), len(trace.ids))
+        for tile_id, parent, shade in zip(trace.ids, trace.parents, shades):
+            if parent and parent != "Holdings":
+                account_id = tile_id[len(parent) + 1:]
+                index, count = self.groups.shade_index[account_id]
+                self.assertEqual(list(shade), [self.groups.brand[parent], index, count], tile_id)
+            else:
+                self.assertIsNone(shade, tile_id)
+
+    def test_shade_index_counts_accounts_per_bank(self):
+        accounts = fake_accounts({("A1", "Northbank"): 500, ("A2", "Northbank"): 100, ("C", "Harbor"): 50})
+        groups = bc.bank_groups(accounts, COLORS)
+        self.assertEqual(groups.shade_index, {"A1": (0, 2), "A2": (1, 2), "C": (0, 1)})
