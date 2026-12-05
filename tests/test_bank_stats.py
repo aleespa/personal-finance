@@ -56,7 +56,7 @@ class BankStatsTests(unittest.TestCase):
         cls.rows = {r["name"]: r for r in bank_rows(cls.version)}
 
     def test_rows_and_order(self):
-        self.assertEqual(set(self.rows), {"Northbank", "Westgate Bank", "Demo Broker", "No bank", "Holdings", "Harbor"})
+        self.assertEqual(set(self.rows), {"Northbank", "Westgate Bank", "Demo Broker", "No bank", "Harbor"})
         self.assertEqual(list(self.rows)[-1], "Harbor")
 
     def test_northbank(self):
@@ -74,11 +74,16 @@ class BankStatsTests(unittest.TestCase):
         self.assertIsNone(self.rows["Westgate Bank"]["delta_1y"])
         self.assertAlmostEqual(self.rows["Westgate Bank"]["balance"], -20.0)
 
-    def test_holdings_row(self):
-        holdings = self.rows["Holdings"]
-        self.assertEqual((holdings["accounts"], holdings["closed_accounts"], holdings["transactions"]), (1, 0, 2))
-        self.assertTrue(holdings["editable"])
-        self.assertEqual(holdings["color"], "#b8860b")
+    def test_broker_counts_its_shares(self):
+        broker = self.cls_version_account("Broker")
+        self.assertAlmostEqual(self.rows["Demo Broker"]["balance"], float(broker.balance["Broker"].iloc[-1]))
+        invested = float(broker.investments["balance"].iloc[-1])
+        cash = float(broker.transactions.sort_values("date")["balance"].iloc[-1])
+        self.assertAlmostEqual(self.rows["Demo Broker"]["balance"], cash + invested)
+        self.assertEqual(self.rows["Demo Broker"]["transactions"], len(broker.transactions))
+
+    def cls_version_account(self, name):
+        return self.version.accounts[name]
 
     def test_no_bank_row(self):
         row = self.rows["No bank"]

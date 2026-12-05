@@ -115,7 +115,7 @@ def _breakdown(part: pd.DataFrame, accounts, group: str) -> list[str]:
     for _, month in part.iterrows():
         items = [(aid, value) for aid, value in month.items() if round(value) != 0]
         if len(items) == 1 and items[0][0] == group:
-            rows.append("")  # e.g. Holdings: the account is the group
+            rows.append("")  # the only account is named like its group
             continue
         rows.append("".join(f"<br>  {label(aid)}: £{value:,.0f}" for aid, value in items))
     return rows

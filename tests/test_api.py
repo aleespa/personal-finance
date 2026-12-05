@@ -56,7 +56,8 @@ class DemoWorkbookTests(unittest.TestCase):
     def test_upload_metadata(self):
         self.assertTrue(self.meta["has_holdings"])
         ids = {a["id"] for a in self.meta["accounts"]}
-        self.assertIn("Holdings", ids)
+        self.assertNotIn("Holdings", ids)
+        self.assertTrue(all(a["uid"] for a in self.meta["accounts"]))
         self.assertIn("Northbank Current", ids)
         self.assertIn("Demo Investments", ids)
         self.assertIn("Example Broker ISA", ids)
@@ -87,7 +88,7 @@ class DemoWorkbookTests(unittest.TestCase):
         self.assertRegex(northbank["highest"]["date"], r"^\d{4}-\d{2}-\d{2}$")
 
     def test_account_detail_endpoints(self):
-        for account in ["Northbank Current", "Example Broker ISA", "Holdings"]:
+        for account in ["Northbank Current", "Example Broker ISA"]:
             with self.subTest(account=account):
                 entries = self.client.get(f"{self.base}/entries", params={"account": account})
                 self.assertEqual(entries.status_code, 200, entries.text)

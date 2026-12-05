@@ -15,18 +15,15 @@ from personal_finance.account import AccountList
 from personal_finance.books.content import BlockRecord
 from personal_finance.books.coverage import covered_through, gaps
 
-HOLDINGS = "Holdings"
 
 def account_stats(
     accounts: AccountList,
-    holdings: Optional[pd.DataFrame] = None,
     coverage: Optional[dict[str, list[BlockRecord]]] = None,
     end_date: Optional[date] = None,
 ) -> list[dict]:
     """One dict of facts per account, in workbook order.
 
-    ``holdings`` is the pipeline Holdings frame (``create_holdings``); its
-    trades are the Holdings account's entries. ``coverage`` maps account ids
+    ``coverage`` maps account ids
     to their blocks; an active account is flagged when it has gaps or its
     covered-through date is before ``end_date`` (default: the last balance date).
     """
@@ -40,10 +37,9 @@ def account_stats(
     rows = []
     for acc in accounts.values():
         daily = mb[acc.account_id]
-        if acc.account_id == HOLDINGS:
-            entries = _holdings_entries(holdings, daily)
-        else:
-            entries = recorded_entries(acc.transactions)
+        entries = recorded_entries(acc.transactions)
+        if acc.investments is not None:
+            entries = _with_investments(entries, acc.investments)
         rows.append(_stats(acc, entries, daily, end, end_day, assets, coverage.get(acc.account_id, [])))
     return rows
 
@@ -61,31 +57,30 @@ def recorded_entries(transactions: pd.DataFrame) -> pd.DataFrame:
     return t.assign(change=t["balance"].diff())
 
 
-def _holdings_entries(holdings: Optional[pd.DataFrame], daily: pd.Series) -> pd.DataFrame:
-    """One entry per trade, with the invested amount at the end of that day."""
-    if holdings is None or holdings.empty:
-        return pd.DataFrame({
-            "date": pd.Series(dtype="datetime64[ns]"),
-            "balance": pd.Series(dtype=float),
-            "change": pd.Series(dtype=float),
-        })
-    dates = pd.to_datetime(holdings["date"]).dt.normalize().sort_values().reset_index(drop=True)
-    balance = pd.Series(daily.reindex(dates).to_numpy())
-    return pd.DataFrame({"date": dates, "balance": balance, "change": balance.diff()})
+def _with_investments(entries: pd.DataFrame, investments: pd.DataFrame) -> pd.DataFrame:
+    """An Investment account's entries valued as its daily balance is: the cash after each
+    entry plus the cost basis of its shares at the end of that day, so a buy is no change."""
+    invested = (
+        investments.assign(date=pd.to_datetime(investments["date"]).dt.normalize())
+        .set_index("date")["balance"]
+    )
+    days = entries["date"].dt.normalize()
+    at = invested.reindex(invested.index.union(days)).ffill().fillna(0.0).reindex(days)
+    balance = entries["balance"] + at.to_numpy()
+    return entries.assign(balance=balance, change=balance.diff())
 
 
 def _stats(
     acc, entries: pd.DataFrame, daily: pd.Series, end, end_day: date, assets: float,
     blocks: list[BlockRecord],
 ) -> dict:
-    is_holdings = acc.account_id == HOLDINGS
     balance = float(daily.iloc[-1])
     first = entries["date"].min() if len(entries) else None
     last = entries["date"].max() if len(entries) else None
     closed = acc.closed_date
 
-    through = None if is_holdings else covered_through(blocks)
-    found = [] if is_holdings else gaps(blocks)
+    through = covered_through(blocks)
+    found = gaps(blocks)
     flag = None
     if acc.status == "Active" and through is not None:
         behind = through < end_day
@@ -173,31 +168,16 @@ _ACCOUNT_COLUMNS = [
     ("balance", "Balance", "money"),
     ("change", "Change", "signed_money"),
 ]
-_HOLDINGS_COLUMNS = [
-    ("date", "Date", "date"),
-    ("full_name", "Holding", "text"),
-    ("transaction_type", "Type", "text"),
-    ("shares", "Shares", "number"),
-    ("price", "Price", "money"),
-    ("amount", "Amount", "money"),
-]
 
 
-def account_entries(
-    accounts: AccountList, account_id: str, holdings: Optional[pd.DataFrame] = None
-) -> dict:
+def account_entries(accounts: AccountList, account_id: str) -> dict:
     """The account's entries, newest first, as ``{"columns": [...], "rows": [...]}``.
 
-    Bank accounts list their recorded balances with the change from the
-    previous entry; Holdings lists the trades from the Holdings frame.
+    Every account lists its recorded balances (an Investment account's cash) with the change
+    from the previous entry.
     """
-    if account_id == HOLDINGS:
-        frame = holdings if holdings is not None else pd.DataFrame(columns=["date"])
-        columns = [c for c in _HOLDINGS_COLUMNS if c[0] in frame.columns]
-        frame = frame.assign(date=pd.to_datetime(frame["date"]))
-    else:
-        columns = _ACCOUNT_COLUMNS
-        frame = recorded_entries(accounts[account_id].transactions)
+    columns = _ACCOUNT_COLUMNS
+    frame = recorded_entries(accounts[account_id].transactions)
 
     frame = frame.iloc[::-1]  # newest first, keeping same-day order reversed too
     rows = [

@@ -22,7 +22,12 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(
             summary["active_accounts"] + summary["closed_accounts"], len(self.accounts)
         )
-        self.assertIsNotNone(summary["unrealized_gains"])
+        # Gains over cost of every Investment account's own shares.
+        expected = sum(
+            float(a.investments["valuation"].iloc[-1] - a.investments["balance"].iloc[-1])
+            for a in self.accounts.values() if a.investments is not None
+        )
+        self.assertAlmostEqual(summary["unrealized_gains"], expected)
         self.assertAlmostEqual(
             summary["total_balance"], self.accounts.merged_balances["total"].iloc[-1]
         )

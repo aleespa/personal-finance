@@ -120,14 +120,13 @@ class EntriesTests(unittest.TestCase):
         self.assertIsNone(table["rows"][-1]["change"])  # opening balance
         self.assertEqual(len(table["rows"]), 5)
 
-    def test_holdings_entries_are_trades(self):
+    def test_investment_account_lists_its_own_entries(self):
         workbook = workbook_to_sheets(Path("data/demo_data.xlsx"))
         demo = create_accounts(workbook)
-        holdings = create_holdings(workbook)
         demo.calculate_balances()
-        table = account_entries(demo, "Holdings", holdings)
-        self.assertIn("full_name", [c["field"] for c in table["columns"]])
-        self.assertEqual(len(table["rows"]), len(holdings))
+        table = account_entries(demo, "Example Broker ISA")
+        self.assertEqual([c["field"] for c in table["columns"]], ["date", "transaction_number", "balance", "change"])
+        self.assertEqual(len(table["rows"]), len(demo["Example Broker ISA"].transactions))
 
 
 if __name__ == "__main__":

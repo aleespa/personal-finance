@@ -24,7 +24,7 @@ def fake_accounts(sizes: dict[tuple[str, str], float]):
     return SimpleNamespace(values=accounts.values, merged_balances=balances)
 
 
-COLORS = {"Northbank": "#00afe9", "Westgate Bank": "#ec0000", "Harbor": "#2a78d6", "Holdings": "#ffc107"}
+COLORS = {"Northbank": "#00afe9", "Westgate Bank": "#ec0000", "Harbor": "#2a78d6"}
 
 
 class BankGroupTests(unittest.TestCase):
@@ -52,14 +52,10 @@ class BankGroupTests(unittest.TestCase):
     def test_no_bank_is_other_and_missing_color_falls_back(self):
         accounts = fake_accounts({("Holdings", None): 50, ("Cash", ""): 20, ("X", "Unknown"): 10})
         groups = bc.bank_groups(accounts, COLORS)
-        self.assertEqual(groups.group_of, {"Holdings": bc.HOLDINGS, "Cash": bc.NO_BANK, "X": "Unknown"})
+        # "Holdings" is an ordinary account id now: without a bank it is in "No bank".
+        self.assertEqual(groups.group_of, {"Holdings": bc.NO_BANK, "Cash": bc.NO_BANK, "X": "Unknown"})
         self.assertEqual(groups.brand[bc.NO_BANK], OTHER)
         self.assertEqual(groups.brand["Unknown"], OTHER)
-        self.assertEqual(groups.brand[bc.HOLDINGS], "#ffc107")
-
-    def test_holdings_default_color(self):
-        groups = bc.bank_groups(fake_accounts({("Holdings", None): 50}), {})
-        self.assertEqual(groups.brand[bc.HOLDINGS], bc.HOLDINGS_BRAND)
 
     def test_duplicate_colours_are_kept(self):
         accounts = fake_accounts({("A", "Northbank"): 500, ("B", "Harbor"): 200})
@@ -136,12 +132,36 @@ class ChartColourTests(unittest.TestCase):
         trace = plot_account_balance_pie(
             self.accounts, self.accounts.merged_balances.index.max(), self.colors,
         ).data[0]
+        banks = {i for i, p in zip(trace.ids, trace.parents) if not p}
         for tile_id, parent, color in zip(trace.ids, trace.parents, trace.marker.colors):
             if not parent:
                 self.assertEqual(color, self.groups.brand[tile_id], tile_id)
-            elif parent != "Holdings":
+            elif parent in banks:
                 account_id = tile_id[len(parent) + 1:]
                 self.assertEqual(color, self.groups.shade[account_id], tile_id)
+
+
+class TreemapInvestmentTests(unittest.TestCase):
+    """An Investment account's tile holds its own shares (at cost) and its cash."""
+
+    setUpClass = classmethod(ChartColourTests.setUpClass.__func__)
+
+    def test_investment_tiles_split_into_assets_and_cash(self):
+        when = self.accounts.merged_balances.index.max()
+        trace = plot_account_balance_pie(self.accounts, when, self.colors).data[0]
+        tiles = {i: (p, v) for i, p, v in zip(trace.ids, trace.parents, trace.values)}
+        self.assertNotIn("Holdings", tiles)
+        for account in (a for a in self.accounts.values() if a.investments is not None):
+            tile = f"{self.groups.group_of[account.account_id]}_{account.account_id}"
+            if tile not in tiles:
+                continue
+            children = {i: v for i, (p, v) in tiles.items() if p == tile}
+            with self.subTest(account=account.account_id):
+                self.assertTrue(children)
+                self.assertAlmostEqual(tiles[tile][1], sum(children.values()))
+                latest = account.investments.iloc[-1]
+                invested = sum(v for i, v in children.items() if not i.endswith("_Cash"))
+                self.assertAlmostEqual(invested, float(latest["balance"]), places=6)
 
 
 class ShadeMetaTests(unittest.TestCase):
@@ -162,9 +182,13 @@ class ShadeMetaTests(unittest.TestCase):
         ).data[0]
         shades = trace.meta["shades"]
         self.assertEqual(len(shades), len(trace.ids))
+        banks = {i for i, p in zip(trace.ids, trace.parents) if not p}
+        account_of = {i: i[len(p) + 1:] for i, p in zip(trace.ids, trace.parents) if p in banks}
         for tile_id, parent, shade in zip(trace.ids, trace.parents, shades):
-            if parent and parent != "Holdings":
-                account_id = tile_id[len(parent) + 1:]
+            if parent in banks or (parent in account_of and tile_id == f"{parent}_Cash"):
+                # Account tiles, and an investment account's cash, carry the account's shade.
+                account_id = account_of.get(tile_id) or account_of[parent]
+                parent = self.groups.group_of[account_id]
                 index, count = self.groups.shade_index[account_id]
                 self.assertEqual(list(shade), [self.groups.brand[parent], index, count], tile_id)
             else:

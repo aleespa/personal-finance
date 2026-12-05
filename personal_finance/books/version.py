@@ -26,11 +26,11 @@ class LoadedVersion:
     account_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid
     trade_only: frozenset[str] = frozenset()  # accounts whose entries all have trades
     # Account id -> its coverage blocks, for every account in the content (also those
-    # left out of the dashboard for lack of entries); never includes Holdings.
+    # left out of the dashboard for lack of entries).
     coverage: dict[str, list[BlockRecord]] = field(default_factory=dict)
     coverage_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid, same keys
     banks: list[BankRecord] = field(default_factory=list)  # the content's open banks
-    bank_colors: dict[str, str] = field(default_factory=dict)  # bank name (and "Holdings") -> colour
+    bank_colors: dict[str, str] = field(default_factory=dict)  # bank name -> colour
     # Every account of the content, also those left out of the dashboard for lack of entries.
     all_accounts: list[AccountRecord] = field(default_factory=list)
     # The Investment accounts' valuation frames summed (holdings.combine_investments); None

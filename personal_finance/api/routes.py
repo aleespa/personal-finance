@@ -82,7 +82,7 @@ def version_meta(workbook: Version) -> VersionMeta:
         date_max=mb.index.max().date(),
         years=sorted(workbook.year_data, reverse=True),
         months=[m.date() for m in sorted(months, reverse=True)],
-        has_holdings="Holdings" in workbook.accounts,
+        has_holdings=workbook.investments is not None,
     )
 
 
@@ -91,7 +91,7 @@ def summary(workbook: Version) -> Summary:
     flags = [
         r["flag"]
         for r in account_stats(
-            workbook.accounts, workbook.holdings, workbook.coverage, workbook.end_date
+            workbook.accounts, workbook.coverage, workbook.end_date
         )
     ]
     return Summary(
@@ -104,9 +104,7 @@ def summary(workbook: Version) -> Summary:
 @router.get("/books/{book_id}/versions/{seq}/accounts")
 def accounts_table(workbook: Version) -> AccountsTable:
     return AccountsTable(
-        accounts=account_stats(
-            workbook.accounts, workbook.holdings, workbook.coverage, workbook.end_date
-        ),
+        accounts=account_stats(workbook.accounts, workbook.coverage, workbook.end_date),
     )
 
 
@@ -145,7 +143,7 @@ def coverage_table(workbook: Version) -> CoverageTable:
 @router.get("/books/{book_id}/versions/{seq}/entries")
 def entries_table(workbook: Version, account: str) -> EntriesTable:
     _check_account(workbook, account)
-    return EntriesTable(**account_entries(workbook.accounts, account, workbook.holdings))
+    return EntriesTable(**account_entries(workbook.accounts, account))
 
 
 def _check_account(workbook: LoadedVersion, account: str) -> None:
@@ -260,7 +258,7 @@ def account_flows_chart(workbook: Version, account: str) -> Response:
 @router.get("/books/{book_id}/versions/{seq}/charts/account-activity")
 def account_activity_chart(workbook: Version, account: str) -> Response:
     _check_account(workbook, account)
-    return figure_response(plot_account_activity(workbook.accounts, account, workbook.holdings))
+    return figure_response(plot_account_activity(workbook.accounts, account))
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/balance-treemap")
@@ -285,9 +283,9 @@ def balances_by_bank_chart(workbook: Version, view: Literal["bank", "account"] =
 
 @router.get("/books/{book_id}/versions/{seq}/charts/holdings-pnl")
 def holdings_pnl_chart(workbook: Version) -> Response:
-    if "Holdings" not in workbook.accounts:
+    if workbook.investments is None:
         raise HTTPException(409, "This version has no holdings.")
-    return figure_response(plot_holdings_pnl(workbook.accounts, None, None))
+    return figure_response(plot_holdings_pnl(workbook.investments, None, None))
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/holdings-correlation")

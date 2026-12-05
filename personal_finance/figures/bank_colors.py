@@ -1,7 +1,6 @@
 """Bank groups and their colours, shared by every chart coloured by bank.
 
-Accounts are grouped by bank (Holdings is a group of its own, accounts without a bank form
-"No bank") and the groups are ranked by their peak month-end size over the whole history, so a
+Accounts are grouped by bank (accounts without a bank form "No bank") and the groups are ranked by their peak month-end size over the whole history, so a
 group keeps its place whatever range or month a chart shows. Every bank is shown.
 
 Colours come from the Book's banks (``LoadedVersion.bank_colors``): ``brand`` is a group's colour
@@ -14,8 +13,6 @@ from dataclasses import dataclass
 
 from personal_finance.figures.colors import OTHER
 
-HOLDINGS = "Holdings"
-HOLDINGS_BRAND = "#b8860b"
 NO_BANK = "No bank"
 
 # Shades step lightness by this much, alternately lighter and darker, within these bounds.
@@ -25,7 +22,7 @@ _LIGHTNESS = (0.22, 0.82)
 
 @dataclass(frozen=True)
 class BankGroups:
-    # account id -> group name (a bank, "Holdings" or "No bank")
+    # account id -> group name (a bank, or "No bank")
     group_of: dict[str, str]
     # group name -> colour, in rank order (the order to stack and list them)
     brand: dict[str, str]
@@ -37,18 +34,15 @@ class BankGroups:
 
 
 def bank_of(account) -> str:
-    """The bank an account belongs to; Holdings and blank banks get their own names."""
-    if account.account_id == HOLDINGS:
-        return HOLDINGS
+    """The bank an account belongs to; accounts without one are in "No bank"."""
     return account.bank if isinstance(account.bank, str) and account.bank else NO_BANK
 
 
 def bank_groups(accounts, colors: dict[str, str]) -> BankGroups:
     group_of = {acc.account_id: bank_of(acc) for acc in accounts.values()}
     ranked = _rank_banks(accounts, group_of)
-    defaults = {HOLDINGS: HOLDINGS_BRAND, NO_BANK: OTHER}
     brand = {
-        bank: (colors.get(bank) if bank != NO_BANK else None) or defaults.get(bank, OTHER)
+        bank: (colors.get(bank) if bank != NO_BANK else None) or OTHER
         for bank in ranked
     }
     brand = {bank: color.lower() for bank, color in brand.items()}

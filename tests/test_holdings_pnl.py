@@ -1,17 +1,15 @@
 import unittest
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 
-from personal_finance.account import AccountList
 from personal_finance.figures.colors import CATEGORICAL, INK, OTHER
 from personal_finance.figures.holdings_pnl import OTHER_HOLDINGS, plot_holdings_pnl
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
-def holdings(series: dict[str, tuple[list[float], list[float]]]) -> AccountList:
-    """A Holdings account from {name: (pnl per day, invested per day)}."""
+def holdings(series: dict[str, tuple[list[float], list[float]]]) -> pd.DataFrame:
+    """A combined investments frame from {name: (pnl per day, invested per day)}."""
     days = len(next(iter(series.values()))[0])
     frame = {"date": pd.date_range("2025-01-01", periods=days)}
     for name, (pnl, invested) in series.items():
@@ -19,8 +17,7 @@ def holdings(series: dict[str, tuple[list[float], list[float]]]) -> AccountList:
         frame[f"{name}_valuation"] = np.add(pnl, invested)
         frame[f"{name}_invested"] = invested
     frame["balance"] = frame["valuation"] = frame["transaction_number"] = range(days)
-    transactions = pd.DataFrame(frame)
-    return AccountList({"Holdings": SimpleNamespace(account_id="Holdings", transactions=transactions)})
+    return pd.DataFrame(frame)
 
 
 def traces(fig):
@@ -74,8 +71,8 @@ class HoldingsPnlTests(unittest.TestCase):
         self.assertNotIn(OTHER_HOLDINGS, lines)
         self.assertEqual(len(lines), 9)
 
-    def test_no_holdings_account(self):
-        self.assertIsNone(plot_holdings_pnl(AccountList({}), None, None))
+    def test_no_investments(self):
+        self.assertIsNone(plot_holdings_pnl(None, None, None))
 
 
 if __name__ == "__main__":

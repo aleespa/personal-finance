@@ -30,13 +30,14 @@ def compute_summary(accounts: AccountList) -> dict:
 
 
 def _unrealized_gains(accounts: AccountList) -> Optional[float]:
-    if "Holdings" not in accounts:
+    """Market value over cost of every Investment account's shares, on the last day."""
+    frames = [
+        a.investments for a in accounts.values()
+        if getattr(a, "investments", None) is not None and len(a.investments)
+    ]
+    if not frames:
         return None
-    transactions = accounts["Holdings"].transactions
-    if transactions.empty or not {"valuation", "balance"} <= set(transactions.columns):
-        return None
-    latest = transactions.iloc[-1]
-    return float(latest["valuation"] - latest["balance"])
+    return float(sum(f["valuation"].iloc[-1] - f["balance"].iloc[-1] for f in frames))
 
 
 def active_tickers(holdings: Optional[pd.DataFrame]) -> tuple[list[str], dict[str, str]]:

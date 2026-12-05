@@ -318,9 +318,9 @@ class BooksApiTests(unittest.TestCase):
         meta = self.client.get(f"/api/books/{book}/versions/1/meta").json()
         uids = {a.account_id: str(a.account_uid) for a in seed.accounts}
         by_id = {a["id"]: a for a in meta["accounts"]}
-        self.assertIn("Holdings", by_id)
+        self.assertNotIn("Holdings", by_id)
         for acc in meta["accounts"]:
-            self.assertEqual(acc["uid"], None if acc["id"] == "Holdings" else uids[acc["id"]])
+            self.assertEqual(acc["uid"], uids[acc["id"]])
         self.assertEqual(by_id["Bank A"]["uid"], uids["Bank A"])
         self.assertEqual(by_id["Broker"]["uid"], uids["Broker"])
 

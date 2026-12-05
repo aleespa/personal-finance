@@ -130,17 +130,32 @@ class AccountStatsTests(unittest.TestCase):
         self.assertEqual(old["balance"], 0.0)
 
 
-class HoldingsRowTests(unittest.TestCase):
-    def test_holdings_entries_are_trades_and_unflagged(self):
+class InvestmentAccountTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
         workbook = workbook_to_sheets(Path("data/demo_data.xlsx"))
-        accounts = create_accounts(workbook)
-        holdings = create_holdings(workbook)
-        accounts.calculate_balances()
-        row = {r["id"]: r for r in account_stats(accounts, holdings)}["Holdings"]
-        self.assertEqual(row["entries"], len(holdings))
-        self.assertEqual(row["first_entry"], holdings["date"].min().date())
-        self.assertIsNone(row["covered_through"])
-        self.assertIsNone(row["flag"])
+        cls.trades = create_holdings(workbook)
+        cls.accounts = create_accounts(workbook)
+        cls.accounts.calculate_balances()
+        cls.rows = {r["id"]: r for r in account_stats(cls.accounts)}
+
+    def test_no_holdings_row(self):
+        self.assertNotIn("Holdings", self.rows)
+
+    def test_balance_includes_the_accounts_shares(self):
+        for name in ("Demo Investments", "Example Broker ISA"):
+            with self.subTest(account=name):
+                daily = self.accounts.merged_balances[name]
+                self.assertAlmostEqual(self.rows[name]["balance"], float(daily.iloc[-1]))
+
+    def test_a_buy_is_not_a_fall(self):
+        # Buying moves cash into shares: the account's value doesn't drop on a buy day.
+        for name in ("Demo Investments", "Example Broker ISA"):
+            buys = set(self.trades.loc[(self.trades["account"] == name) & (self.trades["shares"] > 0), "date"]
+                       .dt.normalize().dt.date)
+            down = self.rows[name]["largest_decrease"]
+            with self.subTest(account=name):
+                self.assertTrue(down is None or down["date"] not in buys, down)
 
 
 if __name__ == "__main__":

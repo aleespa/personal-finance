@@ -1,7 +1,7 @@
 import pandas as pd
 import plotly.graph_objects as go
 
-from personal_finance.figures.bank_colors import HOLDINGS, bank_groups, bank_of, shade_meta
+from personal_finance.figures.bank_colors import bank_groups, bank_of, shade_meta
 from personal_finance.figures.colors import NEGATIVE, OTHER, POSITIVE
 
 
@@ -9,7 +9,8 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
     """
     Plot a treemap chart of account balances for a specific date (month-end),
     grouped by bank -> account: banks in their colours, accounts in shades of them (see bank_colors.py).
-    Holdings are subdivided by ticker and colored green/red.
+    An Investment account's tile holds one tile per asset it owns (at cost, green/red by its
+    gain or loss) and a "Cash" tile for its uninvested money.
     """
     mb = accounts.merged_balances
     monthly = mb[[col for col in mb.columns if col != "total"]].resample("ME").last()
@@ -36,8 +37,6 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
 
     # 1. Bank groups and their accounts
     for group, color in groups.brand.items():
-        if group == HOLDINGS:
-            continue
         acc_ids = sorted(
             aid for aid in positive_balances.index if groups.group_of.get(aid) == group
         )
@@ -50,60 +49,28 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
         tile_colors.append(color)
         tile_shades.append(None)
 
+        bank_index = len(values) - 1
         for aid in acc_ids:
             bank = bank_of(accounts[aid])
-            ids.append(f"{group}_{aid}")
+            tile = f"{group}_{aid}"
+            children = _investment_tiles(accounts[aid], date, positive_balances[aid])
+            value = sum(v for _, _, v, _ in children) if children else positive_balances[aid]
+            ids.append(tile)
             labels.append(aid if bank == group else f"{aid} ({bank})")
             parents.append(group)
-            values.append(positive_balances[aid])
+            values.append(value)
             tile_colors.append(groups.shade[aid])
             tile_shades.append(shade_meta(groups, aid))
-
-    # 2. Holdings
-    if "Holdings" in positive_balances.index:
-        holdings_acc = accounts["Holdings"]
-        
-        tx_df = holdings_acc.transactions
-        past_tx = tx_df[pd.to_datetime(tx_df['date']).dt.date <= date.date()]
-        
-        holdings_sub_ids = []
-        holdings_sub_labels = []
-        holdings_sub_parents = []
-        holdings_sub_values = []
-        holdings_sub_colors = []
-
-        if not past_tx.empty:
-            latest = past_tx.iloc[-1]
-            cols_to_exclude = {"date", "balance", "transaction_number", "valuation"}
-            tickers = [c for c in tx_df.columns if c not in cols_to_exclude 
-                      and not c.endswith("_valuation") and not c.endswith("_invested")]
-            
-            for ticker in sorted(tickers):
-                inv_val = latest.get(f"{ticker}_invested", 0)
-                pnl = latest.get(ticker, 0)
-                if inv_val > 0:
-                    holdings_sub_ids.append(f"Holdings_{ticker}")
-                    holdings_sub_labels.append(ticker)
-                    holdings_sub_parents.append("Holdings")
-                    holdings_sub_values.append(inv_val)
-                    holdings_sub_colors.append(POSITIVE if pnl >= 0 else NEGATIVE)
-
-        # Use the sum of added tickers for consistency
-        current_holdings_sum = sum(holdings_sub_values)
-        if current_holdings_sum > 0:
-            ids.append("Holdings")
-            labels.append("Holdings")
-            parents.append("")
-            values.append(current_holdings_sum)
-            tile_colors.append(groups.brand.get(HOLDINGS, OTHER))
-            tile_shades.append(None)
-            
-            ids.extend(holdings_sub_ids)
-            labels.extend(holdings_sub_labels)
-            parents.extend(holdings_sub_parents)
-            values.extend(holdings_sub_values)
-            tile_colors.extend(holdings_sub_colors)
-            tile_shades.extend([None] * len(holdings_sub_colors))
+            for child, label, child_value, child_color in children:
+                ids.append(f"{tile}_{child}")
+                labels.append(label)
+                parents.append(tile)
+                values.append(child_value)
+                # The cash keeps the account's shade; assets are green or red.
+                tile_colors.append(child_color or groups.shade[aid])
+                tile_shades.append(None if child_color else shade_meta(groups, aid))
+        # The bank's value is its tiles' sum, so branchvalues="total" adds up.
+        values[bank_index] = sum(v for v, p in zip(values, parents) if p == group)
 
     fig = go.Figure(go.Treemap(
         ids=ids,
@@ -125,3 +92,25 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
     )
 
     return fig
+
+
+def _investment_tiles(account, date, balance: float) -> list[tuple[str, str, float, str | None]]:
+    """(id, label, value, colour) of an Investment account's assets at cost on `date`, then
+    its cash ("Cash", colour None) when positive; empty for other accounts."""
+    frame = getattr(account, "investments", None)
+    if frame is None:
+        return []
+    past = frame[pd.to_datetime(frame["date"]) <= date]
+    if past.empty:
+        return []
+    latest = past.iloc[-1]
+    assets = sorted(c[: -len("_invested")] for c in frame.columns if c.endswith("_invested"))
+    tiles = [
+        (asset, asset, float(latest[f"{asset}_invested"]),
+         POSITIVE if latest.get(asset, 0) >= 0 else NEGATIVE)
+        for asset in assets if latest[f"{asset}_invested"] > 0
+    ]
+    cash = balance - sum(v for _, _, v, _ in tiles)
+    if cash > 0.005:
+        tiles.append(("Cash", "Cash", cash, None))
+    return tiles

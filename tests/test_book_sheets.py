@@ -17,7 +17,7 @@ from personal_finance.data import (
     read_workbook,
 )
 from personal_finance.summary import active_tickers
-from tests.book_fixtures import simple_sheets
+from tests.book_fixtures import investment_sheets, simple_sheets
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 DEMO = "data/demo_data.xlsx"
@@ -25,6 +25,26 @@ DEMO = "data/demo_data.xlsx"
 
 def _sorted(df):
     return df.sort_values(list(df.columns)).reset_index(drop=True)
+
+
+def two_brokers_sheets():
+    """Two Investment accounts that both buy the same fund (on different days)."""
+    nan = float("nan")
+
+    def broker(day, shares):
+        return pd.DataFrame({
+            "Date": [day, day], "Transaction number": [1, 2], "Type": ["Deposit", "Buy"],
+            "ISIN": [nan, "XS0000000002"], "Name": [nan, "Demo Fund 2"], "Shares": [nan, shares],
+            "Price": [nan, 100.0], "Amount": [shares * 100.0, shares * 100.0], "Balance": [shares * 100.0, 0.0],
+        })
+
+    accounts = pd.DataFrame([
+        {"Account id": name, "Bank": "Demo Broker", "Type": "Investment", "Currency": "GBP",
+         "Covered from": "01/01/2025", "Covered to": "31/03/2025"}
+        for name in ("Broker", "Broker Two")
+    ])
+    return {"Accounts": accounts, "Broker": broker("02/01/2025", 3.0), "Broker Two": broker("10/02/2025", 2.0),
+            "Tickers": pd.DataFrame({"ISIN": ["XS0000000002"], "YF name": ["DEMO2.L"]})}
 
 
 class TestBookSheets(unittest.TestCase):
@@ -115,6 +135,27 @@ class TestBookSheets(unittest.TestCase):
         self.assertNotIn("", rebuilt["yf_name"].tolist())
         # The bond fund has no ticker, so only the world fund is listed ("" would be too).
         self.assertEqual(["DEMO1.L"], active_tickers(rebuilt)[0])
+
+    def test_closed_investment_account_holds_nothing_after_closing(self):
+        from dataclasses import replace
+        content = content_from_workbook(investment_sheets()).content
+        broker = replace(content.accounts[0], status="Closed", closed_date=date(2025, 3, 20))
+        version = build_version(replace(content, accounts=[broker]), date(2025, 6, 30), uuid4(), 1)
+        daily = version.accounts.merged_balances["Broker"]
+        self.assertGreater(daily.loc["2025-03-20"], 0)
+        self.assertEqual(daily.loc["2025-03-21":].abs().sum(), 0.0)
+
+    def test_same_isin_in_two_accounts(self):
+        content = content_from_workbook(two_brokers_sheets()).content
+        version = build_version(content, date(2025, 3, 31), uuid4(), 1)
+        one, two = (version.accounts[n].investments for n in ("Broker", "Broker Two"))
+        # Each account counts only its own shares of the shared fund...
+        self.assertAlmostEqual(one["balance"].iloc[-1], 300.0)
+        self.assertAlmostEqual(two["balance"].iloc[-1], 200.0)
+        # ...and the combined frame adds them up under the fund's one name.
+        last = version.investments.iloc[-1]
+        self.assertAlmostEqual(last["balance"], 500.0)
+        self.assertAlmostEqual(last["Demo Fund 2_invested"], 500.0)
 
     def test_version_ends_on_as_of(self):
         content = content_from_workbook(simple_sheets()).content

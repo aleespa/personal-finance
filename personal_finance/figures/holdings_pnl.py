@@ -8,7 +8,7 @@ OTHER_HOLDINGS = "Other holdings"
 _NOT_TICKERS = {"balance", "transaction_number", "valuation"}
 
 
-def plot_holdings_pnl(accounts, start_date, end_date):
+def plot_holdings_pnl(investments, start_date, end_date):
     """
     Unrealized gain/loss over time: one line per holding plus a bold total.
 
@@ -17,10 +17,10 @@ def plot_holdings_pnl(accounts, start_date, end_date):
     more than eight, the top seven keep a colour and the rest are summed into a
     grey "Other holdings" line, so there is never a ninth colour.
     """
-    if "Holdings" not in accounts.get_ids():
+    if investments is None:
         return None
 
-    df = accounts["Holdings"].transactions.copy()
+    df = investments.copy()
     df["date"] = pd.to_datetime(df["date"])
     df = df.set_index("date").sort_index().loc[start_date:end_date]
 

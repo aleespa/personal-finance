@@ -5,7 +5,7 @@ from typing import Optional
 import pandas as pd
 
 from personal_finance.books.version import LoadedVersion
-from personal_finance.figures.bank_colors import HOLDINGS, NO_BANK, bank_groups
+from personal_finance.figures.bank_colors import NO_BANK, bank_groups
 
 
 def bank_rows(version: LoadedVersion) -> list[dict]:
@@ -27,21 +27,19 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
         total, closed = counts.get(account.bank_uid, (0, 0))
         counts[account.bank_uid] = (total + 1, closed + (account.status == "Closed"))
 
-    def account_counts(bank: str, members) -> tuple[int, int]:
-        if bank == HOLDINGS:
-            return len(members), 0
+    def account_counts(bank: str) -> tuple[int, int]:
         return counts.get(None if bank == NO_BANK else uid_of.get(bank), (0, 0))
 
     rows = []
     for bank, color in groups.brand.items():
         members = [accounts[aid] for aid, g in groups.group_of.items() if g == bank]
         ids = [a.account_id for a in members]
-        first = min((_first_entry(version, a) for a in members), default=None)
+        first = min((d for a in members if (d := _first_entry(a)) is not None), default=None)
         latest = mb[ids].iloc[-1].fillna(0)
         delta = None
         if first is not None and first <= mb.index[past].date():
             delta = float(latest.sum() - mb[ids].iloc[past].fillna(0).sum())
-        total, closed = account_counts(bank, members)
+        total, closed = account_counts(bank)
         rows.append({
             "bank_uid": None if bank == NO_BANK else uid_of.get(bank),
             "name": bank,
@@ -52,7 +50,7 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
             "balance": float(latest.sum()),
             "delta_1y": delta,
             "first_entry": first,
-            "transactions": sum(_transactions(version, a) for a in members),
+            "transactions": sum(len(a.transactions) for a in members),
         })
 
     shown = {r["name"] for r in rows}
@@ -72,14 +70,7 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
     return rows
 
 
-def _first_entry(version: LoadedVersion, account) -> Optional[date]:
-    if account.account_id == HOLDINGS and version.holdings is not None and len(version.holdings):
-        return pd.to_datetime(version.holdings["date"]).min().date()
+def _first_entry(account) -> Optional[date]:
     dates = pd.to_datetime(account.transactions["date"])
     return None if dates.empty else dates.min().date()
 
-
-def _transactions(version: LoadedVersion, account) -> int:
-    if account.account_id == HOLDINGS:
-        return 0 if version.holdings is None else len(version.holdings)
-    return len(account.transactions)

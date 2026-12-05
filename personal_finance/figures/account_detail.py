@@ -1,12 +1,11 @@
 """Charts for one account on the Accounts tab: monthly flows and activity."""
 import calendar
-from typing import Optional
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from personal_finance.account_stats import HOLDINGS, recorded_entries
+from personal_finance.account_stats import recorded_entries
 from personal_finance.figures.colors import INK, NEGATIVE, POSITIVE, SEQUENTIAL
 
 MONTHS = [calendar.month_abbr[m] for m in range(1, 13)]
@@ -77,17 +76,14 @@ def plot_account_flows(accounts, account_id: str) -> go.Figure:
     return fig
 
 
-def plot_account_activity(accounts, account_id: str, holdings: Optional[pd.DataFrame] = None) -> go.Figure:
+def plot_account_activity(accounts, account_id: str) -> go.Figure:
     """
     Entries per month as a years x months grid, newest year on top. Months
     outside the account's life are blank; months in it without entries show 0,
-    so gaps in the record stand out. Holdings counts its trades.
+    so gaps in the record stand out.
     """
     account = accounts[account_id]
-    if account_id == HOLDINGS:
-        dates = pd.to_datetime(holdings["date"]) if holdings is not None else pd.Series(dtype="datetime64[ns]")
-    else:
-        dates = pd.to_datetime(account.transactions["date"])
+    dates = pd.to_datetime(account.transactions["date"])
 
     counts = dates.dt.to_period("M").value_counts()
     first = dates.min().to_period("M") if len(dates) else accounts.merged_balances.index.max().to_period("M")
