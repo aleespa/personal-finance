@@ -21,7 +21,7 @@ from personal_finance.books.repository import (
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
-from personal_finance.db.migrate import head_revision
+from personal_finance.db.migrate import head_revision, revision_history
 
 # Sync endpoints run in FastAPI's thread pool. BookNotFound is turned into a
 # 404 by an exception handler in main.py.
@@ -107,7 +107,7 @@ def create_book_from_workbook(
 @router.post("/books/restore", status_code=201)
 def restore_book(request: Request, file: UploadFile) -> BookInfo:
     # BackupInvalid is turned into a 422 by an exception handler in main.py.
-    data = read_backup(file.file.read(), head_revision())
+    data = read_backup(file.file.read(), revision_history())
     return _book_info(_repo(request).restore(data))
 
 

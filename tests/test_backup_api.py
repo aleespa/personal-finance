@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.books.backup import TABLES, read_backup
-from personal_finance.db.migrate import head_revision
+from personal_finance.db.migrate import revision_history
 from tests import import_fixtures as fx
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -139,9 +139,9 @@ class BackupApiTests(unittest.TestCase):
         self.assertEqual(self.snapshot(restored["id"]), self.snapshot(self.book))
 
     def test_backup_of_restored_matches(self):
-        first = read_backup(self.backup(self.book).content, head_revision())
+        first = read_backup(self.backup(self.book).content, revision_history())
         restored = self.restore(self.backup(self.book).content)
-        second = read_backup(self.backup(restored["id"]).content, head_revision())
+        second = read_backup(self.backup(restored["id"]).content, revision_history())
         self.assertEqual({**second.book, "id": None}, {**first.book, "id": None})
         expected = positional(first)
         dangling = [u for u in expected["updates"] if u["importer_row"] is None and u["kind"] == "import"]

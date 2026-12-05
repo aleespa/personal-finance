@@ -3,7 +3,7 @@
     <h1>Books</h1>
     @if (books()?.length) {
       <button matButton type="button" class="restore" [disabled]="restoring()" (click)="fileInput.click()">
-        <mat-icon>upload</mat-icon>Restore from backup
+        <mat-icon>upload</mat-icon>{{ restoring() ? 'Restoring…' : 'Restore from backup' }}
       </button>
       <button matButton type="button" class="new-empty" (click)="newEmpty()">
         <mat-icon>add</mat-icon>New empty Book
@@ -33,7 +33,7 @@
       <div class="empty">
         <p>No Books yet.</p>
         <button matButton type="button" class="restore" [disabled]="restoring()" (click)="fileInput.click()">
-          <mat-icon>upload</mat-icon>Restore from backup
+          <mat-icon>upload</mat-icon>{{ restoring() ? 'Restoring…' : 'Restore from backup' }}
         </button>
         <button matButton type="button" class="new-empty" (click)="newEmpty()">
           <mat-icon>add</mat-icon>New empty Book

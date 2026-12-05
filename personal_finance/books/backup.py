@@ -3,15 +3,17 @@
 Pure: `write_backup` turns a `BackupData` into zip bytes and `read_backup` turns zip bytes
 back into one, checking everything before the repository writes anything. Values are
 encoded by the column types in `db/tables.py`, so new columns are carried without code
-changes. A migration that changes a backed-up table must add an `UPGRADES` step from the
-previous revision's rows to the new ones.
+changes. Every migration moves the head revision: `test_backed_up_columns_are_pinned_to_head`
+fails until it is checked, and one that changes a backed-up table adds an `UPGRADES` step from
+the previous revision's rows to the new ones (revisions without a step pass rows unchanged).
 """
 import hashlib
 import io
 import json
 import re
 import zipfile
-from collections.abc import Callable
+import zlib
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
@@ -29,9 +31,9 @@ NOT_BACKUP = "This file is not a Book backup."
 NEWER = "This backup was made by a newer version of the app."
 _SKIPPED = {"book_id", "file_bytes"}
 
-# Older schema revision -> function upgrading its tables to the next revision's shape,
-# returning (new revision, tables). Empty until a migration changes a backed-up table.
-UPGRADES: dict[str, Callable[[dict[str, list[dict]]], tuple[str, dict[str, list[dict]]]]] = {}
+# Schema revision -> function upgrading tables in that revision's shape to the next revision's.
+# Empty until a migration changes a backed-up table.
+UPGRADES: dict[str, Callable[[dict[str, list[dict]]], dict[str, list[dict]]]] = {}
 
 
 class BackupInvalid(ValueError):
@@ -110,7 +112,8 @@ def write_backup(data: BackupData, exported_at: datetime, schema_revision: str) 
     return out.getvalue()
 
 
-def read_backup(blob: bytes, current_revision: str) -> BackupData:
+def read_backup(blob: bytes, history: Sequence[str]) -> BackupData:
+    """`history` is every schema revision, oldest first, ending with the current head."""
     try:
         archive = zipfile.ZipFile(io.BytesIO(blob))
         manifest = json.loads(archive.read("manifest.json"))
@@ -122,7 +125,7 @@ def read_backup(blob: bytes, current_revision: str) -> BackupData:
     if version != FORMAT_VERSION:
         raise BackupInvalid(NEWER if isinstance(version, int) and version > FORMAT_VERSION else NOT_BACKUP)
     revision = manifest.get("schema_revision")
-    if revision != current_revision and revision not in UPGRADES:
+    if revision not in history:
         raise BackupInvalid(NEWER)
 
     listed = manifest.get("files")
@@ -135,7 +138,12 @@ def read_backup(blob: bytes, current_revision: str) -> BackupData:
     for name in [*(f"{t}.json" for t in TABLES), *listed]:
         if name not in present:
             raise _damaged(name)
-    contents = {name: archive.read(name) for name in present}
+    contents = {}
+    for name in present:
+        try:
+            contents[name] = archive.read(name)
+        except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError):
+            raise _damaged(name)  # bad CRC, broken compressed data, encrypted or unsupported entry
     for name, content in contents.items():
         if _sha(content) != listed[name]:
             raise _damaged(name)
@@ -155,8 +163,8 @@ def read_backup(blob: bytes, current_revision: str) -> BackupData:
         if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
             raise _damaged(f"{table}.json")
         raw[table] = rows
-    while revision != current_revision:
-        revision, raw = UPGRADES[revision](raw)
+    for step in history[list(history).index(revision):-1]:
+        raw = UPGRADES.get(step, lambda tables: tables)(raw)
 
     tables: dict[str, list[dict]] = {}
     for table in TABLES:

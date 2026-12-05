@@ -16,6 +16,11 @@ def head_revision() -> str:
     return ScriptDirectory.from_config(_config()).get_current_head()
 
 
+def revision_history() -> list[str]:
+    """Every Alembic revision, oldest first; the last one is the head."""
+    return [r.revision for r in reversed(list(ScriptDirectory.from_config(_config()).walk_revisions()))]
+
+
 def upgrade(url: str, revision: str = "head") -> None:
     cfg = _config()
     cfg.attributes["url"] = url

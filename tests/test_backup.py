@@ -15,7 +15,8 @@ from personal_finance.books.backup import (
     read_backup,
     write_backup,
 )
-from personal_finance.db.migrate import head_revision
+from personal_finance.books.backup import columns
+from personal_finance.db.migrate import head_revision, revision_history
 
 NOW = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
 NOT_BACKUP = "This file is not a Book backup."
@@ -98,12 +99,12 @@ class BackupFormatTests(unittest.TestCase):
 
     def assertInvalid(self, blob, message):
         with self.assertRaises(BackupInvalid) as caught:
-            read_backup(blob, "0003")
+            read_backup(blob, ["0003"])
         self.assertEqual(str(caught.exception), message)
 
     def test_round_trip_is_exact(self):
         original = sample()
-        restored = read_backup(self.blob(original), "0003")
+        restored = read_backup(self.blob(original), ["0003"])
         self.assertEqual(restored.book, original.book)
         self.assertEqual(restored.files, original.files)
         self.assertEqual(set(restored.tables), set(TABLES))
@@ -197,13 +198,52 @@ class BackupFormatTests(unittest.TestCase):
     def test_dangling_importer_row_is_accepted(self):
         data = sample()
         data.tables["updates"][1]["importer_row"] = 999
-        self.assertEqual(read_backup(self.blob(data), "0003").tables["updates"][1]["importer_row"], 999)
+        self.assertEqual(read_backup(self.blob(data), ["0003"]).tables["updates"][1]["importer_row"], 999)
 
     def test_file_name(self):
         self.assertEqual(
             backup_file_name('Caja/Ahorro "2026": ñ', date(2026, 12, 5)),
             "Caja_Ahorro _2026__ ñ 2026-12-05.pfbook.zip",
         )
+
+    def test_corrupted_compressed_data(self):
+        blob = bytearray(self.blob())
+        archive = zipfile.ZipFile(io.BytesIO(bytes(blob)))
+        info = archive.getinfo("entries.json")
+        # Local header is 30 bytes plus name and extra; flip a byte inside the compressed data.
+        start = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
+        blob[start + info.compress_size // 2] ^= 0xFF
+        self.assertInvalid(bytes(blob), "The backup is damaged: entries.json.")
+
+    def test_older_revision_upgrades_through_history(self):
+        blob = write_backup(sample(), NOW, "0002")
+        data = read_backup(blob, ["0001", "0002", "0003"])
+        self.assertEqual(data.tables["tickers"][0]["yf_name"], "DEMO.L")
+
+    def test_unknown_revision_is_newer(self):
+        blob = write_backup(sample(), NOW, "0099")
+        with self.assertRaises(BackupInvalid) as caught:
+            read_backup(blob, ["0001", "0002", "0003"])
+        self.assertEqual(str(caught.exception), NEWER)
+
+    def test_backed_up_columns_are_pinned_to_head(self):
+        # A new migration fails this test: check whether it changes a backed-up table, add an
+        # UPGRADES step in backup.py if it does, then update the revision and columns here.
+        self.assertEqual(revision_history(), ["0001", "0002", "0003"])
+        self.assertEqual({t: sorted(columns(t)) for t in TABLES}, {
+            "updates": ["as_of", "created_at", "file_name", "id", "importer_row", "kind", "seq", "summary",
+                        "undone_at"],
+            "accounts": ["account_id", "account_number", "account_uid", "bank", "closed_date", "currency", "id",
+                         "position", "status", "type", "valid_from", "valid_to"],
+            "entries": ["account_uid", "amount", "balance", "date", "description", "external_id", "id", "raw",
+                        "trade_amount", "trade_isin", "trade_name", "trade_price", "trade_shares", "trade_type",
+                        "transaction_number", "valid_from", "valid_to"],
+            "tickers": ["id", "isin", "valid_from", "valid_to", "yf_name"],
+            "blocks": ["account_uid", "assumed", "end_date", "id", "origin_update", "start_date", "valid_from",
+                       "valid_to"],
+            "importers": ["account_uid", "id", "importer_uid", "name", "routes", "source", "valid_from",
+                          "valid_to"],
+        })
 
     def test_head_revision(self):
         self.assertEqual(head_revision(), "0003")

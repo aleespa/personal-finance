@@ -229,6 +229,7 @@ describe('BooksPage', () => {
       ) as HTMLButtonElement;
       fixture.detectChanges();
       expect(button.disabled).toBe(true);
+      expect(button.textContent).toContain('Restoring…');
       http
         .expectOne('/api/books/restore')
         .flush(
@@ -242,6 +243,7 @@ describe('BooksPage', () => {
       ).toBe('This file is not a Book backup.');
       expect(input.value).toBe('');
       expect(button.disabled).toBe(false);
+      expect(button.textContent).toContain('Restore from backup');
     });
 
     it('offers restore on the empty state', async () => {

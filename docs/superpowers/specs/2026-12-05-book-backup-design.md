@@ -124,9 +124,10 @@ turns `BackupData` into zip bytes (`write_backup`) and zip bytes back into `Back
    - it is a zip and has `manifest.json` with `format` = `personal-finance-book-backup`
      ("This file is not a Book backup.");
    - `format_version` is 1 ("This backup was made by a newer version of the app." for higher);
-   - `schema_revision` is known: equal to the current head, or older with an upgrade step
-     (none exist yet; a newer revision gets the "newer version" message);
-   - every file in `files` is present and its SHA-256 matches ("The backup is damaged: <name>.");
+   - `schema_revision` is in the migration history (an unknown one gets the "newer version"
+     message);
+   - every file in `files` is present, readable (zip CRC and compression) and its SHA-256
+     matches ("The backup is damaged: <name>.");
    - consistency: update `seq`s unique; every `valid_from`, non-null `valid_to` and
      `origin_update` names a `seq` in `updates`, with `valid_to > valid_from`;
      `files/<seq>` exists exactly for updates with a `file_name`.
@@ -151,9 +152,11 @@ turns `BackupData` into zip bytes (`write_backup`) and zip bytes back into `Back
    built before builds the same, and a Book whose latest version didn't build (or that has no
    updates) must still restore. Opening it goes through the normal version loading.
 
-Schema changes later: when a migration changes a backed-up table, the change adds an
-upgrade step in `backup.py` from the previous revision's JSON shape to the new one, and
-export writes the new head. This is a rule for future migrations; there is nothing to write now.
+Schema changes later: every migration moves the head, so restore accepts any revision in the
+migration history and runs the upgrade steps from it to head (a revision without a step passes rows
+unchanged). A migration that changes a backed-up table adds a step in `backup.py` from the previous
+revision's JSON shape to the new one. A test pins the head revision and the backed-up columns, so a
+new migration fails it until someone has checked this.
 
 ### UI (Books list, `pages/books`)
 
