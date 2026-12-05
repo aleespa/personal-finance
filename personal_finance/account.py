@@ -18,6 +18,10 @@ class Account:
     transactions: pd.DataFrame
     closed_date: Optional[pd.Timestamp] = None
     balance: Optional[pd.DataFrame] = None
+    # Investment accounts: the daily valuation of the account's own trades
+    # (``holdings.get_historical_holdings``); its ``balance`` (invested cost basis) is added to
+    # the cash balance.
+    investments: Optional[pd.DataFrame] = None
 
     def __post_init__(self):
         self.transactions = validate_sheet(self.transactions, BALANCES_SCHEMA, self.account_id)
@@ -31,6 +35,15 @@ class Account:
         balance = balance.set_index('date').reindex(full_dates)
         balance.index.name = 'date'
         balance = balance.ffill()
+        if self.investments is not None:
+            invested = (
+                self.investments.assign(date=pd.to_datetime(self.investments["date"]))
+                .set_index("date")["balance"]
+                .reindex(full_dates).ffill().fillna(0.0)
+            )
+            # Trades are entries, so cash is known wherever an amount is invested; days before
+            # the first entry stay blank as for any account.
+            balance["balance"] = balance["balance"] + invested
         if self.closed_date is not None:
             # A closed account holds nothing after its closing date.
             balance.loc[balance.index > self.closed_date, 'balance'] = 0.0

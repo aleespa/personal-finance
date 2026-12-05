@@ -6,7 +6,7 @@ from personal_finance.books.seed import content_from_workbook
 from personal_finance.data import read_workbook
 
 _HOLDINGS_COLUMNS = [
-    "Date", "Full name", "ISIN", "YF name", "Transaction type", "Shares", "Price", "Amount",
+    "Date", "Account", "Full name", "ISIN", "YF name", "Transaction type", "Shares", "Price", "Amount",
 ]
 
 
@@ -16,6 +16,7 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
         (a for a in content.accounts if a.account_uid in with_entries), key=lambda a: a.position
     )
     position = {a.account_uid: a.position for a in accounts}
+    ids = {a.account_uid: a.account_id for a in accounts}
     bank_names = {b.bank_uid: b.name for b in content.banks}
     sheets: dict[str, pd.DataFrame] = {
         "Accounts": pd.DataFrame(
@@ -55,6 +56,8 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
         sheets["Holdings"] = pd.DataFrame(
             {
                 "Date": pd.to_datetime([e.date for e in trades]).normalize(),
+                # The Investment account the trade belongs to (its account id).
+                "Account": [ids[e.account_uid] for e in trades],
                 "Full name": [e.trade.name for e in trades],
                 "ISIN": [e.trade.isin for e in trades],
                 # NaN, like a blank cell read from Excel, so a missing ticker

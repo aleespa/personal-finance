@@ -301,3 +301,24 @@ def get_historical_holdings(
 
     return output
 
+
+def combine_investments(frames: list[pd.DataFrame]) -> pd.DataFrame | None:
+    """Several accounts' valuation frames as one: summed column by column over the union of
+    their days (an account adds 0 before its first trade); the same asset in two accounts
+    adds up under its one name. None when there are no frames."""
+    if not frames:
+        return None
+    indexed = [
+        f.drop(columns="transaction_number", errors="ignore")
+        .assign(date=pd.to_datetime(f["date"]))
+        .set_index("date")
+        for f in frames
+    ]
+    days = indexed[0].index
+    for frame in indexed[1:]:
+        days = days.union(frame.index)
+    total = None
+    for frame in indexed:
+        frame = frame.reindex(days).fillna(0.0)
+        total = frame if total is None else total.add(frame, fill_value=0.0)
+    return total.sort_index().rename_axis("date").reset_index()

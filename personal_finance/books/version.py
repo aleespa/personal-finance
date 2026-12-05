@@ -10,6 +10,7 @@ from personal_finance.books.content import AccountRecord, BankRecord, BlockRecor
 from personal_finance.books.coverage import account_blocks
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.data import create_accounts, create_holdings
+from personal_finance.holdings import combine_investments
 from personal_finance.figures.monthly_bars import prepare_monthly_diff
 
 
@@ -19,7 +20,7 @@ class LoadedVersion:
     seq: int
     end_date: date
     accounts: AccountList
-    holdings: pd.DataFrame | None
+    holdings: pd.DataFrame | None  # every trade, with the account it belongs to
     year_data: dict
     as_of: date | None = None  # the update's date; end_date can be later
     account_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid
@@ -32,6 +33,9 @@ class LoadedVersion:
     bank_colors: dict[str, str] = field(default_factory=dict)  # bank name (and "Holdings") -> colour
     # Every account of the content, also those left out of the dashboard for lack of entries.
     all_accounts: list[AccountRecord] = field(default_factory=list)
+    # The Investment accounts' valuation frames summed (holdings.combine_investments); None
+    # without trades.
+    investments: pd.DataFrame | None = None
 
 
 def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
@@ -61,4 +65,5 @@ def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) ->
         list(content.banks),
         {b.name: b.color for b in content.banks},
         list(content.accounts),
+        combine_investments([a.investments for a in accounts.values() if a.investments is not None]),
     )

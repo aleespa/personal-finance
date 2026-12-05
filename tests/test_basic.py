@@ -30,19 +30,18 @@ class TestPersonalFinanceData(unittest.TestCase):
         self.assertIsInstance(accounts, AccountList)
         self.assertGreater(len(accounts), 0)
         
-        # Verify Holdings account was generated correctly
-        self.assertIn("Holdings", accounts.get_ids())
-        holdings_acc = accounts.get_account("Holdings")
-        
-        # Important: these confirm the new features added for cost basis
-        tx = holdings_acc.transactions
-        self.assertIn("valuation", tx.columns)
-        self.assertIn("balance", tx.columns)
-        self.assertIn("date", tx.columns)
-        
-        # Verify calculation logics - valuations and balance shouldn't be null
-        self.assertFalse(tx["valuation"].isnull().all())
-        self.assertFalse(tx["balance"].isnull().all())
+        # No pooled Holdings account: each Investment account values its own trades.
+        self.assertNotIn("Holdings", accounts.get_ids())
+        investments = [a for a in accounts.values() if a.type == "Investment"]
+        self.assertEqual(len(investments), 2)
+        for account in investments:
+            frame = account.investments
+            self.assertIn("valuation", frame.columns)
+            self.assertIn("balance", frame.columns)
+            self.assertIn("date", frame.columns)
+            self.assertFalse(frame["valuation"].isnull().all())
+            self.assertFalse(frame["balance"].isnull().all())
+        self.assertIsNone(next(a for a in accounts.values() if a.type != "Investment").investments)
         
     def test_read_workbook_once(self):
         """Parsed sheets give the same pipeline sheets as reading from the path."""
@@ -60,7 +59,7 @@ class TestPersonalFinanceData(unittest.TestCase):
         
         self.assertIsNotNone(merged)
         self.assertIn("total", merged.columns)
-        self.assertIn("Holdings", merged.columns)
+        self.assertNotIn("Holdings", merged.columns)
         
         # Ensure it creates a daily time series
         self.assertTrue(isinstance(merged.index, pd.DatetimeIndex))
