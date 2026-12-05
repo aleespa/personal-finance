@@ -21,47 +21,21 @@ from uuid import UUID
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
-from personal_finance.books.banks import banks_from_accounts
 from personal_finance.db import tables as db
 
 FORMAT = "personal-finance-book-backup"
-FORMAT_VERSION = 1
+# 2: the schema was consolidated into one revision; backups made before (format 1) can't be read.
+FORMAT_VERSION = 2
 TABLES: tuple[str, ...] = ("updates", "accounts", "banks", "entries", "tickers", "blocks", "importers")
 VERSIONED: tuple[str, ...] = ("accounts", "banks", "entries", "tickers", "blocks", "importers")
 NOT_BACKUP = "This file is not a Book backup."
 NEWER = "This backup was made by a newer version of the app."
+OLDER = "This backup was made by an older version of the app and can't be restored."
 _SKIPPED = {"book_id", "file_bytes"}
 
 # Schema revision -> function upgrading tables in that revision's shape to the next revision's.
 # Empty until a migration changes a backed-up table.
 UPGRADES: dict[str, Callable[[dict[str, list[dict]]], dict[str, list[dict]]]] = {}
-
-# The revision that added each table that older backups don't have.
-_ADDED_IN = {"banks": "0004"}
-
-
-def tables_at(revision: str, history: Sequence[str]) -> tuple[str, ...]:
-    """The table files a backup made at `revision` holds."""
-    position = list(history).index(revision)
-    return tuple(
-        t for t in TABLES
-        if t not in _ADDED_IN or _ADDED_IN[t] not in history or list(history).index(_ADDED_IN[t]) <= position
-    )
-
-
-def _upgrade_0003(tables: dict[str, list[dict]]) -> dict[str, list[dict]]:
-    """0003 -> 0004: bank names on accounts become bank rows (the same rules as the migration)."""
-    seqs = [u["seq"] for u in tables["updates"] if u["undone_at"] is None]
-    banks, accounts = banks_from_accounts(tables["accounts"], seqs)
-    for n, bank in enumerate(banks, 1):
-        bank["id"] = n
-        bank["bank_uid"] = str(bank["bank_uid"])
-    for account in accounts:
-        account["bank_uid"] = None if account["bank_uid"] is None else str(account["bank_uid"])
-    return {**tables, "accounts": accounts, "banks": banks}
-
-
-UPGRADES["0003"] = _upgrade_0003
 
 
 class BackupInvalid(ValueError):
@@ -151,7 +125,9 @@ def read_backup(blob: bytes, history: Sequence[str]) -> BackupData:
         raise BackupInvalid(NOT_BACKUP)
     version = manifest.get("format_version")
     if version != FORMAT_VERSION:
-        raise BackupInvalid(NEWER if isinstance(version, int) and version > FORMAT_VERSION else NOT_BACKUP)
+        if isinstance(version, int) and not isinstance(version, bool):
+            raise BackupInvalid(NEWER if version > FORMAT_VERSION else OLDER)
+        raise BackupInvalid(NOT_BACKUP)
     revision = manifest.get("schema_revision")
     if revision not in history:
         raise BackupInvalid(NEWER)
@@ -163,8 +139,7 @@ def read_backup(blob: bytes, history: Sequence[str]) -> BackupData:
     for name in present:
         if name not in listed:
             raise _damaged(name)
-    present_tables = tables_at(revision, history)
-    for name in [*(f"{t}.json" for t in present_tables), *listed]:
+    for name in [*(f"{t}.json" for t in TABLES), *listed]:
         if name not in present:
             raise _damaged(name)
     contents = {}
@@ -184,7 +159,7 @@ def read_backup(blob: bytes, history: Sequence[str]) -> BackupData:
         raise _damaged("manifest.json")
 
     raw: dict[str, list[dict]] = {}
-    for table in present_tables:
+    for table in TABLES:
         try:
             rows = json.loads(contents[f"{table}.json"])
         except ValueError:
@@ -194,8 +169,6 @@ def read_backup(blob: bytes, history: Sequence[str]) -> BackupData:
         raw[table] = rows
     for step in history[list(history).index(revision):-1]:
         raw = UPGRADES.get(step, lambda tables: tables)(raw)
-    for table in TABLES:
-        raw.setdefault(table, [])
 
     tables: dict[str, list[dict]] = {}
     for table in TABLES:
@@ -212,7 +185,7 @@ def read_backup(blob: bytes, history: Sequence[str]) -> BackupData:
         match = re.fullmatch(r"files/(\d+)", name)
         if match:
             files[int(match.group(1))] = content
-        elif name not in {f"{t}.json" for t in present_tables}:
+        elif name not in {f"{t}.json" for t in TABLES}:
             raise _damaged(name)
 
     _check_consistency(tables, files)

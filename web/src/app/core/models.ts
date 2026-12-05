@@ -102,7 +102,6 @@ export interface AccountStats {
   covered_through: string | null;
   gaps: number;
   gap_days: number;
-  assumed: boolean;
   flag: 'gaps' | 'behind' | 'gaps_behind' | null;
   /** Weekly balances over the last year. */
   trend: number[];
@@ -118,7 +117,6 @@ export interface CoverageBlock {
   update: number | null;
   /** The date of the update that added the block. */
   vintage: string | null;
-  assumed: boolean;
 }
 
 export interface CoverageGap {
@@ -132,7 +130,6 @@ export interface AccountCoverage {
   uid: string;
   covered_from: string | null;
   covered_through: string | null;
-  assumed: boolean;
   /** Active and covered only up to before the version's date. */
   behind: boolean;
   blocks: CoverageBlock[];
@@ -190,8 +187,6 @@ export interface AccountListItem extends AccountOut {
   covered_through: string | null;
   gaps: number;
   gap_days: number;
-  /** Some of its coverage is assumed (made for a Book created before coverage existed). */
-  assumed: boolean;
 }
 
 export interface AccountsList {

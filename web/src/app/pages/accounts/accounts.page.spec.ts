@@ -50,7 +50,6 @@ function account(id: string, overrides: Partial<AccountStats> = {}): AccountStat
     covered_through: '2025-03-01',
     gaps: 0,
     gap_days: 0,
-    assumed: false,
     flag: null,
     trend: [90, 95, 100],
     ...overrides,
@@ -131,8 +130,8 @@ describe('AccountsPage', () => {
   });
   it('shows the account coverage as a read-only timeline', async () => {
     const fixture = await render({ accounts: [account('Big', { balance: 900 })] });
-    const block = { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01', assumed: false };
-    const other = { id: 'Other', uid: 'u2', covered_from: null, covered_through: null, assumed: false, behind: false, blocks: [], gaps: [] };
+    const block = { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01' };
+    const other = { id: 'Other', uid: 'u2', covered_from: null, covered_through: null, behind: false, blocks: [], gaps: [] };
     http.expectOne('/api/books/abc/versions/1/coverage').flush({
       end_date: '2025-03-01',
       accounts: [

@@ -29,7 +29,6 @@ const TABLE: CoverageTable = {
       uid: 'u1',
       covered_from: '2025-01-01',
       covered_through: '2025-03-01',
-      assumed: false,
       behind: false,
       blocks: [
         {
@@ -37,14 +36,12 @@ const TABLE: CoverageTable = {
           end: '2025-01-31',
           update: 1,
           vintage: '2025-02-01',
-          assumed: false,
         },
         {
           start: '2025-02-10',
           end: '2025-03-01',
           update: 2,
           vintage: '2025-03-01',
-          assumed: false,
         },
       ],
       gaps: [{ start: '2025-02-01', end: '2025-02-09', days: 9 }],
@@ -54,7 +51,6 @@ const TABLE: CoverageTable = {
       uid: 'u2',
       covered_from: null,
       covered_through: null,
-      assumed: true,
       behind: false,
       blocks: [],
       gaps: [],
@@ -227,7 +223,7 @@ describe('CoveragePage', () => {
     );
   });
 
-  it('lists each account with its covered dates, gaps and assumed flag', async () => {
+  it('lists each account with its covered dates and gaps', async () => {
     const element = await render();
     const rows = Array.from(element.querySelectorAll('tbody tr')).map((tr) =>
       Array.from(tr.querySelectorAll('td')).map((td) =>
@@ -236,10 +232,10 @@ describe('CoveragePage', () => {
     );
     expect(
       Array.from(element.querySelectorAll('thead th')).map((th) => th.textContent?.trim()),
-    ).toEqual(['Account', 'Covered from', 'Covered to', 'Gaps', 'Assumed']);
+    ).toEqual(['Account', 'Covered from', 'Covered to', 'Gaps']);
     expect(rows).toEqual([
-      ['Bank A', '01/01/2025', '01/03/2025', '01/02/2025 – 09/02/2025 (9 days)', 'No'],
-      ['Bank B', '—', '—', '—', 'Yes'],
+      ['Bank A', '01/01/2025', '01/03/2025', '01/02/2025 – 09/02/2025 (9 days)'],
+      ['Bank B', '—', '—', '—'],
     ]);
   });
 

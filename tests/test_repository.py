@@ -57,8 +57,8 @@ class TestBookRepository(unittest.TestCase):
         self.repo.apply_update(book.id, "seed", "s", content, as_of=date(2026, 1, 2))
         (b,) = self.repo.load_content(book.id, 1).blocks
         self.assertEqual(
-            (b.start, b.end, b.assumed, b.update, b.vintage),
-            (date(2025, 1, 1), date(2025, 3, 31), False, 1, date(2026, 1, 2)),
+            (b.start, b.end, b.update, b.vintage),
+            (date(2025, 1, 1), date(2025, 3, 31), 1, date(2026, 1, 2)),
         )
 
     def test_undo_restores_trimmed_blocks(self):

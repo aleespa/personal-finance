@@ -25,8 +25,7 @@ class SeedTests(unittest.TestCase):
         self.assertEqual(len(content.blocks), 1)
         block = content.blocks[0]
         self.assertEqual(block.account_uid, content.accounts[0].account_uid)
-        self.assertEqual((block.start, block.end, block.assumed),
-                         (datetime.date(2025, 1, 1), datetime.date(2025, 3, 1), False))
+        self.assertEqual((block.start, block.end), (datetime.date(2025, 1, 1), datetime.date(2025, 3, 1)))
 
     def test_covered_from_after_covered_to(self):
         sheets = simple_sheets()

@@ -111,10 +111,7 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
       ];
       if (marker && isNumeric(marker['color'])) {
         // Numeric marker colours (coverage blocks, ranked 0..1) follow the theme's scale.
-        const copy: Record<string, unknown> = { ...(themed['marker'] as Record<string, unknown>), colorscale: scale };
-        const pattern = marker['pattern'] as Record<string, unknown> | undefined;
-        if (pattern) copy['pattern'] = { ...pattern, fgcolor: surface };
-        themed['marker'] = copy;
+        themed['marker'] = { ...(themed['marker'] as Record<string, unknown>), colorscale: scale };
       } else {
         themed['colorscale'] = scale;
       }

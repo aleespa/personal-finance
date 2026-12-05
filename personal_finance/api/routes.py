@@ -124,14 +124,10 @@ def coverage_table(workbook: Version) -> CoverageTable:
                 uid=workbook.coverage_uids[account_id],
                 covered_from=first_covered(blocks),
                 covered_through=covered_through(blocks),
-                assumed=any(b.assumed for b in blocks),
                 behind=closed.get(account_id) is None
                 and (covered_through(blocks) or workbook.end_date) < workbook.end_date,
                 blocks=[
-                    CoverageBlock(
-                        start=b.start, end=b.end, update=b.update, vintage=b.vintage,
-                        assumed=b.assumed,
-                    )
+                    CoverageBlock(start=b.start, end=b.end, update=b.update, vintage=b.vintage)
                     for b in blocks
                 ],
                 gaps=[CoverageGap(start=g.start, end=g.end, days=g.days) for g in gaps(blocks)],

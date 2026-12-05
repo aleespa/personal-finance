@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from personal_finance.api.books_routes import _repo, _update_info
 from personal_finance.api.edit_models import (
-    AccountBody, AccountListItem, AccountOut, AccountsOut, BankBody, BankOut, BanksOut, BlockOut, ConfirmCoverageBody, CoverageBody,
+    AccountBody, AccountListItem, AccountOut, AccountsOut, BankBody, BankOut, BanksOut, BlockOut, CoverageBody,
     EntriesBody, EntriesOut, OrderBody, RemoveCoverageBody, TickerOut, TickersBody, TickersOut, entry_out,
 )
 from personal_finance.api.models import UpdateInfo
@@ -15,7 +15,7 @@ from personal_finance.books.edit_accounts import (
     AccountInput, add_account, delete_account, edit_account, reorder_accounts,
 )
 from personal_finance.books import coverage
-from personal_finance.books.edit_coverage import confirm_assumed, declare_coverage, remove_coverage
+from personal_finance.books.edit_coverage import declare_coverage, remove_coverage
 from personal_finance.books.edit_entries import EntryInput, TradeInput, set_entries, set_tickers
 from personal_finance.books.banks import finalize_banks
 from personal_finance.books.edit_banks import edit_bank
@@ -96,7 +96,6 @@ def list_accounts(request: Request, book_id: UUID) -> AccountsOut:
         items.append(AccountListItem(
             **AccountOut.of(a, banks).model_dump(), entries=counts.get(a.account_uid, 0),
             covered_through=coverage.covered_through(blocks), gaps=len(found), gap_days=sum(g.days for g in found),
-            assumed=any(b.assumed for b in blocks),
         ))
     return AccountsOut(base_update=rows.seq, accounts=items)
 
@@ -143,7 +142,7 @@ def get_entries(request: Request, book_id: UUID, account_uid: UUID) -> EntriesOu
         base_update=rows.seq, account=AccountOut.of(account, {b.bank_uid: b for _, b in rows.banks}),
         entries=entries,
         blocks=[
-            BlockOut(start=b.start, end=b.end, assumed=b.assumed, update=b.update, vintage=b.vintage)
+            BlockOut(start=b.start, end=b.end, update=b.update, vintage=b.vintage)
             for b in blocks
         ],
         covered_through=coverage.covered_through(blocks),
@@ -173,13 +172,6 @@ def post_coverage(request: Request, book_id: UUID, account_uid: UUID, body: Cove
         request, book_id, body.base_update,
         lambda rows: declare_coverage(rows, account_uid, body.start, body.end, body.confirm),
     )
-
-
-@router.post("/books/{book_id}/accounts/{account_uid}/coverage/confirm", status_code=201)
-def post_confirm_coverage(
-    request: Request, book_id: UUID, account_uid: UUID, body: ConfirmCoverageBody,
-) -> UpdateInfo:
-    return _save(request, book_id, body.base_update, lambda rows: confirm_assumed(rows, account_uid))
 
 
 @router.post("/books/{book_id}/accounts/{account_uid}/coverage/remove", status_code=201)

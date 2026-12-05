@@ -10,7 +10,7 @@ import {
 } from './coverage-timeline';
 
 function block(start: string, end: string, vintage: string | null = null): CoverageBlock {
-  return { start, end, update: 1, vintage, assumed: false };
+  return { start, end, update: 1, vintage };
 }
 
 function account(blocks: CoverageBlock[]): AccountCoverage {
@@ -19,7 +19,6 @@ function account(blocks: CoverageBlock[]): AccountCoverage {
     uid: 'u1',
     covered_from: blocks[0]?.start ?? null,
     covered_through: blocks.at(-1)?.end ?? null,
-    assumed: false,
     behind: false,
     blocks,
     gaps: [],

@@ -28,19 +28,6 @@ def declare_coverage(rows: BookRows, account_uid: UUID, start: date, end: date, 
     return Change(KIND, summary, BookContent([], [], {}, add), Closures(entries=entry_ids, blocks=close))
 
 
-def confirm_assumed(rows: BookRows, account_uid: UUID) -> Change:
-    """Mark the account's assumed blocks as confirmed: same ranges and vintage, entries untouched."""
-    account = _account(rows, account_uid)
-    assumed = [(i, b) for i, b in rows.blocks if b.account_uid == account_uid and b.assumed]
-    if not assumed:
-        raise EditInvalid([(("body",), "Nothing to save.")])
-    add = [BlockRecord(b.account_uid, b.start, b.end, False, origin=b.origin) for _, b in assumed]
-    return Change(
-        KIND, f"Confirmed coverage for {account.account_id}", BookContent([], [], {}, add),
-        Closures(blocks=[i for i, _ in assumed]),
-    )
-
-
 def remove_coverage(rows: BookRows, account_uid: UUID, start: date, confirm: bool) -> Change:
     """Remove the account's block starting on `start` and every later block, with their entries.
 

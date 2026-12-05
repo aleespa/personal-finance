@@ -123,19 +123,6 @@ export class ManageAccountsPage {
       });
   }
 
-  protected confirmCoverage(account: AccountListItem): void {
-    this.confirm(
-      `Mark ${account.account_id}'s assumed coverage as confirmed?`,
-      'Its covered dates and entries stay as they are.',
-      'Confirm coverage',
-      () =>
-        this.write(
-          this.api.confirmCoverage(this.bookId, account.uid, this.base),
-          'Could not confirm coverage.',
-        ),
-    );
-  }
-
   protected add(): void {
     this.openForm({ bookId: this.bookId, base: this.base });
   }

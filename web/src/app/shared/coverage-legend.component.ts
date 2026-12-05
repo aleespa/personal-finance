@@ -8,14 +8,12 @@ import { formatDmy } from './format';
 interface LegendItem {
   label: string;
   color: string;
-  /** Hatched swatch, like assumed blocks in the chart. */
-  hatched?: boolean;
 }
 
 /**
  * Legend for the coverage charts: one swatch per update date (newest first,
  * coloured by its rank among the dates shown, as the chart does), then gaps,
- * accounts that are behind and assumed blocks when there are any.
+ * and accounts that are behind when there are any.
  */
 @Component({
   selector: 'app-coverage-legend',
@@ -23,7 +21,7 @@ interface LegendItem {
     <ul class="legend" aria-label="Coverage legend">
       @for (item of items(); track item.label) {
         <li class="legend-item">
-          <span class="swatch" [class.hatched]="item.hatched" [style.background-color]="item.color" aria-hidden="true"></span>
+          <span class="swatch" [style.background-color]="item.color" aria-hidden="true"></span>
           {{ item.label }}
         </li>
       }
@@ -36,9 +34,6 @@ interface LegendItem {
     }
     .legend-item { display: inline-flex; align-items: center; gap: 6px; }
     .swatch { width: 14px; height: 14px; border-radius: 2px; flex: none; }
-    .swatch.hatched {
-      background-image: repeating-linear-gradient(45deg, var(--mat-sys-surface) 0 2px, transparent 2px 5px);
-    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -66,9 +61,6 @@ export class CoverageLegendComponent {
     }
     if (accounts.some((a) => a.behind)) {
       items.push({ label: 'Behind', color: status.behind });
-    }
-    if (blocks.some((b) => b.assumed)) {
-      items.push({ label: 'Assumed (from entries)', color: sequentialColor(1, mode), hatched: true });
     }
     return items;
   });

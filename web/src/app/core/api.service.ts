@@ -154,13 +154,6 @@ export class ApiService {
     });
   }
 
-  /** Marks an account's assumed coverage as confirmed; dates and entries stay as they are. */
-  confirmCoverage(id: string, uid: string, base: number | null): Observable<UpdateInfo> {
-    return this.http.post<UpdateInfo>(`/api/books/${id}/accounts/${uid}/coverage/confirm`, {
-      base_update: base,
-    });
-  }
-
   /**
    * Removes an account's coverage block starting on `start` (YYYY-MM-DD), every later block and
    * their entries. Without `confirm` the server answers 409 with what would be removed.

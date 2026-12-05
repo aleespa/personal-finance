@@ -1,26 +1,19 @@
-import io
-import json
 import unittest
-import zipfile
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import date
 from uuid import uuid4
 
 import pandas as pd
-import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
-from personal_finance.books.backup import BackupData, read_backup, write_backup
-from personal_finance.books.banks import HOLDINGS_COLOR, banks_from_accounts, finalize_banks
+from personal_finance.books.banks import HOLDINGS_COLOR, finalize_banks
 from personal_finance.books.content import AccountRecord, BankRecord, BookContent
 from personal_finance.books.editing import Change
 from personal_finance.books.repository import BookRepository, BookRows, Closures
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.schemas import WorkbookValidationError
-from personal_finance.db import tables
-from personal_finance.db.migrate import _config, revision_history, upgrade
 from personal_finance.figures.colors import CATEGORICAL
 from tests.book_fixtures import simple_sheets
 from tests.db_support import reset_database, test_database_url
@@ -136,123 +129,6 @@ class SeedBanksTests(unittest.TestCase):
         with self.assertRaises(WorkbookValidationError) as caught:
             content_from_workbook(self.sheets(["Northbank", "holdings"]))
         self.assertEqual(str(caught.exception), "Sheet 'Accounts' uses a reserved bank name in Excel row(s) 3.")
-
-
-class MigrationTests(unittest.TestCase):
-    def test_downgrade_uses_the_bank_name_of_each_account_row(self):
-        from alembic import command
-        url = test_database_url()
-        engine = reset_database()
-        self.addCleanup(engine.dispose)
-        book, account, bank = uuid4(), uuid4(), uuid4()
-        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        with engine.begin() as conn:
-            conn.execute(sa.text("INSERT INTO books (id, name, created_at) VALUES (:id, 'Old', :now)"),
-                         {"id": book, "now": now})
-            # The bank was renamed at update 2; the account row was re-added at update 3.
-            for name, vf, vt in [("Old Name", 1, 2), ("New Name", 2, None)]:
-                conn.execute(sa.text(
-                    "INSERT INTO banks (book_id, bank_uid, name, color, holdings, valid_from, valid_to) "
-                    "VALUES (:b, :u, :n, '#2a78d6', false, :vf, :vt)"),
-                    {"b": book, "u": bank, "n": name, "vf": vf, "vt": vt})
-            for vf, vt in [(1, 3), (3, None)]:
-                conn.execute(sa.text(
-                    "INSERT INTO accounts (book_id, account_uid, account_id, bank_uid, type, currency, status, "
-                    "position, valid_from, valid_to) VALUES (:b, :u, 'Current', :bank, 'Current', 'GBP', "
-                    "'Active', 0, :vf, :vt)"), {"b": book, "u": account, "bank": bank, "vf": vf, "vt": vt})
-        cfg = _config()
-        cfg.attributes["url"] = url  # env.py would otherwise use DATABASE_URL, the real database
-        self.assertTrue(url.endswith("_test"))
-        command.downgrade(cfg, "0003")
-        with engine.connect() as conn:
-            rows = conn.execute(sa.text(
-                "SELECT valid_from, bank FROM accounts WHERE book_id = :b ORDER BY valid_from"), {"b": book}).all()
-        self.assertEqual([tuple(r) for r in rows], [(1, "Old Name"), (3, "New Name")])
-
-    def test_migration_0004(self):
-        url = test_database_url()
-        engine = reset_database(upgrade_to="0003")
-        self.addCleanup(engine.dispose)
-        book = uuid4()
-        north, west, cash = uuid4(), uuid4(), uuid4()
-        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        with engine.begin() as conn:
-            conn.execute(sa.text("INSERT INTO books (id, name, created_at) VALUES (:id, 'Old', :now)"),
-                         {"id": book, "now": now})
-            for seq in (1, 2, 3, 4):
-                conn.execute(sa.text(
-                    "INSERT INTO updates (book_id, seq, kind, summary, created_at, as_of, undone_at) "
-                    "VALUES (:b, :s, 'edit', 's', :now, :d, :u)"),
-                    {"b": book, "s": seq, "now": now, "d": date(2026, 1, seq), "u": now if seq == 3 else None})
-            for uid, name, bank, pos, vf, vt in [
-                (north, "Current", "Northbank", 0, 1, None),
-                (west, "Card", "Westgate Bank", 1, 2, 4),
-                (cash, "Cash", None, 2, 1, None),
-            ]:
-                conn.execute(sa.text(
-                    "INSERT INTO accounts (book_id, account_uid, account_id, bank, type, currency, status, "
-                    "position, valid_from, valid_to) VALUES (:b, :u, :n, :bank, 'Current', 'GBP', 'Active', "
-                    ":p, :vf, :vt)"), {"b": book, "u": uid, "n": name, "bank": bank, "p": pos, "vf": vf, "vt": vt})
-                conn.execute(sa.text(
-                    "INSERT INTO entries (book_id, account_uid, date, balance, valid_from) "
-                    "VALUES (:b, :u, :d, 10, :vf)"), {"b": book, "u": uid, "d": datetime(2026, 1, 1), "vf": vf})
-        upgrade(url, "head")
-
-        with engine.connect() as conn:
-            columns = {c["name"] for c in sa.inspect(conn).get_columns("accounts")}
-            banks = conn.execute(sa.text(
-                "SELECT name, color, holdings, valid_from, valid_to FROM banks WHERE book_id = :b ORDER BY id"),
-                {"b": book}).all()
-        self.assertNotIn("bank", columns)
-        self.assertIn("bank_uid", columns)
-        self.assertEqual([tuple(b) for b in banks], [
-            ("Northbank", CATEGORICAL[0], False, 1, None),
-            ("Westgate Bank", CATEGORICAL[1], False, 2, 4),
-            ("Holdings", HOLDINGS_COLOR, True, 1, None),
-        ])
-        repo = BookRepository(engine)
-        sheets = content_to_sheets(repo.load_content(book, 2))
-        self.assertEqual(sheets["Accounts"]["Bank"].tolist(), ["Northbank", "Westgate Bank", None])
-        self.assertEqual(content_to_sheets(repo.load_content(book, 4))["Accounts"]["Bank"].tolist(),
-                         ["Northbank", None])
-
-
-class OldBackupTests(unittest.TestCase):
-    def test_backup_0003_restores(self):
-        uid = uuid4()
-        tables_0003 = {
-            "updates": [{"id": 1, "seq": 1, "kind": "seed", "summary": "s",
-                         "created_at": datetime(2026, 1, 1, tzinfo=timezone.utc), "as_of": date(2026, 1, 1),
-                         "undone_at": None, "file_name": None, "importer_row": None}],
-            "accounts": [{"id": 1, "account_uid": uid, "account_id": "Current", "bank": "Northbank",
-                          "account_number": None, "type": "Current", "currency": "GBP", "status": "Active",
-                          "closed_date": None, "position": 0, "valid_from": 1, "valid_to": None}],
-            "entries": [], "tickers": [], "blocks": [], "importers": [], "banks": [],
-        }
-        data = BackupData({"id": uuid4(), "name": "Old", "created_at": datetime(2026, 1, 1, tzinfo=timezone.utc)},
-                          tables_0003, {})
-        blob = write_backup(data, datetime(2026, 1, 2, tzinfo=timezone.utc), "0003")
-        source = zipfile.ZipFile(io.BytesIO(blob))
-        out = io.BytesIO()
-        with zipfile.ZipFile(out, "w") as target:
-            for name in source.namelist():
-                if name == "manifest.json":
-                    manifest = json.loads(source.read(name))
-                    del manifest["files"]["banks.json"]
-                    target.writestr(name, json.dumps(manifest))
-                elif name != "banks.json":
-                    target.writestr(name, source.read(name))
-        read = read_backup(out.getvalue(), revision_history())
-        expected, _ = banks_from_accounts([dict(r) for r in tables_0003["accounts"]], [1])
-        self.assertEqual([(b["name"], b["color"], b["holdings"], b["valid_from"]) for b in read.tables["banks"]],
-                         [(b["name"], b["color"], b["holdings"], b["valid_from"]) for b in expected])
-        self.assertEqual(read.tables["accounts"][0]["bank_uid"],
-                         next(b["bank_uid"] for b in read.tables["banks"] if b["name"] == "Northbank"))
-        engine = reset_database()
-        self.addCleanup(engine.dispose)
-        restored = BookRepository(engine).restore(read)
-        content = BookRepository(engine).load_content(restored.id, 1)
-        self.assertEqual([b.name for b in content.banks], ["Northbank", "Holdings"])
 
 
 ACC = {"account_id": "Harbor Saver", "account_number": None, "type": "Savings", "currency": "GBP",

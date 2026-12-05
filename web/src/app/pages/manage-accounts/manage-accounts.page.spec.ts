@@ -31,7 +31,6 @@ function item(over: Partial<AccountListItem>): AccountListItem {
     covered_through: '2025-03-01',
     gaps: 0,
     gap_days: 0,
-    assumed: false,
     ...over,
   };
 }
@@ -47,7 +46,6 @@ const LIST: AccountsList = {
       entries: 2,
       gaps: 2,
       gap_days: 40,
-      assumed: true,
     }),
     item({
       uid: 'u3',
@@ -254,7 +252,6 @@ describe('ManageAccountsPage', () => {
     const expected: Record<string, string> = {
       entries: 'Edit entries',
       declare: 'Declare coverage',
-      'confirm-coverage': 'Confirm coverage',
       edit: 'Edit account',
       more: 'More actions',
     };
@@ -354,30 +351,6 @@ describe('ManageAccountsPage', () => {
     const second = await vi.waitFor(() => http.expectOne('/api/books/a/accounts/u1/coverage'));
     expect(second.request.body.confirm).toBe(true);
     second.flush({ seq: 5 });
-    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
-    http.expectOne('/api/books/a/accounts').flush(LIST);
-  });
-
-  it('confirms assumed coverage only for accounts that have it, then reloads', async () => {
-    const fixture = await setup();
-    const rows = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('tr.account-row'),
-    );
-    expect(rows.map((r) => r.querySelector('button.confirm-coverage') !== null)).toEqual([
-      false,
-      true,
-      false,
-    ]);
-    (rows[1].querySelector('button.confirm-coverage') as HTMLButtonElement).click();
-    await settle(fixture);
-    expect(overlay().textContent).toContain("Mark Bank B's assumed coverage as confirmed?");
-    (overlay().querySelector('button.confirm') as HTMLButtonElement).click();
-    const request = await vi.waitFor(() =>
-      http.expectOne('/api/books/a/accounts/u2/coverage/confirm'),
-    );
-    expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ base_update: 4 });
-    request.flush({ seq: 5 });
     await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
     http.expectOne('/api/books/a/accounts').flush(LIST);
   });

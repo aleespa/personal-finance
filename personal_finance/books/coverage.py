@@ -73,9 +73,9 @@ def place_block(
         close.append(row_id)
         # Remainders keep the coverage's first update, so their vintage doesn't change.
         if b.start < start:
-            add.append(BlockRecord(account_uid, b.start, start - _DAY, b.assumed, origin=b.origin))
+            add.append(BlockRecord(account_uid, b.start, start - _DAY, origin=b.origin))
         if b.end > end:
-            add.append(BlockRecord(account_uid, end + _DAY, b.end, b.assumed, origin=b.origin))
+            add.append(BlockRecord(account_uid, end + _DAY, b.end, origin=b.origin))
     return add, close
 
 

@@ -21,6 +21,7 @@ from personal_finance.db.migrate import head_revision, revision_history
 NOW = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
 NOT_BACKUP = "This file is not a Book backup."
 NEWER = "This backup was made by a newer version of the app."
+OLDER = "This backup was made by an older version of the app and can't be restored."
 
 
 def sample() -> BackupData:
@@ -62,7 +63,7 @@ def sample() -> BackupData:
             ],
             "blocks": [
                 {"id": 60, "account_uid": account, "start_date": date(2026, 3, 1), "end_date": date(2026, 3, 2),
-                 "assumed": True, "origin_update": 1, "valid_from": 1, "valid_to": None},
+                 "origin_update": 1, "valid_from": 1, "valid_to": None},
             ],
             "importers": [
                 {"id": 30, "importer_uid": importer, "name": "Card", "source": "def parse(file):\n    pass\n",
@@ -133,7 +134,7 @@ class BackupFormatTests(unittest.TestCase):
         self.assertEqual(set(archive.namelist()), expected)
         manifest = json.loads(archive.read("manifest.json"))
         self.assertEqual(manifest["format"], "personal-finance-book-backup")
-        self.assertEqual(manifest["format_version"], 1)
+        self.assertEqual(manifest["format_version"], 2)
         self.assertEqual(manifest["schema_revision"], "0003")
         self.assertEqual(manifest["exported_at"], NOW.isoformat())
         self.assertEqual(manifest["book"]["id"], str(data.book["id"]))
@@ -159,7 +160,11 @@ class BackupFormatTests(unittest.TestCase):
         self.assertInvalid(rewrite(self.blob(), manifest=lambda m: m.update(format="other")), NOT_BACKUP)
 
     def test_newer_format_version(self):
-        self.assertInvalid(rewrite(self.blob(), manifest=lambda m: m.update(format_version=2)), NEWER)
+        self.assertInvalid(rewrite(self.blob(), manifest=lambda m: m.update(format_version=3)), NEWER)
+
+    def test_older_format_version(self):
+        # Backups made before the schema was consolidated into one revision are format 1.
+        self.assertInvalid(rewrite(self.blob(), manifest=lambda m: m.update(format_version=1)), OLDER)
 
     def test_newer_schema_revision(self):
         self.assertInvalid(rewrite(self.blob(), manifest=lambda m: m.update(schema_revision="0099")), NEWER)
@@ -234,7 +239,7 @@ class BackupFormatTests(unittest.TestCase):
     def test_backed_up_columns_are_pinned_to_head(self):
         # A new migration fails this test: check whether it changes a backed-up table, add an
         # UPGRADES step in backup.py if it does, then update the revision and columns here.
-        self.assertEqual(revision_history(), ["0001", "0002", "0003", "0004"])
+        self.assertEqual(revision_history(), ["0001"])
         self.assertEqual({t: sorted(columns(t)) for t in TABLES}, {
             "updates": ["as_of", "created_at", "file_name", "id", "importer_row", "kind", "seq", "summary",
                         "undone_at"],
@@ -245,14 +250,14 @@ class BackupFormatTests(unittest.TestCase):
                         "trade_amount", "trade_isin", "trade_name", "trade_price", "trade_shares", "trade_type",
                         "transaction_number", "valid_from", "valid_to"],
             "tickers": ["id", "isin", "valid_from", "valid_to", "yf_name"],
-            "blocks": ["account_uid", "assumed", "end_date", "id", "origin_update", "start_date", "valid_from",
+            "blocks": ["account_uid", "end_date", "id", "origin_update", "start_date", "valid_from",
                        "valid_to"],
             "importers": ["account_uid", "id", "importer_uid", "name", "routes", "source", "valid_from",
                           "valid_to"],
         })
 
     def test_head_revision(self):
-        self.assertEqual(head_revision(), "0004")
+        self.assertEqual(head_revision(), "0001")
 
 
 if __name__ == "__main__":

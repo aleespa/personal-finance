@@ -89,7 +89,6 @@ blocks = sa.Table(
     sa.Column("account_uid", UUID(as_uuid=True), nullable=False),
     sa.Column("start_date", sa.Date, nullable=False),
     sa.Column("end_date", sa.Date, nullable=False),
-    sa.Column("assumed", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("origin_update", sa.Integer, nullable=False),  # seq of the update that first added it
     sa.Column("valid_from", sa.Integer, nullable=False),
     sa.Column("valid_to", sa.Integer, nullable=True),

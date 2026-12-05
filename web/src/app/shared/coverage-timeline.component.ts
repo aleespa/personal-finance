@@ -41,7 +41,6 @@ interface BlockView {
   x: number;
   width: number;
   fill: string;
-  assumed: boolean;
   label: string;
   tooltip: string;
 }
@@ -65,14 +64,13 @@ const ROW_HEIGHT = 40;
 const BAR_HEIGHT = 24;
 const AXIS_HEIGHT = 28;
 const FALLBACK_WIDTH = 800;
-let nextId = 0;
 
 const key = (accountUid: string, start: string) => `${accountUid}|${start}`;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * Coverage timeline: one row per account, time across, blocks coloured by vintage (assumed ones
- * hatched), gaps and the stretch not yet covered marked. When `selectable`, blocks can be
+ * Coverage timeline: one row per account, time across, blocks coloured by vintage, gaps and the
+ * stretch not yet covered marked. When `selectable`, blocks can be
  * selected by click or keyboard; the selected (or hovered) block and the account's later blocks,
  * which a removal would take with it, are outlined and everything else dims.
  */
@@ -86,17 +84,6 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
     </div>
     <div class="plot" #plot>
       <svg [attr.width]="width()" [attr.height]="height()" (click)="clear()" role="presentation">
-        <defs>
-          <pattern
-            [attr.id]="hatchId"
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <line x1="0" y1="0" x2="0" y2="6" class="hatch-line" />
-          </pattern>
-        </defs>
         @for (tick of ticks(); track tick.ms) {
           <line
             class="grid"
@@ -137,7 +124,6 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
           @for (block of row.blocks; track block.key) {
             <rect
               class="block"
-              [class.assumed]="block.assumed"
               [class.selected]="selectedKey() === block.key"
               [class.in-cascade]="cascadeKeys().has(block.key)"
               [class.dimmed]="active() !== null && !cascadeKeys().has(block.key)"
@@ -160,17 +146,6 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
               (focus)="point(block, row)"
               (blur)="unpoint()"
             />
-            @if (block.assumed) {
-              <rect
-                class="hatch"
-                [class.dimmed]="active() !== null && !cascadeKeys().has(block.key)"
-                [attr.x]="block.x"
-                [attr.y]="row.y"
-                [attr.width]="block.width"
-                [attr.height]="barHeight"
-                [attr.fill]="'url(#' + hatchId + ')'"
-              />
-            }
           }
         }
       </svg>
@@ -219,10 +194,6 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
       fill: var(--mat-sys-on-surface-variant);
       font: var(--mat-sys-body-small);
     }
-    .hatch-line {
-      stroke: var(--mat-sys-surface);
-      stroke-width: 2;
-    }
     rect.block {
       stroke: var(--mat-sys-surface);
       stroke-width: 1;
@@ -244,9 +215,6 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
     rect.block:focus-visible {
       stroke: var(--mat-sys-primary);
       stroke-width: 3;
-    }
-    rect.hatch {
-      pointer-events: none;
     }
     .dimmed {
       opacity: 0.35;
@@ -280,7 +248,6 @@ export class CoverageTimelineComponent {
   protected readonly rowHeight = ROW_HEIGHT;
   protected readonly barHeight = BAR_HEIGHT;
   protected readonly axisHeight = AXIS_HEIGHT;
-  protected readonly hatchId = `coverage-hatch-${nextId++}`;
 
   protected readonly width = signal(FALLBACK_WIDTH);
   private readonly hovered = signal<CoverageSelection | null>(null);
@@ -425,7 +392,7 @@ export class CoverageTimelineComponent {
     scale: TimeScale,
     fill: string,
   ): BlockView {
-    const origin = b.assumed ? 'assumed' : b.vintage ? `added ${formatDmy(b.vintage)}` : 'added';
+    const origin = b.vintage ? `added ${formatDmy(b.vintage)}` : 'added';
     const dates = `${formatDmy(b.start)} to ${formatDmy(b.end)}`;
     return {
       key: key(account.uid, b.start),
@@ -433,7 +400,6 @@ export class CoverageTimelineComponent {
       start: b.start,
       ...spanX(scale, b.start, b.end),
       fill,
-      assumed: b.assumed,
       label: `${account.id}, ${dates}, ${origin}`,
       tooltip: `${dates} (${origin})`,
     };

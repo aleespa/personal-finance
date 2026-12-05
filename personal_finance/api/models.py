@@ -109,7 +109,6 @@ class AccountStats(BaseModel):
     covered_through: Optional[date]
     gaps: int
     gap_days: int
-    assumed: bool
     flag: Optional[Literal["gaps", "behind", "gaps_behind"]]
     trend: list[float]  # weekly balances over the last year
 
@@ -134,7 +133,6 @@ class CoverageBlock(BaseModel):
     end: date
     update: Optional[int]
     vintage: Optional[date]
-    assumed: bool
 
 
 class CoverageGap(BaseModel):
@@ -148,7 +146,6 @@ class AccountCoverage(BaseModel):
     uid: UUID
     covered_from: Optional[date]
     covered_through: Optional[date]
-    assumed: bool
     behind: bool  # active and covered only up to before the version's date
     blocks: list[CoverageBlock]
     gaps: list[CoverageGap]

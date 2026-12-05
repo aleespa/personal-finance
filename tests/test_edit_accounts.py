@@ -232,31 +232,6 @@ class TestCoverageEdits(unittest.TestCase):
             " Declaring 25/01/2025 to 26/01/2025 replaces that coverage.",
         )
 
-    def test_confirm_assumed_keeps_ranges_and_origin(self):
-        from personal_finance.books.content import BlockRecord
-        from personal_finance.books.edit_coverage import confirm_assumed
-        blocks = [
-            BlockRecord(self.uid_a, date(2025, 1, 1), date(2025, 1, 31), True, 1, date(2026, 1, 2), 1),
-            BlockRecord(self.uid_a, date(2025, 2, 1), date(2025, 3, 1), False, 2, date(2026, 2, 1), 2),
-            BlockRecord(uuid4(), date(2025, 1, 1), date(2025, 3, 1), True, 1, date(2026, 1, 2), 1),
-        ]
-        rows = rows_of(replace(self.content, blocks=blocks))
-        change = confirm_assumed(rows, self.uid_a)
-        self.assertEqual((change.kind, change.summary), ("coverage", "Confirmed coverage for Bank A"))
-        self.assertEqual(change.close.blocks, [1])
-        self.assertEqual(change.close.entries, [])
-        self.assertEqual(change.add.entries, [])
-        self.assertEqual(
-            [(b.start, b.end, b.assumed, b.origin) for b in change.add.blocks],
-            [(date(2025, 1, 1), date(2025, 1, 31), False, 1)],
-        )
-        confirmed = rows_of(preview(rows, change))
-        with self.assertRaises(EditInvalid) as ctx:
-            confirm_assumed(confirmed, self.uid_a)
-        self.assertEqual(ctx.exception.problems, [(("body",), "Nothing to save.")])
-        with self.assertRaises(EditInvalid):
-            confirm_assumed(rows, uuid4())
-
     def test_declare_coverage_for_a_gap_needs_no_confirmation(self):
         from personal_finance.books.edit_coverage import declare_coverage
         change = declare_coverage(self.rows, self.uid_a, date(2025, 4, 1), date(2025, 4, 30), False)

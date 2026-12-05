@@ -46,7 +46,6 @@ class BlockRecord:
     account_uid: UUID
     start: date
     end: date
-    assumed: bool = False
     update: int | None = None  # seq of the update that first added this coverage; filled only when read
     vintage: date | None = None  # as_of of that update; filled only when read
     origin: int | None = None  # seq of the update that first added this coverage; None = the applying update

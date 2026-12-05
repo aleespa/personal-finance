@@ -114,10 +114,6 @@ import { formatDmy } from '../../shared/format';
                 }
               </td>
             </ng-container>
-            <ng-container matColumnDef="assumed">
-              <th mat-header-cell *matHeaderCellDef>Assumed</th>
-              <td mat-cell *matCellDef="let a">{{ a.assumed ? 'Yes' : 'No' }}</td>
-            </ng-container>
             <tr mat-header-row *matHeaderRowDef="columns"></tr>
             <tr mat-row *matRowDef="let a; columns: columns"></tr>
           </table>
@@ -194,7 +190,7 @@ export class CoveragePage {
   private readonly router = inject(Router);
 
   protected readonly table = httpResource<CoverageTable>(() => this.book.url('coverage'));
-  protected readonly columns = ['id', 'from', 'to', 'gaps', 'assumed'];
+  protected readonly columns = ['id', 'from', 'to', 'gaps'];
   protected readonly error = computed(() => errorMessage(this.table.error()));
   protected readonly selected = signal<CoverageSelection | null>(null);
   protected readonly saving = signal(false);

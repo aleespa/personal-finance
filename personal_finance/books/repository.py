@@ -402,7 +402,7 @@ class BookRepository:
         blocks = [
             (r.id, BlockRecord(
                 account_uid=r.account_uid, start=r.start_date, end=r.end_date,
-                assumed=r.assumed, update=r.origin_update, vintage=r.as_of, origin=r.origin_update,
+                update=r.origin_update, vintage=r.as_of, origin=r.origin_update,
             ))
             for r in block_rows
         ]
@@ -494,7 +494,7 @@ class BookRepository:
             conn.execute(sa.insert(tables.blocks), [
                 {
                     "book_id": book_id, "account_uid": b.account_uid, "start_date": b.start,
-                    "end_date": b.end, "assumed": b.assumed, "valid_from": seq,
+                    "end_date": b.end, "valid_from": seq,
                     "origin_update": seq if b.origin is None else b.origin,
                 }
                 for b in content.blocks

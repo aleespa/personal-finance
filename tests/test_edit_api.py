@@ -250,7 +250,7 @@ class EditApiTests(unittest.TestCase):
         got = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
         self.assertEqual(got["covered_through"], "2025-02-28")
         (b,) = got["blocks"]
-        self.assertEqual((b["start"], b["end"], b["assumed"], b["update"]), ("2025-01-31", "2025-02-28", False, 2))
+        self.assertEqual((b["start"], b["end"], b["update"]), ("2025-01-31", "2025-02-28", 2))
         self.assertIsNotNone(b["vintage"])
         entries = [entry("2025-01-31", 100.0), entry("2025-02-28", 130.0), entry("2025-03-10", 5.0)]
         entries[0]["id"], entries[1]["id"] = got["entries"][0]["id"], got["entries"][1]["id"]
@@ -277,38 +277,6 @@ class EditApiTests(unittest.TestCase):
         self.assertEqual(r.status_code, 201, r.text)
         listed = self.client.get(f"/api/books/{book}/accounts").json()["accounts"][0]
         self.assertEqual((listed["covered_through"], listed["gaps"], listed["gap_days"]), ("2025-04-05", 1, 31))
-
-    def test_confirm_assumed_coverage(self):
-        from datetime import date
-
-        from personal_finance.books.content import BlockRecord, BookContent
-        from personal_finance.books.repository import Closures
-        book, uid = self.book_with_entries()
-        listed = self.client.get(f"/api/books/{book}/accounts").json()["accounts"][0]
-        self.assertFalse(listed["assumed"])
-        url = f"/api/books/{book}/accounts/{uid}/coverage/confirm"
-        r = self.client.post(url, json={"base_update": 2})
-        self.assertEqual(r.status_code, 422, r.text)
-        # Turn the block into an assumed one, as the migration does for existing Books.
-        repo = self.app.state.books
-        from uuid import UUID
-        rows = repo.load_rows(UUID(book))
-        ((block_id, b),) = rows.blocks
-        assumed = BlockRecord(b.account_uid, b.start, b.end, True, origin=b.origin)
-        repo.apply_update(UUID(book), "edit", "assume", BookContent([], [], {}, [assumed]),
-                          Closures(blocks=[block_id]), as_of=date(2026, 3, 1))
-        self.app.state.versions.forget(UUID(book))
-        before = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
-        self.assertTrue(self.client.get(f"/api/books/{book}/accounts").json()["accounts"][0]["assumed"])
-        r = self.client.post(url, json={"base_update": 3})
-        self.assertEqual((r.status_code, r.json()["kind"], r.json()["summary"]),
-                         (201, "coverage", "Confirmed coverage for Harbor Saver"), r.text)
-        after = self.client.get(f"/api/books/{book}/accounts/{uid}/entries").json()
-        self.assertEqual([{**b, "assumed": True} for b in after["blocks"]], before["blocks"])
-        self.assertEqual(after["entries"], before["entries"])
-        self.assertFalse(self.client.get(f"/api/books/{book}/accounts").json()["accounts"][0]["assumed"])
-        r = self.client.post(url, json={"base_update": 3})
-        self.assertEqual((r.status_code, r.json()["detail"]), (409, STALE))
 
     def book_with_two_blocks(self):
         book, uid = self.book_with_entries()  # block 31/01 to 28/02/2025, update 2

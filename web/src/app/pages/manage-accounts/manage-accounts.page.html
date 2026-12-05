@@ -134,17 +134,6 @@
               >
                 <mat-icon>event_available</mat-icon>
               </button>
-              @if (account.assumed) {
-                <button
-                  matIconButton
-                  class="confirm-coverage"
-                  aria-label="Confirm coverage"
-                  matTooltip="Confirm coverage"
-                  (click)="confirmCoverage(account)"
-                >
-                  <mat-icon>verified</mat-icon>
-                </button>
-              }
               <button
                 matIconButton
                 class="edit"

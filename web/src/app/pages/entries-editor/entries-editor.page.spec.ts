@@ -60,7 +60,7 @@ const ENTRIES: AccountEntries = {
     },
   ],
   blocks: [
-    { start: '2025-01-01', end: '2025-03-01', assumed: false, update: 1, vintage: '2025-03-01' },
+    { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01' },
   ],
   covered_through: '2025-03-01',
   tickers: {},
@@ -95,7 +95,7 @@ const BROKER: AccountEntries = {
     },
   ],
   blocks: [
-    { start: '2025-01-01', end: '2025-03-01', assumed: false, update: 1, vintage: '2025-03-01' },
+    { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01' },
   ],
   covered_through: '2025-03-01',
   tickers: { XX0000000001: 'ONE.L' },
@@ -201,9 +201,9 @@ describe('EntriesEditorPage', () => {
     const gappy = await setup2({
       ...ENTRIES,
       blocks: [
-        { start: '2025-01-01', end: '2025-01-31', assumed: false, update: 1, vintage: null },
-        { start: '2025-02-01', end: '2025-02-10', assumed: false, update: 2, vintage: null },
-        { start: '2025-03-01', end: '2025-03-05', assumed: true, update: null, vintage: null },
+        { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: null },
+        { start: '2025-02-01', end: '2025-02-10', update: 2, vintage: null },
+        { start: '2025-03-01', end: '2025-03-05', update: null, vintage: null },
       ],
       covered_through: '2025-03-05',
     });

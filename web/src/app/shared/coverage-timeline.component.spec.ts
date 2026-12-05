@@ -11,12 +11,11 @@ const ACCOUNTS: AccountCoverage[] = [
     uid: 'u1',
     covered_from: '2025-01-01',
     covered_through: '2025-03-31',
-    assumed: false,
     behind: false,
     blocks: [
-      { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01', assumed: false },
-      { start: '2025-02-10', end: '2025-02-28', update: 2, vintage: '2025-03-01', assumed: false },
-      { start: '2025-03-01', end: '2025-03-31', update: 3, vintage: '2025-04-01', assumed: true },
+      { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01' },
+      { start: '2025-02-10', end: '2025-02-28', update: 2, vintage: '2025-03-01' },
+      { start: '2025-03-01', end: '2025-03-31', update: 3, vintage: '2025-04-01' },
     ],
     gaps: [{ start: '2025-02-01', end: '2025-02-09', days: 9 }],
   },
@@ -25,10 +24,9 @@ const ACCOUNTS: AccountCoverage[] = [
     uid: 'u2',
     covered_from: '2025-01-01',
     covered_through: '2025-01-31',
-    assumed: false,
     behind: true,
     blocks: [
-      { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01', assumed: false },
+      { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01' },
     ],
     gaps: [],
   },
@@ -61,7 +59,6 @@ describe('CoverageTimelineComponent', () => {
     expect(blocks().length).toBe(4);
     expect(el.querySelectorAll('rect.gap').length).toBe(1);
     expect(el.querySelectorAll('rect.behind').length).toBe(1);
-    expect(bankA()[2].classList.contains('assumed')).toBe(true);
   });
 
   it('colours blocks by vintage rank', () => {
@@ -131,7 +128,9 @@ describe('CoverageTimelineComponent', () => {
     expect(bankA()[0].getAttribute('aria-label')).toBe(
       'Bank A, 01/01/2025 to 31/01/2025, added 01/02/2025',
     );
-    expect(bankA()[2].getAttribute('aria-label')).toBe('Bank A, 01/03/2025 to 31/03/2025, assumed');
+    expect(bankA()[2].getAttribute('aria-label')).toBe(
+      'Bank A, 01/03/2025 to 31/03/2025, added 01/04/2025',
+    );
   });
 
   it('is not interactive when not selectable', () => {
@@ -149,8 +148,8 @@ describe('CoverageTimelineComponent', () => {
       {
         ...ACCOUNTS[1],
         blocks: [
-          { start: '2015-01-01', end: '2015-01-01', update: 1, vintage: null, assumed: false },
-          { start: '2015-01-02', end: '2024-12-31', update: 1, vintage: null, assumed: false },
+          { start: '2015-01-01', end: '2015-01-01', update: 1, vintage: null },
+          { start: '2015-01-02', end: '2024-12-31', update: 1, vintage: null },
         ],
         behind: false,
       },

@@ -13,8 +13,8 @@ UID = UUID(int=1)
 OTHER = UUID(int=2)
 
 
-def blk(start, end, uid=UID, assumed=False):
-    return BlockRecord(uid, date.fromisoformat(start), date.fromisoformat(end), assumed)
+def blk(start, end, uid=UID):
+    return BlockRecord(uid, date.fromisoformat(start), date.fromisoformat(end))
 
 
 def rows_with_blocks(blocks):
@@ -52,24 +52,24 @@ class TestCoverage(unittest.TestCase):
 
     def test_place_block_trims_ends_and_swallows(self):
         rows = rows_with_blocks([
-            blk("2025-01-01", "2025-01-31", assumed=True),
+            blk("2025-01-01", "2025-01-31"),
             blk("2025-02-01", "2025-02-10"),
             blk("2025-03-01", "2025-03-31"),
         ])
         add, close = place_block(rows, UID, date(2025, 1, 20), date(2025, 3, 10))
         self.assertEqual(sorted(close), [1, 2, 3])
-        self.assertEqual(sorted((b.start, b.end, b.assumed) for b in add), [
-            (date(2025, 1, 1), date(2025, 1, 19), True),
-            (date(2025, 1, 20), date(2025, 3, 10), False),
-            (date(2025, 3, 11), date(2025, 3, 31), False)])
+        self.assertEqual(sorted((b.start, b.end) for b in add), [
+            (date(2025, 1, 1), date(2025, 1, 19)),
+            (date(2025, 1, 20), date(2025, 3, 10)),
+            (date(2025, 3, 11), date(2025, 3, 31))])
         with self.assertRaises(ValueError):
             place_block(rows, UID, date(2025, 2, 1), date(2025, 1, 1))
 
     def test_place_block_remainders_keep_origin(self):
-        read = BlockRecord(UID, date(2025, 1, 1), date(2025, 12, 31), True, 3, date(2026, 1, 2), 3)
+        read = BlockRecord(UID, date(2025, 1, 1), date(2025, 12, 31), 3, date(2026, 1, 2), 3)
         add, _ = place_block(rows_with_blocks([read]), UID, date(2025, 6, 1), date(2025, 6, 30))
-        self.assertEqual(sorted((b.start, b.origin, b.assumed) for b in add), [
-            (date(2025, 1, 1), 3, True), (date(2025, 6, 1), None, False), (date(2025, 7, 1), 3, True)])
+        self.assertEqual(sorted((b.start, b.origin) for b in add), [
+            (date(2025, 1, 1), 3), (date(2025, 6, 1), None), (date(2025, 7, 1), 3)])
 
     def test_place_block_other_accounts_untouched(self):
         rows = rows_with_blocks([blk("2025-01-01", "2025-12-31", OTHER)])

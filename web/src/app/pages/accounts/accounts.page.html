@@ -68,8 +68,6 @@
         }
         @if (a.flag) {
           <span class="delta stale"><mat-icon>warning</mat-icon>{{ flagText[a.flag] }}</span>
-        } @else if (a.assumed) {
-          <span class="detail-text">assumed from entries</span>
         }
       </mat-card>
 

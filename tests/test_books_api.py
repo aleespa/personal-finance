@@ -51,7 +51,7 @@ class CoverageApiTests(unittest.TestCase):
         self.assertEqual((bank["covered_from"], bank["covered_through"]), ("2025-01-01", "2025-03-20"))
         self.assertEqual([(b["start"], b["end"]) for b in bank["blocks"]],
                          [("2025-01-01", "2025-03-01"), ("2025-03-11", "2025-03-20")])
-        self.assertEqual(set(bank["blocks"][0]), {"start", "end", "update", "vintage", "assumed"})
+        self.assertEqual(set(bank["blocks"][0]), {"start", "end", "update", "vintage"})
         self.assertEqual(bank["blocks"][1]["update"], 2)
         self.assertEqual(bank["gaps"], [{"start": "2025-03-02", "end": "2025-03-10", "days": 9}])
         self.assertEqual(empty["uid"], str(self.empty_uid))

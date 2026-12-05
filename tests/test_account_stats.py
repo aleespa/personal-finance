@@ -45,8 +45,8 @@ def sheets():
 UID = uuid.uuid4()
 
 
-def blk(start, end, assumed=False):
-    return BlockRecord(UID, date.fromisoformat(start), date.fromisoformat(end), assumed)
+def blk(start, end):
+    return BlockRecord(UID, date.fromisoformat(start), date.fromisoformat(end))
 
 
 def coverage(**overrides):
@@ -103,18 +103,16 @@ class AccountStatsTests(unittest.TestCase):
         rows = stats(cov=coverage(
             Main=[blk("2025-01-01", "2025-03-31"), blk("2025-05-01", "2025-07-01")],  # gap only
             Card=[blk("2025-01-01", "2025-06-30")],  # behind only
-            Old=[blk("2025-01-01", "2025-03-01"), blk("2025-03-11", "2025-03-20", assumed=True)],
+            Old=[blk("2025-01-01", "2025-03-01"), blk("2025-03-11", "2025-03-20")],
         ))
         main = rows["Main"]
         self.assertEqual((main["gaps"], main["gap_days"], main["flag"]), (1, 30, "gaps"))
         self.assertEqual(main["covered_through"], date(2025, 7, 1))
-        self.assertFalse(main["assumed"])
         card = rows["Card"]
         self.assertEqual((card["gaps"], card["flag"], card["covered_through"]), (0, "behind", date(2025, 6, 30)))
         # Closed accounts are never flagged, but still report their facts.
         old = rows["Old"]
         self.assertEqual((old["gaps"], old["gap_days"], old["flag"]), (1, 9, None))
-        self.assertTrue(old["assumed"])
         both = stats(cov=coverage(Main=[
             blk("2025-01-01", "2025-02-01"), blk("2025-03-01", "2025-06-01")]))["Main"]
         self.assertEqual(both["flag"], "gaps_behind")

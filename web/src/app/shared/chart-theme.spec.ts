@@ -122,7 +122,7 @@ describe('themedData', () => {
       {
         type: 'bar',
         meta: 'sequential',
-        marker: { color: [0.5], cmin: 0, cmax: 1, colorscale: [[0, '#cde2fb'], [1, '#184f95']], pattern: { shape: '/' } },
+        marker: { color: [0.5], cmin: 0, cmax: 1, colorscale: [[0, '#cde2fb'], [1, '#184f95']] },
       },
     ];
     type M = { marker: Record<string, unknown> };
@@ -136,17 +136,9 @@ describe('themedData', () => {
       expect(dark.marker['colorscale']).toEqual([[0, '#184f95'], [1, '#86b6ef']]);
     });
 
-    it('draws assumed patterns in the surface colour', () => {
-      const [light] = themedData(bars, 'light') as unknown as M[];
-      const [dark] = themedData(bars, 'dark') as unknown as M[];
-      expect((light.marker['pattern'] as Record<string, unknown>)['fgcolor']).toBe('#faf9fd');
-      expect((dark.marker['pattern'] as Record<string, unknown>)['fgcolor']).toBe('#121316');
-    });
-
-    it('does not add a pattern to solid blocks', () => {
+    it('keeps numeric colours on solid blocks', () => {
       const solid = [{ type: 'bar', meta: 'sequential', marker: { color: 0.2 } }];
       const [themed] = themedData(solid, 'light') as unknown as M[];
-      expect('pattern' in themed.marker).toBe(false);
       expect(themed.marker['color']).toBe(0.2);
     });
   });

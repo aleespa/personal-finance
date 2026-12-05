@@ -133,7 +133,6 @@ def _stats(
         "covered_through": through,
         "gaps": len(found),
         "gap_days": sum(g.days for g in found),
-        "assumed": any(b.assumed for b in blocks),
         "flag": flag,
         # Weekly balances over the last year, for the sparkline.
         "trend": [round(float(v), 2) for v in year.resample("W").last()],

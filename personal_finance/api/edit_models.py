@@ -67,7 +67,6 @@ class AccountListItem(AccountOut):
     covered_through: Optional[date] = None
     gaps: int = 0
     gap_days: int = 0
-    assumed: bool = False  # some of its coverage is assumed (made by the migration) and can be confirmed
 
 
 class AccountsOut(BaseModel):
@@ -148,13 +147,8 @@ class EntriesBody(BaseModel):
 class BlockOut(BaseModel):
     start: date
     end: date
-    assumed: bool
     update: Optional[int]
     vintage: Optional[date]
-
-
-class ConfirmCoverageBody(BaseModel):
-    base_update: Optional[int]
 
 
 class RemoveCoverageBody(BaseModel):
