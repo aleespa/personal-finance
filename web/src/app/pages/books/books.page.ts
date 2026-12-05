@@ -58,6 +58,7 @@ export class BooksPage {
   );
   protected readonly renaming = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly restoring = signal(false);
 
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
 
@@ -92,6 +93,34 @@ export class BooksPage {
           error: (error: unknown) => this.error.set(errorMessage(error) ?? 'Could not create.'),
         });
       });
+  }
+
+  protected backupUrl(book: BookInfo): string {
+    return `/api/books/${book.id}/backup`;
+  }
+
+  protected restore(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    if (!file) {
+      return;
+    }
+    this.restoring.set(true);
+    this.error.set(null);
+    const done = () => {
+      // Reset so picking the same file again still fires `change`.
+      input.value = '';
+      this.restoring.set(false);
+    };
+    this.api.restoreBook(file).subscribe({
+      next: (book) => {
+        done();
+        void this.router.navigateByUrl(this.link(book));
+      },
+      error: (error: unknown) => {
+        done();
+        this.error.set(errorMessage(error) ?? 'Could not restore.');
+      },
+    });
   }
 
   protected link(book: BookInfo): string {

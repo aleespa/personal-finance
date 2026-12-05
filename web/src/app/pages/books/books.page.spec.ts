@@ -184,4 +184,70 @@ describe('BooksPage', () => {
     fixture.detectChanges();
     expect(names()).toEqual(['Empty', 'Household']);
   });
+
+  describe('backups', () => {
+    function pick(fixture: { nativeElement: unknown }, name = 'household.pfbook.zip') {
+      const input = (fixture.nativeElement as HTMLElement).querySelector(
+        'input.restore-file',
+      ) as HTMLInputElement;
+      const file = new File(['zip'], name, { type: 'application/zip' });
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      return { input, file };
+    }
+
+    it('links each Book to its backup', async () => {
+      const fixture = await setup();
+      const links = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('tr.book-row a.backup'),
+      ) as HTMLAnchorElement[];
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
+        '/api/books/a/backup',
+        '/api/books/b/backup',
+      ]);
+      expect(links.every((a) => a.hasAttribute('download'))).toBe(true);
+      expect(links[0].getAttribute('aria-label')).toBe('Download backup');
+    });
+
+    it('restores a backup and opens the new Book', async () => {
+      const fixture = await setup();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const { file } = pick(fixture);
+      const request = http.expectOne('/api/books/restore');
+      expect(request.request.method).toBe('POST');
+      expect((request.request.body as FormData).get('file')).toBe(file);
+      request.flush({ id: 'c', name: 'Household', created_at: '', latest_update: 3, updates: 3 });
+      await fixture.whenStable();
+      expect(navigate).toHaveBeenCalledWith('/books/c/overview');
+    });
+
+    it('shows the reason a restore failed and allows picking the same file again', async () => {
+      const fixture = await setup();
+      const { input } = pick(fixture);
+      const button = (fixture.nativeElement as HTMLElement).querySelector(
+        'button.restore',
+      ) as HTMLButtonElement;
+      fixture.detectChanges();
+      expect(button.disabled).toBe(true);
+      http
+        .expectOne('/api/books/restore')
+        .flush(
+          { detail: 'This file is not a Book backup.' },
+          { status: 422, statusText: 'Unprocessable Entity' },
+        );
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('.error')?.textContent?.trim(),
+      ).toBe('This file is not a Book backup.');
+      expect(input.value).toBe('');
+      expect(button.disabled).toBe(false);
+    });
+
+    it('offers restore on the empty state', async () => {
+      const fixture = await setup([]);
+      const button = (fixture.nativeElement as HTMLElement).querySelector('.empty button.restore');
+      expect(button?.textContent).toContain('Restore from backup');
+    });
+  });
 });

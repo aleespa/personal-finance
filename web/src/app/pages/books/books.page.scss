@@ -32,3 +32,8 @@
 .rename-field {
   width: min(320px, 100%);
 }
+
+.page-header h1 {
+  // Keep the header buttons together on the right.
+  margin-right: auto;
+}

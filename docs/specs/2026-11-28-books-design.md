@@ -269,4 +269,6 @@ Each phase ends working and usable:
   running.
 - Whether to add "export this version as a workbook" (useful for checking that seed →
   export round-trips).
+  (Backup and restore of a whole Book is done: `docs/superpowers/specs/2026-12-05-book-backup-design.md`.
+  A workbook export of a version is still open.)
 - Updating `README.md` and `CLAUDE.md` for the new setup.

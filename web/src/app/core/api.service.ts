@@ -29,6 +29,12 @@ export class ApiService {
     return this.http.get<BookInfo>(`/api/books/${id}`);
   }
 
+  restoreBook(file: File): Observable<BookInfo> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<BookInfo>('/api/books/restore', body);
+  }
+
   createBookFromWorkbook(file: File, name?: string): Observable<BookInfo> {
     const body = new FormData();
     body.append('file', file);
