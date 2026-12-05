@@ -129,7 +129,7 @@ def _validate(rows: BookRows, data: AccountInput, own: AccountRecord | None) -> 
         e.trade is not None for _, e in rows.entries if e.account_uid == own.account_uid
     ):
         problems.append((("body", "type"), "This account has trades; it must stay an Investment account."))
-    problems.extend(_bank_problems(rows, data))
+    problems.extend(_bank_problems(rows, data, own))
     if data.currency not in CURRENCIES:
         problems.append((("body", "currency"), f"Currency must be one of {', '.join(CURRENCIES)}."))
     if data.closed_date is not None:
@@ -150,7 +150,9 @@ def _validate(rows: BookRows, data: AccountInput, own: AccountRecord | None) -> 
         raise EditInvalid(problems)
 
 
-def _bank_problems(rows: BookRows, data: AccountInput) -> list[tuple[tuple[str, ...], str]]:
+def _bank_problems(
+    rows: BookRows, data: AccountInput, own: AccountRecord | None,
+) -> list[tuple[tuple[str, ...], str]]:
     loc = ("body",)  # nested under "account" by the API, like the other account fields
     banks = [b for _, b in rows.banks]
     if data.new_bank is not None:
@@ -158,7 +160,10 @@ def _bank_problems(rows: BookRows, data: AccountInput) -> list[tuple[tuple[str, 
             return [(loc, "Give an existing bank or a new one, not both.")]
         name, color = data.new_bank
         problems = []
-        if (message := check_name(name, banks, None)) is not None:
+        # A bank only this account uses closes with this change, so its name is free again.
+        others = {a.bank_uid for _, a in rows.accounts if own is None or a.account_uid != own.account_uid}
+        staying = [b for b in banks if b.holdings or b.bank_uid in others]
+        if (message := check_name(name, staying, None)) is not None:
             problems.append(((*loc, "new_bank", "name"), message))
         if (message := check_color(color)) is not None:
             problems.append(((*loc, "new_bank", "color"), message))

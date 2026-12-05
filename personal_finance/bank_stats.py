@@ -21,6 +21,16 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
     one_year_ago = mb.index[-1] - pd.DateOffset(years=1)
     past = mb.index.get_indexer([one_year_ago], method="nearest")[0]
     uid_of = {b.name: b.bank_uid for b in version.banks}
+    # Account counts include accounts without entries (as in Manage accounts); None = no bank.
+    counts: dict[object, tuple[int, int]] = {}
+    for account in version.all_accounts:
+        total, closed = counts.get(account.bank_uid, (0, 0))
+        counts[account.bank_uid] = (total + 1, closed + (account.status == "Closed"))
+
+    def account_counts(bank: str, members) -> tuple[int, int]:
+        if bank == HOLDINGS:
+            return len(members), 0
+        return counts.get(None if bank == NO_BANK else uid_of.get(bank), (0, 0))
 
     rows = []
     for bank, color in groups.brand.items():
@@ -31,13 +41,14 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
         delta = None
         if first is not None and first <= mb.index[past].date():
             delta = float(latest.sum() - mb[ids].iloc[past].fillna(0).sum())
+        total, closed = account_counts(bank, members)
         rows.append({
             "bank_uid": None if bank == NO_BANK else uid_of.get(bank),
             "name": bank,
             "color": color,
             "editable": bank != NO_BANK,
-            "accounts": len(members),
-            "closed_accounts": sum(a.status == "Closed" for a in members),
+            "accounts": total,
+            "closed_accounts": closed,
             "balance": float(latest.sum()),
             "delta_1y": delta,
             "first_entry": first,
@@ -49,7 +60,7 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
                        key=lambda b: b.name.casefold()):
         rows.append({
             "bank_uid": bank.bank_uid, "name": bank.name, "color": bank.color, "editable": True,
-            "accounts": 0, "closed_accounts": 0, "balance": 0.0, "delta_1y": None,
+            "accounts": counts.get(bank.bank_uid, (0, 0))[0], "closed_accounts": counts.get(bank.bank_uid, (0, 0))[1], "balance": 0.0, "delta_1y": None,
             "first_entry": None, "transactions": 0,
         })
 

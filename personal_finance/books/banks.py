@@ -53,6 +53,9 @@ def banks_from_accounts(account_rows: list[dict], update_seqs: list[int]) -> tup
     while any of them is. A Holdings row starts at the first update. Returns the bank rows and the
     account rows with `bank_uid` in place of `bank`.
 
+    A name that is now reserved ("Holdings", "No bank", any case) becomes "<name> (bank)",
+    numbered if taken.
+
     Frozen: migration 0004 and the backup upgrade from 0003 both use it, so changing it changes
     what they produce.
     """
@@ -61,6 +64,18 @@ def banks_from_accounts(account_rows: list[dict], update_seqs: list[int]) -> tup
         name = (row.get("bank") or "").strip()
         if name:
             names.setdefault(name, []).append(row)
+
+    # Before 0004 any text was accepted, so a bank may carry a now-reserved name: it becomes
+    # "<name> (bank)", numbered if that is taken too.
+    renamed: dict[str, str] = {}
+    taken = {bank_key(n) for n in names if bank_key(n) not in _RESERVED}
+    for name in names:
+        if bank_key(name) in _RESERVED:
+            new, n = f"{name} (bank)", 2
+            while bank_key(new) in taken:
+                new, n = f"{name} (bank) {n}", n + 1
+            taken.add(bank_key(new))
+            renamed[name] = new
 
     banks: list[dict] = []
     records: list[BankRecord] = []
@@ -72,7 +87,7 @@ def banks_from_accounts(account_rows: list[dict], update_seqs: list[int]) -> tup
         uid_of[name] = uid
         ends = [r["valid_to"] for r in rows]
         banks.append({
-            "bank_uid": uid, "name": name, "color": color, "holdings": False,
+            "bank_uid": uid, "name": renamed.get(name, name), "color": color, "holdings": False,
             "valid_from": min(r["valid_from"] for r in rows),
             "valid_to": None if None in ends else max(ends),
         })

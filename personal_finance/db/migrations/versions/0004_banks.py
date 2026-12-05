@@ -63,7 +63,8 @@ def downgrade() -> None:
     op.execute(
         "UPDATE accounts SET bank = banks.name FROM banks "
         "WHERE banks.book_id = accounts.book_id AND banks.bank_uid = accounts.bank_uid "
-        "AND banks.valid_from <= accounts.valid_from"
+        "AND banks.valid_from <= accounts.valid_from "
+        "AND (banks.valid_to IS NULL OR banks.valid_to > accounts.valid_from)"
     )
     op.drop_column("accounts", "bank_uid")
     op.drop_index("ix_banks_book_valid_to", table_name="banks")

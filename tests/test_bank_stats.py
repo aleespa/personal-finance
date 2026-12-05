@@ -50,7 +50,8 @@ class BankStatsTests(unittest.TestCase):
         north = next(b for b in content.banks if b.name == "Northbank")
         harbor = BankRecord(uuid4(), "Harbor", north.color)  # same colour as Northbank
         empty = AccountRecord(uuid4(), "Harbor Saver", harbor.bank_uid, None, "Savings", "GBP", "Active", None, 9)
-        content = replace(content, accounts=[*content.accounts, empty], banks=[*content.banks, harbor])
+        spare = AccountRecord(uuid4(), "North Spare", north.bank_uid, None, "Savings", "GBP", "Active", None, 10)
+        content = replace(content, accounts=[*content.accounts, empty, spare], banks=[*content.banks, harbor])
         cls.version = build_version(content, date(2025, 6, 1), uuid4(), 1)
         cls.rows = {r["name"]: r for r in bank_rows(cls.version)}
 
@@ -60,7 +61,8 @@ class BankStatsTests(unittest.TestCase):
 
     def test_northbank(self):
         north = self.rows["Northbank"]
-        self.assertEqual((north["accounts"], north["closed_accounts"]), (2, 1))
+        # Accounts without entries count too, as in Manage accounts.
+        self.assertEqual((north["accounts"], north["closed_accounts"]), (3, 1))
         self.assertAlmostEqual(north["balance"], 300.0)
         self.assertAlmostEqual(north["delta_1y"], 200.0)
         self.assertEqual(north["first_entry"], date(2024, 1, 1))
@@ -85,7 +87,7 @@ class BankStatsTests(unittest.TestCase):
 
     def test_bank_without_entries_listed_last_with_zeros(self):
         harbor = self.rows["Harbor"]
-        self.assertEqual((harbor["accounts"], harbor["balance"], harbor["transactions"]), (0, 0.0, 0))
+        self.assertEqual((harbor["accounts"], harbor["balance"], harbor["transactions"]), (1, 0.0, 0))
         self.assertIsNone(harbor["delta_1y"])
         self.assertIsNone(harbor["first_entry"])
 

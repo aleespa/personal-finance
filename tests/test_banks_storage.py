@@ -20,7 +20,7 @@ from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.schemas import WorkbookValidationError
 from personal_finance.db import tables
-from personal_finance.db.migrate import revision_history, upgrade
+from personal_finance.db.migrate import _config, revision_history, upgrade
 from personal_finance.figures.colors import CATEGORICAL
 from tests.book_fixtures import simple_sheets
 from tests.db_support import reset_database, test_database_url
@@ -139,6 +139,36 @@ class SeedBanksTests(unittest.TestCase):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_downgrade_uses_the_bank_name_of_each_account_row(self):
+        from alembic import command
+        url = test_database_url()
+        engine = reset_database()
+        self.addCleanup(engine.dispose)
+        book, account, bank = uuid4(), uuid4(), uuid4()
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with engine.begin() as conn:
+            conn.execute(sa.text("INSERT INTO books (id, name, created_at) VALUES (:id, 'Old', :now)"),
+                         {"id": book, "now": now})
+            # The bank was renamed at update 2; the account row was re-added at update 3.
+            for name, vf, vt in [("Old Name", 1, 2), ("New Name", 2, None)]:
+                conn.execute(sa.text(
+                    "INSERT INTO banks (book_id, bank_uid, name, color, holdings, valid_from, valid_to) "
+                    "VALUES (:b, :u, :n, '#2a78d6', false, :vf, :vt)"),
+                    {"b": book, "u": bank, "n": name, "vf": vf, "vt": vt})
+            for vf, vt in [(1, 3), (3, None)]:
+                conn.execute(sa.text(
+                    "INSERT INTO accounts (book_id, account_uid, account_id, bank_uid, type, currency, status, "
+                    "position, valid_from, valid_to) VALUES (:b, :u, 'Current', :bank, 'Current', 'GBP', "
+                    "'Active', 0, :vf, :vt)"), {"b": book, "u": account, "bank": bank, "vf": vf, "vt": vt})
+        cfg = _config()
+        cfg.attributes["url"] = url  # env.py would otherwise use DATABASE_URL, the real database
+        self.assertTrue(url.endswith("_test"))
+        command.downgrade(cfg, "0003")
+        with engine.connect() as conn:
+            rows = conn.execute(sa.text(
+                "SELECT valid_from, bank FROM accounts WHERE book_id = :b ORDER BY valid_from"), {"b": book}).all()
+        self.assertEqual([tuple(r) for r in rows], [(1, "Old Name"), (3, "New Name")])
+
     def test_migration_0004(self):
         url = test_database_url()
         engine = reset_database(upgrade_to="0003")
@@ -227,6 +257,21 @@ class OldBackupTests(unittest.TestCase):
 
 ACC = {"account_id": "Harbor Saver", "account_number": None, "type": "Savings", "currency": "GBP",
        "closed": False, "closed_date": None}
+
+
+class SameNameNewBankTests(unittest.TestCase):
+    def test_moving_only_account_to_new_bank_with_same_name(self):
+        from personal_finance.books.edit_accounts import AccountInput, edit_account
+        from tests.book_fixtures import rows_of
+        content = content_from_workbook(simple_sheets()).content
+        rows = rows_of(content)
+        account = content.accounts[0]
+        old = next(b for b in content.banks if b.bank_uid == account.bank_uid)
+        data = AccountInput(account.account_id, None, account.account_number, account.type, account.currency,
+                            False, None, new_bank=(old.name.lower(), "#123456"))
+        change = finalize_banks(rows, edit_account(rows, account.account_uid, data))
+        self.assertEqual([b.name for b in change.add.banks], [old.name.lower()])
+        self.assertIn(next(i for i, b in rows.banks if b.bank_uid == old.bank_uid), change.close.banks)
 
 
 class AccountBankApiTests(unittest.TestCase):

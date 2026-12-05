@@ -68,6 +68,20 @@ class BanksFromAccountsTests(unittest.TestCase):
         self.assertTrue(all("bank" not in a for a in accounts))
         self.assertEqual(accounts[0]["id"], 1)  # other keys kept
 
+    def test_reserved_names_are_renamed(self):
+        rows = [
+            {"id": 1, "account_id": "A", "bank": " holdings ", "position": 0, "valid_from": 1, "valid_to": None},
+            {"id": 2, "account_id": "B", "bank": "No Bank", "position": 1, "valid_from": 1, "valid_to": None},
+            {"id": 3, "account_id": "C", "bank": "Holdings (bank)", "position": 2, "valid_from": 1, "valid_to": None},
+        ]
+        banks, accounts = banks_from_accounts(rows, [1])
+        names = [b["name"] for b in banks if not b["holdings"]]
+        self.assertEqual(names, ["holdings (bank) 2", "No Bank (bank)", "Holdings (bank)"])
+        for name in names:
+            self.assertIsNone(check_name(name, [], None), name)
+        by_uid = {b["bank_uid"]: b["name"] for b in banks}
+        self.assertEqual([by_uid[a["bank_uid"]] for a in accounts], names)
+
     def test_banks_from_accounts_without_updates(self):
         banks, _ = banks_from_accounts(self.rows(), [])
         self.assertNotIn("Holdings", [b["name"] for b in banks])
