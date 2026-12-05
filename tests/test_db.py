@@ -28,7 +28,7 @@ class MigrationTests(unittest.TestCase):
             diff = compare_metadata(MigrationContext.configure(conn), metadata)
             version = conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
         self.assertEqual([], diff)
-        self.assertEqual("0001", version)
+        self.assertEqual("0002", version)
 
 class ResetGuardTests(unittest.TestCase):
     def test_refuses_non_test_database(self):

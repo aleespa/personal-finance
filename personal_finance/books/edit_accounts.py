@@ -12,7 +12,7 @@ from personal_finance.schemas import ACCOUNT_TYPES, CURRENCIES
 
 KIND = "account change"
 # "Accounts" would replace the Accounts sheet when the Book is turned back into sheets.
-RESERVED_IDS = {"Holdings", "total", "Accounts"}
+RESERVED_IDS = {"total", "Accounts"}
 
 
 @dataclass(frozen=True)
@@ -162,7 +162,7 @@ def _bank_problems(
         problems = []
         # A bank only this account uses closes with this change, so its name is free again.
         others = {a.bank_uid for _, a in rows.accounts if own is None or a.account_uid != own.account_uid}
-        staying = [b for b in banks if b.holdings or b.bank_uid in others]
+        staying = [b for b in banks if b.bank_uid in others]
         if (message := check_name(name, staying, None)) is not None:
             problems.append(((*loc, "new_bank", "name"), message))
         if (message := check_color(color)) is not None:
@@ -173,6 +173,4 @@ def _bank_problems(
     bank = next((b for b in banks if b.bank_uid == data.bank_uid), None)
     if bank is None:
         return [((*loc, "bank_uid"), "Unknown bank.")]
-    if bank.holdings:
-        return [((*loc, "bank_uid"), "Accounts can't be added to Holdings.")]
     return []

@@ -54,7 +54,7 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
         })
 
     shown = {r["name"] for r in rows}
-    for bank in sorted((b for b in version.banks if b.name not in shown and not b.holdings),
+    for bank in sorted((b for b in version.banks if b.name not in shown),
                        key=lambda b: b.name.casefold()):
         rows.append({
             "bank_uid": bank.bank_uid, "name": bank.name, "color": bank.color, "editable": True,

@@ -30,12 +30,16 @@ class TestEditAccounts(unittest.TestCase):
         self.assertEqual((acc.position, acc.status, change.summary, change.kind),
                          (1, "Active", "Added account Harbor Saver", "account change"))
 
+    def test_holdings_is_an_ordinary_account_id(self):
+        change = add_account(self.rows, replace(self.input_a, account_id="Holdings"))
+        self.assertEqual(change.add.accounts[0].account_id, "Holdings")
+
     def test_add_first_account_is_position_zero(self):
         change = add_account(rows_of(BookContent([], [], {})), replace(self.input_a, bank_uid=None))
         self.assertEqual(change.add.accounts[0].position, 0)
 
     def test_duplicate_reserved_and_invalid_fields(self):
-        for bad_id in ["Bank A", "Holdings", "total", "Accounts", "  "]:
+        for bad_id in ["Bank A", "total", "Accounts", "  "]:
             with self.subTest(bad_id=bad_id):
                 with self.assertRaises(EditInvalid) as ctx:
                     add_account(self.rows, AccountInput(bad_id, None, None, "Savings", "GBP", False, None))

@@ -416,7 +416,7 @@ class BookRepository:
         ]
         bnk = tables.banks
         banks = [
-            (r.id, BankRecord(bank_uid=r.bank_uid, name=r.name, color=r.color, holdings=r.holdings))
+            (r.id, BankRecord(bank_uid=r.bank_uid, name=r.name, color=r.color))
             for r in conn.execute(sa.select(bnk).where(visible(bnk)).order_by(bnk.c.id))
         ]
         return accounts, entries, tickers, blocks, importers, banks
@@ -513,7 +513,7 @@ class BookRepository:
             conn.execute(sa.insert(tables.banks), [
                 {
                     "book_id": book_id, "bank_uid": b.bank_uid, "name": b.name, "color": b.color,
-                    "holdings": b.holdings, "valid_from": seq,
+                    "valid_from": seq,
                 }
                 for b in content.banks
             ])

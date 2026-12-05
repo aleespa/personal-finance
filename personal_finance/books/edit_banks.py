@@ -18,9 +18,7 @@ def edit_bank(rows: BookRows, bank_uid: UUID, name: str | None, color: str | Non
     problems = []
     new_name = old.name if name is None else name.strip()
     if new_name != old.name:
-        if old.holdings:
-            problems.append((("body", "name"), "The Holdings colour can be changed, not its name."))
-        elif (message := check_name(new_name, (b for _, b in rows.banks), bank_uid)) is not None:
+        if (message := check_name(new_name, (b for _, b in rows.banks), bank_uid)) is not None:
             problems.append((("body", "name"), message))
     new_color = old.color if color is None else color
     if (message := check_color(new_color)) is not None:

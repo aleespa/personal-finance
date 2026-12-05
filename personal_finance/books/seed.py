@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import numpy as np
 import pandas as pd
 
-from personal_finance.books.banks import HOLDINGS_COLOR, HOLDINGS_NAME, bank_key, check_name, default_color
+from personal_finance.books.banks import bank_key, check_name, default_color
 from personal_finance.books.content import (
     AccountRecord,
     BankRecord,
@@ -71,7 +71,6 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
     trades = sum(e.trade is not None for e in entries)
     if trades:
         summary += f", {trades} trades"
-    banks.append(BankRecord(uuid4(), HOLDINGS_NAME, HOLDINGS_COLOR, holdings=True))
     return SeedResult(BookContent(accounts, entries, tickers, blocks, banks=banks), summary)
 
 

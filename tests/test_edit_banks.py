@@ -45,8 +45,8 @@ class EditBankApiTests(unittest.TestCase):
         book = self.book()
         out = self.banks(book)
         self.assertEqual(out["base_update"], 2)
-        self.assertEqual([(b["name"], b["holdings"], b["accounts"]) for b in out["banks"]],
-                         [("Northbank", False, 1), ("Westgate Bank", False, 1), ("Holdings", True, 0)])
+        self.assertEqual([(b["name"], b["accounts"]) for b in out["banks"]], [("Northbank", 1), ("Westgate Bank", 1)])
+        self.assertNotIn("holdings", out["banks"][0])
 
     def test_accounts_carry_bank_colour(self):
         book = self.book()
@@ -89,13 +89,9 @@ class EditBankApiTests(unittest.TestCase):
         r = self.patch(book, self.uid(book, "Northbank"), name="No bank")
         self.assertEqual(r.json()["detail"], [{"loc": ["body", "name"], "msg": "'No bank' is a reserved name."}])
 
-    def test_holdings_color_ok_and_rename_refused(self):
+    def test_rename_to_holdings(self):
         book = self.book()
-        uid = self.uid(book, "Holdings")
-        r = self.patch(book, uid, name="Shares")
-        self.assertEqual(r.json()["detail"], [
-            {"loc": ["body", "name"], "msg": "The Holdings colour can be changed, not its name."}])
-        r = self.patch(book, uid, color="#010203")
+        r = self.patch(book, self.uid(book, "Northbank"), name="Holdings")
         self.assertEqual(r.status_code, 201, r.text)
 
     def test_bad_color(self):

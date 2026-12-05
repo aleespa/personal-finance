@@ -189,7 +189,6 @@ class BankOut(BaseModel):
     bank_uid: UUID
     name: str
     color: str
-    holdings: bool
     accounts: int  # open accounts in the bank
 
 

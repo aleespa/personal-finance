@@ -35,7 +35,17 @@ _SKIPPED = {"book_id", "file_bytes"}
 
 # Schema revision -> function upgrading tables in that revision's shape to the next revision's.
 # Empty until a migration changes a backed-up table.
-UPGRADES: dict[str, Callable[[dict[str, list[dict]]], dict[str, list[dict]]]] = {}
+def _drop_holdings_bank(tables: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """0001 -> 0002: the Holdings bank row and the `holdings` column are gone."""
+    banks = [
+        {k: v for k, v in row.items() if k != "holdings"}
+        for row in tables["banks"] if not row.get("holdings")
+    ]
+    return {**tables, "banks": banks}
+
+
+# Keyed by the revision a backup is upgraded from, to the next one in the history.
+UPGRADES: dict[str, Callable[[dict[str, list[dict]]], dict[str, list[dict]]]] = {"0001": _drop_holdings_bank}
 
 
 class BackupInvalid(ValueError):

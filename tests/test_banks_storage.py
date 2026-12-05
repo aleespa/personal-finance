@@ -7,7 +7,7 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
-from personal_finance.books.banks import HOLDINGS_COLOR, finalize_banks
+from personal_finance.books.banks import finalize_banks
 from personal_finance.books.content import AccountRecord, BankRecord, BookContent
 from personal_finance.books.editing import Change
 from personal_finance.books.repository import BookRepository, BookRows, Closures
@@ -26,23 +26,16 @@ def account(uid, bank_uid, position=0, name="Current"):
     return AccountRecord(uid, name, bank_uid, None, "Current", "GBP", "Active", None, position)
 
 
-def holdings():
-    return BankRecord(uuid4(), "Holdings", HOLDINGS_COLOR, True)
-
-
 class FinalizeBanksTests(unittest.TestCase):
-    def test_finalize_adds_holdings_once(self):
+    def test_finalize_adds_no_bank_row(self):
         rows = BookRows(seq=None, accounts=[], entries=[], tickers=[])
         change = Change("k", "s", replace(EMPTY, accounts=[account(uuid4(), None)]), Closures())
-        added = finalize_banks(rows, change).add.banks
-        self.assertEqual([(b.name, b.holdings, b.color) for b in added], [("Holdings", True, HOLDINGS_COLOR)])
-        rows = BookRows(seq=1, accounts=[], entries=[], tickers=[], banks=[(3, holdings())])
-        self.assertEqual(finalize_banks(rows, change).add.banks, [])
+        self.assertEqual(finalize_banks(rows, change), change)
 
     def test_finalize_closes_unused_bank(self):
         b, uid = BankRecord(uuid4(), "Northbank", CATEGORICAL[0]), uuid4()
         rows = BookRows(seq=1, accounts=[(5, account(uid, b.bank_uid))], entries=[], tickers=[],
-                        banks=[(7, b), (8, holdings())])
+                        banks=[(7, b)])
         change = Change("k", "s", replace(EMPTY, accounts=[account(uid, None)]), Closures(accounts=[5]))
         result = finalize_banks(rows, change)
         self.assertEqual(result.close.banks, [7])
@@ -52,7 +45,7 @@ class FinalizeBanksTests(unittest.TestCase):
     def test_finalize_keeps_bank_readded_by_change(self):
         b, uid = BankRecord(uuid4(), "Northbank", CATEGORICAL[0]), uuid4()
         rows = BookRows(seq=1, accounts=[(5, account(uid, b.bank_uid))], entries=[], tickers=[],
-                        banks=[(7, b), (8, holdings())])
+                        banks=[(7, b)])
         renamed = replace(b, name="North Bank")
         change = Change("k", "s", replace(EMPTY, accounts=[account(uid, None)], banks=[renamed]),
                         Closures(accounts=[5], banks=[7]))
@@ -63,7 +56,7 @@ class FinalizeBanksTests(unittest.TestCase):
     def test_finalize_keeps_used_bank(self):
         b, uid = BankRecord(uuid4(), "Northbank", CATEGORICAL[0]), uuid4()
         rows = BookRows(seq=1, accounts=[(5, account(uid, b.bank_uid))], entries=[], tickers=[],
-                        banks=[(7, b), (8, holdings())])
+                        banks=[(7, b)])
         change = Change("k", "s", EMPTY, Closures())
         self.assertEqual(finalize_banks(rows, change), change)
 
@@ -83,22 +76,22 @@ class BanksRepositoryTests(unittest.TestCase):
         book = self.repo.create_book("Banks")
         self.repo.apply_update(book.id, "seed", "s", content, as_of=date(2026, 1, 2))
         rows = self.repo.load_rows(book.id)
-        (row_id, north), = [(i, b) for i, b in rows.banks if not b.holdings]
+        (row_id, north), = [(i, b) for i, b in rows.banks]
         self.assertEqual(north.name, "Northbank")
         self.repo.apply_update(book.id, "bank change", "r", replace(EMPTY, banks=[replace(north, name="North Bank")]),
                                Closures(banks=[row_id]))
-        self.assertEqual([b.name for b in self.repo.load_content(book.id, 1).banks if not b.holdings], ["Northbank"])
-        self.assertEqual([b.name for b in self.repo.load_content(book.id, 2).banks if not b.holdings], ["North Bank"])
+        self.assertEqual([b.name for b in self.repo.load_content(book.id, 1).banks], ["Northbank"])
+        self.assertEqual([b.name for b in self.repo.load_content(book.id, 2).banks], ["North Bank"])
         self.assertEqual(content_to_sheets(self.repo.load_content(book.id, 2))["Accounts"]["Bank"].tolist(),
                          ["North Bank"])
         self.repo.undo(book.id, 2)
-        self.assertEqual([b.name for _, b in self.repo.load_rows(book.id).banks if not b.holdings], ["Northbank"])
+        self.assertEqual([b.name for _, b in self.repo.load_rows(book.id).banks], ["Northbank"])
 
-    def test_undo_first_update_removes_holdings(self):
+    def test_seed_stores_only_the_workbook_banks(self):
         book = self.repo.create_book("H")
         content = content_from_workbook(simple_sheets()).content
         self.repo.apply_update(book.id, "seed", "s", content)
-        self.assertEqual(sum(b.holdings for _, b in self.repo.load_rows(book.id).banks), 1)
+        self.assertEqual([b.name for _, b in self.repo.load_rows(book.id).banks], ["Northbank"])
         self.repo.undo(book.id, 1)
         self.assertEqual(self.repo.load_rows(book.id).banks, [])
 
@@ -117,9 +110,8 @@ class SeedBanksTests(unittest.TestCase):
 
     def test_seed_merges_case_variants(self):
         content = content_from_workbook(self.sheets(["Northbank", "northbank ", "Westgate Bank"])).content
-        banks = [(b.name, b.color, b.holdings) for b in content.banks]
-        self.assertEqual(banks, [("Northbank", CATEGORICAL[0], False), ("Westgate Bank", CATEGORICAL[1], False),
-                                 ("Holdings", HOLDINGS_COLOR, True)])
+        banks = [(b.name, b.color) for b in content.banks]
+        self.assertEqual(banks, [("Northbank", CATEGORICAL[0]), ("Westgate Bank", CATEGORICAL[1])])
         uids = [a.bank_uid for a in content.accounts]
         self.assertEqual(uids[0], uids[1])
         self.assertEqual(content_to_sheets(content)["Accounts"]["Bank"].tolist(),
@@ -127,7 +119,7 @@ class SeedBanksTests(unittest.TestCase):
 
     def test_seed_rejects_reserved_bank(self):
         with self.assertRaises(WorkbookValidationError) as caught:
-            content_from_workbook(self.sheets(["Northbank", "holdings"]))
+            content_from_workbook(self.sheets(["Northbank", "no bank"]))
         self.assertEqual(str(caught.exception), "Sheet 'Accounts' uses a reserved bank name in Excel row(s) 3.")
 
 
@@ -180,7 +172,7 @@ class AccountBankApiTests(unittest.TestCase):
         self.assertEqual(listed["bank"], "Harbor")
         bank = next(b for b in self.banks(book) if b.name == "Harbor")
         self.assertEqual((str(bank.bank_uid), bank.color), (listed["bank_uid"], "#aabbcc"))
-        self.assertEqual(sum(b.holdings for b in self.banks(book)), 1)
+        self.assertEqual([b.name for b in self.banks(book)], ["Harbor"])
 
     def test_existing_bank_and_duplicate_name(self):
         book = self.book()
@@ -211,13 +203,11 @@ class AccountBankApiTests(unittest.TestCase):
         r = self.post(book, {**ACC, "bank_uid": str(uuid4())})
         self.assertEqual(r.json()["detail"], [{"loc": ["body", "account", "bank_uid"], "msg": "Unknown bank."}])
 
-    def test_holdings_uid_rejected(self):
+    def test_holdings_is_an_ordinary_bank_name(self):
         book = self.book()
-        self.post(book, {**ACC, "new_bank": {"name": "Harbor", "color": "#aabbcc"}})
-        holdings_uid = next(str(b.bank_uid) for b in self.banks(book) if b.holdings)
-        r = self.post(book, {**ACC, "account_id": "X", "bank_uid": holdings_uid}, 1)
-        self.assertEqual(r.json()["detail"], [{"loc": ["body", "account", "bank_uid"],
-                                               "msg": "Accounts can't be added to Holdings."}])
+        r = self.post(book, {**ACC, "new_bank": {"name": "Holdings", "color": "#aabbcc"}})
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual([b.name for b in self.banks(book)], ["Holdings"])
 
     def test_moving_last_account_closes_bank_and_undo_restores(self):
         book = self.book()
@@ -226,9 +216,9 @@ class AccountBankApiTests(unittest.TestCase):
         r = self.client.patch(f"/api/books/{book}/accounts/{uid}", json={
             "base_update": 1, "account": {**ACC, "new_bank": {"name": "Beta", "color": "#445566"}}})
         self.assertEqual(r.status_code, 201, r.text)
-        self.assertEqual(sorted(b.name for b in self.banks(book)), ["Beta", "Holdings"])
+        self.assertEqual(sorted(b.name for b in self.banks(book)), ["Beta"])
         self.assertEqual(self.client.post(f"/api/books/{book}/updates/2/undo").status_code, 200)
-        self.assertEqual(sorted(b.name for b in self.banks(book)), ["Alpha", "Holdings"])
+        self.assertEqual(sorted(b.name for b in self.banks(book)), ["Alpha"])
         self.assertEqual(self.accounts(book)["accounts"][0]["bank"], "Alpha")
 
     def test_account_without_bank(self):

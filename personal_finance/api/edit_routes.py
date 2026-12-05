@@ -191,9 +191,9 @@ def get_banks(request: Request, book_id: UUID) -> BanksOut:
     for _, account in rows.accounts:
         if account.bank_uid is not None:
             counts[account.bank_uid] = counts.get(account.bank_uid, 0) + 1
-    banks = sorted((b for _, b in rows.banks), key=lambda b: (b.holdings, b.name.casefold()))
+    banks = sorted((b for _, b in rows.banks), key=lambda b: b.name.casefold())
     return BanksOut(base_update=rows.seq, banks=[
-        BankOut(bank_uid=b.bank_uid, name=b.name, color=b.color, holdings=b.holdings,
+        BankOut(bank_uid=b.bank_uid, name=b.name, color=b.color,
                 accounts=counts.get(b.bank_uid, 0))
         for b in banks
     ])

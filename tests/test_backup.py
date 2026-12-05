@@ -1,3 +1,4 @@
+from dataclasses import replace
 import hashlib
 import io
 import json
@@ -43,7 +44,7 @@ def sample() -> BackupData:
                  "closed_date": None, "position": 0, "valid_from": 1, "valid_to": None},
             ],
             "banks": [
-                {"id": 70, "bank_uid": bank, "name": "Demo Bank", "color": "#2a78d6", "holdings": False,
+                {"id": 70, "bank_uid": bank, "name": "Demo Bank", "color": "#2a78d6",
                  "valid_from": 1, "valid_to": None},
             ],
             "entries": [
@@ -239,13 +240,13 @@ class BackupFormatTests(unittest.TestCase):
     def test_backed_up_columns_are_pinned_to_head(self):
         # A new migration fails this test: check whether it changes a backed-up table, add an
         # UPGRADES step in backup.py if it does, then update the revision and columns here.
-        self.assertEqual(revision_history(), ["0001"])
+        self.assertEqual(revision_history(), ["0001", "0002"])
         self.assertEqual({t: sorted(columns(t)) for t in TABLES}, {
             "updates": ["as_of", "created_at", "file_name", "id", "importer_row", "kind", "seq", "summary",
                         "undone_at"],
             "accounts": ["account_id", "account_number", "account_uid", "bank_uid", "closed_date", "currency", "id",
                          "position", "status", "type", "valid_from", "valid_to"],
-            "banks": ["bank_uid", "color", "holdings", "id", "name", "valid_from", "valid_to"],
+            "banks": ["bank_uid", "color", "id", "name", "valid_from", "valid_to"],
             "entries": ["account_uid", "amount", "balance", "date", "description", "external_id", "id", "raw",
                         "trade_amount", "trade_isin", "trade_name", "trade_price", "trade_shares", "trade_type",
                         "transaction_number", "valid_from", "valid_to"],
@@ -257,7 +258,17 @@ class BackupFormatTests(unittest.TestCase):
         })
 
     def test_head_revision(self):
-        self.assertEqual(head_revision(), "0001")
+        self.assertEqual(head_revision(), "0002")
+
+    def test_restores_0001_backup_without_holdings_bank(self):
+        data = sample()
+        bank = data.tables["banks"][0]
+        holdings = {**bank, "id": 71, "bank_uid": uuid4(), "name": "Holdings", "color": "#b8860b", "holdings": True}
+        tables = {**data.tables, "banks": [{**bank, "holdings": False}, holdings]}
+        blob = write_backup(replace(data, tables=tables), NOW, "0001")
+        banks = read_backup(blob, ["0001", "0002"]).tables["banks"]
+        self.assertEqual([b["name"] for b in banks], ["Demo Bank"])
+        self.assertNotIn("holdings", banks[0])
 
 
 if __name__ == "__main__":

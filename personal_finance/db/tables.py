@@ -118,7 +118,6 @@ banks = sa.Table(
     sa.Column("bank_uid", UUID(as_uuid=True), nullable=False),
     sa.Column("name", sa.Text, nullable=False),
     sa.Column("color", sa.Text, nullable=False),
-    sa.Column("holdings", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("valid_from", sa.Integer, nullable=False),
     sa.Column("valid_to", sa.Integer, nullable=True),
     sa.Index("ix_banks_book_valid_from", "book_id", "valid_from"),

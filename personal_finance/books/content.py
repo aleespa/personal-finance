@@ -63,11 +63,10 @@ class ImporterRecord:
 
 @dataclass(frozen=True)
 class BankRecord:
-    """A bank of the Book. The Holdings row (``holdings``) colours the Holdings pseudo-account."""
+    """A bank of the Book."""
     bank_uid: UUID
     name: str
     color: str  # #rrggbb, lowercase
-    holdings: bool = False
 
 
 @dataclass(frozen=True)
