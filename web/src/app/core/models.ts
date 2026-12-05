@@ -317,3 +317,41 @@ export interface ImportPreview {
   errors: string[];
   overlaps: boolean;
 }
+
+/** A row of the Overview's Banks table (`GET versions/{n}/banks`). */
+export interface BankRow {
+  bank_uid: string | null;
+  name: string;
+  color: string;
+  editable: boolean;
+  accounts: number;
+  closed_accounts: number;
+  balance: number;
+  delta_1y: number | null;
+  first_entry: string | null;
+  transactions: number;
+  duplicate_color: boolean;
+}
+
+export interface BanksTable {
+  rows: BankRow[];
+}
+
+/** A bank as stored in the Book (`GET banks`). */
+export interface BankOut {
+  bank_uid: string;
+  name: string;
+  color: string;
+  holdings: boolean;
+  accounts: number;
+}
+
+export interface BanksOut {
+  base_update: number | null;
+  banks: BankOut[];
+}
+
+export interface BankEdit {
+  name?: string;
+  color?: string;
+}

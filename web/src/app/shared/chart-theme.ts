@@ -34,6 +34,9 @@ const TOKENS = {
   },
 } as const;
 
+/** Quick picks for bank colours: the light categorical palette. */
+export const BANK_PALETTE: readonly string[] = TOKENS.light.colorway;
+
 type Tokens = (typeof TOKENS)[ThemeMode];
 type Layout = Record<string, unknown>;
 

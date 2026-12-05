@@ -10,6 +10,9 @@ export function errorMessage(error: unknown): string | null {
     if (typeof detail === 'string') {
       return detail;
     }
+    if (Array.isArray(detail) && detail.every((d) => typeof d?.msg === 'string')) {
+      return detail.map((d: { msg: string }) => d.msg).join(' ');
+    }
     if (error.status === 0) {
       return 'Could not reach the server. Is it still running?';
     }

@@ -6,6 +6,8 @@ import {
   AccountEntries,
   AccountIn,
   AccountsList,
+  BankEdit,
+  BanksOut,
   BookInfo,
   EntryIn,
   ImportPreview,
@@ -62,6 +64,14 @@ export class ApiService {
 
   createBook(name: string): Observable<BookInfo> {
     return this.http.post<BookInfo>('/api/books', { name });
+  }
+
+  listBanks(id: string): Observable<BanksOut> {
+    return this.http.get<BanksOut>(`/api/books/${id}/banks`);
+  }
+
+  editBank(id: string, uid: string, base: number | null, edit: BankEdit): Observable<UpdateInfo> {
+    return this.http.patch<UpdateInfo>(`/api/books/${id}/banks/${uid}`, { base_update: base, ...edit });
   }
 
   listAccounts(id: string): Observable<AccountsList> {

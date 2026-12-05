@@ -18,6 +18,7 @@ import { RouterLink } from '@angular/router';
 
 import { PlotlyFigure, Summary } from '../../core/models';
 import { BookService } from '../../core/book.service';
+import { BanksCardComponent } from './banks-card.component';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
@@ -25,6 +26,7 @@ import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
 @Component({
   selector: 'app-overview-page',
   imports: [
+    BanksCardComponent,
     ChartCardComponent,
     DatePipe,
     MatCardModule,
