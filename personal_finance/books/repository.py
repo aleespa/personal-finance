@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import sqlalchemy as sa
 
+from personal_finance.books.backup import TABLES as BACKUP_TABLES, BackupData
 from personal_finance.books.content import (
     AccountRecord,
     BlockRecord,
@@ -292,6 +293,59 @@ class BookRepository:
         )
 
     # Helpers
+
+    # Backup
+
+    def export_rows(self, book_id: UUID) -> BackupData:
+        """Every row of a Book, closed and undone ones included, read as one snapshot."""
+        with self.engine.connect().execution_options(isolation_level="REPEATABLE READ") as conn:
+            book = self._book(conn, book_id)
+            data = {}
+            files = {}
+            for name in BACKUP_TABLES:
+                table = tables.metadata.tables[name]
+                rows = conn.execute(
+                    sa.select(table).where(table.c.book_id == book_id).order_by(table.c.id)
+                ).mappings().all()
+                data[name] = []
+                for row in rows:
+                    row = dict(row)
+                    del row["book_id"]
+                    if name == "updates":
+                        content = row.pop("file_bytes")
+                        if content is not None:
+                            files[row["seq"]] = content
+                    data[name].append(row)
+            return BackupData(
+                book={"id": book.id, "name": book.name, "created_at": book.created_at},
+                tables=data, files=files,
+            )
+
+    def restore(self, data: BackupData) -> BookRow:
+        """Insert a backup as a new Book, with new row ids, in one transaction."""
+        book_id = uuid4()
+        with self.engine.begin() as conn:
+            conn.execute(sa.insert(tables.books).values(
+                id=book_id, name=data.book["name"], created_at=data.book["created_at"],
+            ))
+
+            def insert(table, rows) -> list[int]:
+                if not rows:
+                    return []
+                rows = [{**{k: v for k, v in row.items() if k != "id"}, "book_id": book_id} for row in rows]
+                return list(conn.execute(
+                    sa.insert(table).returning(table.c.id, sort_by_parameter_order=True), rows
+                ).scalars())
+
+            importers = data.tables["importers"]
+            new_ids = dict(zip((r["id"] for r in importers), insert(tables.importers, importers)))
+            insert(tables.updates, [
+                {**row, "importer_row": new_ids.get(row["importer_row"]), "file_bytes": data.files.get(row["seq"])}
+                for row in data.tables["updates"]
+            ])
+            for name in ("accounts", "entries", "tickers", "blocks"):
+                insert(tables.metadata.tables[name], data.tables[name])
+            return self._book(conn, book_id)
 
     def _latest_seq(self, conn, book_id: UUID) -> int | None:
         return conn.execute(
