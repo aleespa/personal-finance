@@ -73,7 +73,7 @@ plus a "Cash" tile when its cash is positive.
 and deletes the Holdings rows; `BankRecord.holdings`, `HOLDINGS_NAME`,
 `HOLDINGS_COLOR`, `HOLDINGS_BRAND` and every Holdings special case
 (`bank_colors`, `bank_stats`, `finalize_banks`, `edit_banks`, seeding) are
-removed. "Holdings" stops being a reserved bank name and account id. Backups
+removed. "Holdings" stops being a reserved bank name; it stays a reserved account id, since the pipeline's internal trades sheet is called "Holdings". Backups
 gain `UPGRADES["0001"]` (drop the Holdings bank rows and the `holdings`
 field), and the pin test moves to `0002`.
 

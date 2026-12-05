@@ -158,5 +158,41 @@ class InvestmentAccountTests(unittest.TestCase):
                 self.assertTrue(down is None or down["date"] not in buys, down)
 
 
+class SameDayInvestmentTests(unittest.TestCase):
+    """A deposit and a buy on the same day (the usual broker pattern)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from datetime import date as day
+        from uuid import uuid4
+
+        from personal_finance.books.seed import content_from_workbook
+        from personal_finance.books.version import build_version
+
+        nan = float("nan")
+        sheet = pd.DataFrame({
+            "Date": ["02/01/2025", "03/01/2025", "03/01/2025"], "Transaction number": [1, 2, 3],
+            "Type": ["Deposit", "Deposit", "Buy"], "ISIN": [nan, nan, "XS0000000002"],
+            "Name": [nan, nan, "Demo Fund 2"], "Shares": [nan, nan, 10.0], "Price": [nan, nan, 100.0],
+            "Amount": [500.0, 1000.0, 1000.0], "Balance": [500.0, 1500.0, 500.0],
+        })
+        accounts = pd.DataFrame([{"Account id": "Broker", "Bank": "Demo Broker", "Type": "Investment",
+                                  "Currency": "GBP", "Covered from": "01/01/2025", "Covered to": "31/01/2025"}])
+        sheets = {"Accounts": accounts, "Broker": sheet,
+                  "Tickers": pd.DataFrame({"ISIN": ["XS0000000002"], "YF name": ["DEMO2.L"]})}
+        content = content_from_workbook(sheets).content
+        version = build_version(content, day(2025, 1, 31), uuid4(), 1)
+        cls.row = account_stats(version.accounts)[0]
+
+    def test_values_are_end_of_day_cash_plus_shares(self):
+        self.assertEqual(self.row["entries"], 3)
+        self.assertAlmostEqual(self.row["balance"], 1500.0)
+        self.assertAlmostEqual(self.row["highest"]["value"], 1500.0)
+        self.assertAlmostEqual(self.row["lowest"]["value"], 500.0)
+        self.assertAlmostEqual(self.row["largest_increase"]["value"], 1000.0)
+        # The buy is not a fall: the only day-to-day step is the +1000.
+        self.assertGreaterEqual(self.row["largest_decrease"]["value"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

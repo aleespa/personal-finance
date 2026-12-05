@@ -11,8 +11,9 @@ from personal_finance.books.repository import BookRows, Closures
 from personal_finance.schemas import ACCOUNT_TYPES, CURRENCIES
 
 KIND = "account change"
-# "Accounts" would replace the Accounts sheet when the Book is turned back into sheets.
-RESERVED_IDS = {"total", "Accounts"}
+# "Accounts" and "Holdings" would replace the Accounts sheet and the pipeline's internal trades
+# sheet when the Book is turned back into sheets.
+RESERVED_IDS = {"Holdings", "total", "Accounts"}
 
 
 @dataclass(frozen=True)

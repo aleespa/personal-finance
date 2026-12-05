@@ -38,9 +38,8 @@ def account_stats(
     for acc in accounts.values():
         daily = mb[acc.account_id]
         entries = recorded_entries(acc.transactions)
-        if acc.investments is not None:
-            entries = _with_investments(entries, acc.investments)
-        rows.append(_stats(acc, entries, daily, end, end_day, assets, coverage.get(acc.account_id, [])))
+        values = _with_investments(entries, acc.investments) if acc.investments is not None else entries
+        rows.append(_stats(acc, entries, values, daily, end, end_day, assets, coverage.get(acc.account_id, [])))
     return rows
 
 
@@ -58,22 +57,30 @@ def recorded_entries(transactions: pd.DataFrame) -> pd.DataFrame:
 
 
 def _with_investments(entries: pd.DataFrame, investments: pd.DataFrame) -> pd.DataFrame:
-    """An Investment account's entries valued as its daily balance is: the cash after each
-    entry plus the cost basis of its shares at the end of that day, so a buy is no change."""
+    """An Investment account's values as its daily balance has them: one per day with entries,
+    the cash after that day's last entry plus the cost basis of its shares at the end of the day.
+
+    Within a day the cash and the shares move together (a deposit then a buy), so values are
+    per day: a buy is no change, and no value the account never held at a day's end appears.
+    """
     invested = (
         investments.assign(date=pd.to_datetime(investments["date"]).dt.normalize())
-        .set_index("date")["balance"]
+        .groupby("date")["balance"].last()
     )
-    days = entries["date"].dt.normalize()
+    last = entries.assign(day=entries["date"].dt.normalize()).groupby("day", sort=True).tail(1)
+    days = pd.DatetimeIndex(last["day"])
     at = invested.reindex(invested.index.union(days)).ffill().fillna(0.0).reindex(days)
-    balance = entries["balance"] + at.to_numpy()
-    return entries.assign(balance=balance, change=balance.diff())
+    balance = last["balance"].to_numpy() + at.to_numpy()
+    values = last.drop(columns="day").assign(balance=balance).reset_index(drop=True)
+    return values.assign(change=values["balance"].diff())
 
 
 def _stats(
-    acc, entries: pd.DataFrame, daily: pd.Series, end, end_day: date, assets: float,
-    blocks: list[BlockRecord],
+    acc, entries: pd.DataFrame, values: pd.DataFrame, daily: pd.Series, end, end_day: date,
+    assets: float, blocks: list[BlockRecord],
 ) -> dict:
+    """`entries` are the recorded entries; `values` the balances the lowest/highest and largest
+    increase/decrease are read from (the entries, or an Investment account's daily values)."""
     balance = float(daily.iloc[-1])
     first = entries["date"].min() if len(entries) else None
     last = entries["date"].max() if len(entries) else None
@@ -88,9 +95,9 @@ def _stats(
             (bool(found), behind)
         )
 
-    steps = entries["change"]
-    lowest = entries.loc[entries["balance"].idxmin()] if len(entries) else None
-    highest = entries.loc[entries["balance"].idxmax()] if len(entries) else None
+    steps = values["change"]
+    lowest = values.loc[values["balance"].idxmin()] if len(values) else None
+    highest = values.loc[values["balance"].idxmax()] if len(values) else None
     up = steps.idxmax() if steps.notna().any() else None
     down = steps.idxmin() if steps.notna().any() else None
 
@@ -117,8 +124,8 @@ def _stats(
         "average_12m": float(year.mean()),
         "lowest": _point(lowest),
         "highest": _point(highest),
-        "largest_increase": _step(entries, steps, up),
-        "largest_decrease": _step(entries, steps, down),
+        "largest_increase": _step(values, steps, up),
+        "largest_decrease": _step(values, steps, down),
         "first_entry": _date(first),
         "last_entry": _date(last),
         "closed_date": _date(closed),

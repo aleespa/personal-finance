@@ -147,14 +147,14 @@ describe('AccountsPage', () => {
     expect(detailRequests()['charts/account-coverage']).toBeUndefined();
   });
 
-  it('an account called Holdings is an ordinary account', async () => {
+  it('an Investment account has coverage and entries like any other', async () => {
     const fixture = await render({
-      accounts: [account('Small', { balance: 10 }), account('Holdings', { balance: 900 })],
+      accounts: [account('Small', { balance: 10 }), account('Broker', { balance: 900 })],
     });
     const block = { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01' };
     http.expectOne('/api/books/abc/versions/1/coverage').flush({
       end_date: '2025-03-01',
-      accounts: [{ id: 'Holdings', uid: 'u1', covered_from: '2025-01-01', covered_through: '2025-03-01',
+      accounts: [{ id: 'Broker', uid: 'u1', covered_from: '2025-01-01', covered_through: '2025-03-01',
                    behind: false, shade: ['#2a78d4', 0, 1], blocks: [block], gaps: [] }],
     });
     await new Promise((resolve) => setTimeout(resolve));
