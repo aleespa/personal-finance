@@ -59,8 +59,6 @@
   </p>
 }
 
-<app-banks-card />
-
 <section class="charts">
   <app-chart-card class="treemap" title="Balance by bank" [figureResource]="treemap">
     <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
@@ -91,3 +89,5 @@
 
   <app-chart-card class="wide" title="Total balance (7-day average)" [figureResource]="totalLine" />
 </section>
+
+<app-banks-card />
