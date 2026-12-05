@@ -52,6 +52,9 @@ def banks_from_accounts(account_rows: list[dict], update_seqs: list[int]) -> tup
     `position`), with default colours; it is valid from the first of its account rows and open
     while any of them is. A Holdings row starts at the first update. Returns the bank rows and the
     account rows with `bank_uid` in place of `bank`.
+
+    Frozen: migration 0004 and the backup upgrade from 0003 both use it, so changing it changes
+    what they produce.
     """
     names: dict[str, list[dict]] = {}
     for row in sorted(account_rows, key=lambda r: (r["valid_from"], r["position"])):

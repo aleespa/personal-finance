@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from personal_finance.api.books_routes import _repo, _update_info
 from personal_finance.api.edit_models import (
-    AccountBody, AccountListItem, AccountOut, AccountsOut, BlockOut, ConfirmCoverageBody, CoverageBody,
+    AccountBody, AccountListItem, AccountOut, AccountsOut, BankBody, BankOut, BanksOut, BlockOut, ConfirmCoverageBody, CoverageBody,
     EntriesBody, EntriesOut, OrderBody, RemoveCoverageBody, TickerOut, TickersBody, TickersOut, entry_out,
 )
 from personal_finance.api.models import UpdateInfo
@@ -18,6 +18,7 @@ from personal_finance.books import coverage
 from personal_finance.books.edit_coverage import confirm_assumed, declare_coverage, remove_coverage
 from personal_finance.books.edit_entries import EntryInput, TradeInput, set_entries, set_tickers
 from personal_finance.books.banks import finalize_banks
+from personal_finance.books.edit_banks import edit_bank
 from personal_finance.books.editing import Change, EditInvalid, preview
 from personal_finance.books.repository import BookRows, StaleUpdate
 from personal_finance.books.version import build_version
@@ -189,6 +190,26 @@ def post_remove_coverage(
         request, book_id, body.base_update,
         lambda rows: remove_coverage(rows, account_uid, body.start, body.confirm),
     )
+
+
+@router.get("/books/{book_id}/banks")
+def get_banks(request: Request, book_id: UUID) -> BanksOut:
+    rows = _repo(request).load_rows(book_id)
+    counts: dict[UUID, int] = {}
+    for _, account in rows.accounts:
+        if account.bank_uid is not None:
+            counts[account.bank_uid] = counts.get(account.bank_uid, 0) + 1
+    banks = sorted((b for _, b in rows.banks), key=lambda b: (b.holdings, b.name.casefold()))
+    return BanksOut(base_update=rows.seq, banks=[
+        BankOut(bank_uid=b.bank_uid, name=b.name, color=b.color, holdings=b.holdings,
+                accounts=counts.get(b.bank_uid, 0))
+        for b in banks
+    ])
+
+
+@router.patch("/books/{book_id}/banks/{bank_uid}", status_code=201)
+def patch_bank(request: Request, book_id: UUID, bank_uid: UUID, body: BankBody) -> UpdateInfo:
+    return _save(request, book_id, body.base_update, lambda rows: edit_bank(rows, bank_uid, body.name, body.color))
 
 
 @router.get("/books/{book_id}/tickers")

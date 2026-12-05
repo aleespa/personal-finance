@@ -189,6 +189,25 @@ class TickersOut(BaseModel):
     tickers: list[TickerOut]
 
 
+class BankOut(BaseModel):
+    bank_uid: UUID
+    name: str
+    color: str
+    holdings: bool
+    accounts: int  # open accounts in the bank
+
+
+class BanksOut(BaseModel):
+    base_update: Optional[int]
+    banks: list[BankOut]
+
+
+class BankBody(BaseModel):
+    base_update: Optional[int]
+    name: Optional[str] = None
+    color: Optional[str] = None
+
+
 class TickersBody(BaseModel):
     base_update: Optional[int]
     tickers: dict[str, Optional[str]]
