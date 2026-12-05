@@ -20,7 +20,9 @@ import { EntriesEditorPage } from './entries-editor.page';
 const CURRENT: AccountOut = {
   uid: 'u1',
   account_id: 'Bank A',
+  bank_uid: 'b-north',
   bank: 'Northbank',
+  bank_color: '#2a78d6',
   account_number: null,
   type: 'Current',
   currency: 'GBP',

@@ -11,14 +11,17 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 
 import { BookService } from '../../core/book.service';
-import { AccountListItem, AccountsList, STALE_MESSAGE } from '../../core/models';
+import { AccountListItem, AccountsList, BanksOut, STALE_MESSAGE } from '../../core/models';
+import { BANK_PALETTE } from '../../shared/chart-theme';
 import { ManageAccountsPage } from './manage-accounts.page';
 
 function item(over: Partial<AccountListItem>): AccountListItem {
   return {
     uid: 'u1',
     account_id: 'Bank A',
+    bank_uid: 'b-north',
     bank: 'Northbank',
+    bank_color: '#2a78d6',
     account_number: null,
     type: 'Current',
     currency: 'GBP',
@@ -53,6 +56,15 @@ const LIST: AccountsList = {
       closed_date: '2025-06-30',
       covered_through: null,
     }),
+  ],
+};
+
+const BANKS: BanksOut = {
+  base_update: 4,
+  banks: [
+    { bank_uid: 'b-north', name: 'Northbank', color: '#2a78d6', holdings: false, accounts: 3 },
+    { bank_uid: 'b-west', name: 'Westgate Bank', color: '#eb6834', holdings: false, accounts: 0 },
+    { bank_uid: 'b-hold', name: 'Holdings', color: '#b8860b', holdings: true, accounts: 0 },
   ],
 };
 
@@ -99,6 +111,10 @@ describe('ManageAccountsPage', () => {
     fixture.detectChanges();
     currentFixture = fixture;
     return fixture;
+  }
+
+  function flushBanks(banks: BanksOut = BANKS) {
+    http.expectOne('/api/books/a/banks').flush(banks);
   }
 
   let currentFixture: ComponentFixture<ManageAccountsPage>;
@@ -370,6 +386,7 @@ describe('ManageAccountsPage', () => {
     const fixture = await setup();
     (fixture.nativeElement.querySelector('button.add') as HTMLButtonElement).click();
     await settle(fixture);
+    flushBanks();
     const field = (name: string) =>
       overlay().querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLSelectElement;
     field('account_id').value = 'Bank D';
@@ -389,7 +406,7 @@ describe('ManageAccountsPage', () => {
       base_update: 4,
       account: {
         account_id: 'Bank D',
-        bank: null,
+        bank_uid: null,
         account_number: null,
         type: 'Savings',
         currency: 'GBP',
@@ -423,6 +440,9 @@ describe('ManageAccountsPage', () => {
         menuItem('toggle-closed')!.click();
       }
       await settle(fixture);
+      if (opener === 'add') {
+        flushBanks();
+      }
       expect(overlay().querySelector('mat-dialog-container')).not.toBeNull();
       escape();
       backdrop();
@@ -434,10 +454,113 @@ describe('ManageAccountsPage', () => {
     }
   });
 
+  async function openAdd(fixture: ComponentFixture<ManageAccountsPage>, banks: BanksOut = BANKS) {
+    (fixture.nativeElement.querySelector('button.add') as HTMLButtonElement).click();
+    await settle(fixture);
+    flushBanks(banks);
+    await settle(fixture);
+    const id = overlay().querySelector('[name="account_id"]') as HTMLInputElement;
+    id.value = 'Bank D';
+    id.dispatchEvent(new Event('input'));
+  }
+
+  async function chooseBank(fixture: ComponentFixture<ManageAccountsPage>, label: string) {
+    (overlay().querySelector('mat-select[name="bank"] .mat-mdc-select-trigger') as HTMLElement).click();
+    await settle(fixture);
+    Array.from(document.querySelectorAll<HTMLElement>('mat-option'))
+      .find((o) => o.textContent?.trim() === label)!
+      .click();
+    await settle(fixture);
+  }
+
+  const bankOptions = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('mat-option')).map((o) => o.textContent?.trim());
+
+  it('bank select lists No bank, open banks (not Holdings) and New bank…', async () => {
+    const fixture = await setup();
+    await openAdd(fixture);
+    (overlay().querySelector('mat-select[name="bank"] .mat-mdc-select-trigger') as HTMLElement).click();
+    await settle(fixture);
+    expect(bankOptions()).toEqual(['No bank', 'Northbank', 'Westgate Bank', 'New bank…']);
+  });
+
+  it('choosing an existing bank sends bank_uid', async () => {
+    const fixture = await setup();
+    await openAdd(fixture);
+    await chooseBank(fixture, 'Westgate Bank');
+    (overlay().querySelector('button.save') as HTMLButtonElement).click();
+    const request = http.expectOne('/api/books/a/accounts');
+    expect(request.request.body.account.bank_uid).toBe('b-west');
+    expect(request.request.body.account.new_bank).toBeUndefined();
+    request.flush({ seq: 5 });
+    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
+    http.expectOne('/api/books/a/accounts').flush(LIST);
+  });
+
+  it('New bank… shows name and colour (pre-set to the first unused palette colour) and sends new_bank', async () => {
+    const fixture = await setup();
+    await openAdd(fixture);
+    expect(overlay().querySelector('[name="new_bank_name"]')).toBeNull();
+    await chooseBank(fixture, 'New bank…');
+    const name = overlay().querySelector('[name="new_bank_name"]') as HTMLInputElement;
+    expect(name).not.toBeNull();
+    // Northbank and Westgate Bank use palette slots 0 and 1; Holdings doesn't count.
+    expect(overlay().querySelector('button.swatch[aria-pressed="true"]')?.getAttribute('aria-label'))
+      .toBe('Use colour ' + BANK_PALETTE[2]);
+    name.value = ' Harbor ';
+    name.dispatchEvent(new Event('input'));
+    (overlay().querySelector('button.save') as HTMLButtonElement).click();
+    const request = http.expectOne('/api/books/a/accounts');
+    expect(request.request.body.account.bank_uid).toBeNull();
+    expect(request.request.body.account.new_bank).toEqual({ name: 'Harbor', color: BANK_PALETTE[2] });
+    request.flush({ seq: 5 });
+    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
+    http.expectOne('/api/books/a/accounts').flush(LIST);
+  });
+
+  it('422 on account.new_bank.name shows under the name field', async () => {
+    const fixture = await setup();
+    await openAdd(fixture);
+    await chooseBank(fixture, 'New bank…');
+    (overlay().querySelector('button.save') as HTMLButtonElement).click();
+    http.expectOne('/api/books/a/accounts').flush(
+      { detail: [{ loc: ['body', 'account', 'new_bank', 'name'], msg: 'Bank name is required.' }] },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await settle(fixture);
+    const error = overlay().querySelector('p.new-bank-error');
+    expect(error?.textContent).toContain('Bank name is required.');
+    expect(overlay().querySelector('p.form-error')).toBeNull();
+  });
+
+  it('closing an account keeps its bank_uid', async () => {
+    const fixture = await setup();
+    await openMenu(fixture, 0);
+    menuItem('toggle-closed')!.click();
+    await settle(fixture);
+    (overlay().querySelector('button.confirm') as HTMLButtonElement).click();
+    const request = await vi.waitFor(() =>
+      http.expectOne((r) => r.url === '/api/books/a/accounts/u1'),
+    );
+    expect(request.request.body.account.bank_uid).toBe('b-north');
+    expect('bank' in request.request.body.account).toBe(false);
+    request.flush({ seq: 5 });
+    await vi.waitFor(() => expect(afterSave).toHaveBeenCalledWith('a'));
+    http.expectOne('/api/books/a/accounts').flush(LIST);
+  });
+
+  it('shows the bank colour next to its name', async () => {
+    const fixture = await setup();
+    const cell = (fixture.nativeElement as HTMLElement).querySelector('tr.account-row td.mat-column-bank')!;
+    expect(cell.textContent?.trim()).toBe('Northbank');
+    expect((cell.querySelector('.swatch-dot') as HTMLElement).style.background).toContain('rgb(42, 120, 214)');
+  });
+
   it('shows a 422 message under the matching field', async () => {
     const fixture = await setup();
     (fixture.nativeElement.querySelector('button.add') as HTMLButtonElement).click();
     await settle(fixture);
+    flushBanks();
     (overlay().querySelector('button.save') as HTMLButtonElement).click();
     http
       .expectOne('/api/books/a/accounts')
@@ -533,6 +656,7 @@ describe('ManageAccountsPage', () => {
     const fixture = await setup();
     (fixture.nativeElement.querySelector('button.add') as HTMLButtonElement).click();
     await settle(fixture);
+    flushBanks();
     expect(overlay().querySelector('mat-form-field mat-select[name="type"]')).toBeTruthy();
     expect(overlay().querySelector('mat-form-field mat-select[name="currency"]')).toBeTruthy();
     expect(overlay().querySelector('select')).toBeNull();

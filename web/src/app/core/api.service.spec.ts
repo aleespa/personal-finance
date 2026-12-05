@@ -8,7 +8,7 @@ import { AccountIn, EntryIn } from './models';
 
 const ACCOUNT: AccountIn = {
   account_id: 'Bank A',
-  bank: 'Northbank',
+  bank_uid: 'b-north',
   account_number: null,
   type: 'Current',
   currency: 'GBP',

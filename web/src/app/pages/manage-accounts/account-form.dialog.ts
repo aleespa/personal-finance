@@ -8,10 +8,13 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
 import { ApiService } from '../../core/api.service';
+import { BankColorPickerComponent } from '../../shared/bank-color-picker.component';
+import { BANK_PALETTE } from '../../shared/chart-theme';
 import {
   ACCOUNT_TYPES,
   AccountIn,
   AccountOut,
+  BankOut,
   CURRENCIES,
   FieldError,
   STALE_MESSAGE,
@@ -32,10 +35,32 @@ function isAccountField(error: FieldError): boolean {
   return error.loc.length === 3 && error.loc[0] === 'body' && error.loc[1] === 'account';
 }
 
+function isNewBankField(error: FieldError): boolean {
+  return error.loc.length === 4 && error.loc[0] === 'body' && error.loc[1] === 'account'
+    && error.loc[2] === 'new_bank';
+}
+
+/** The bank select's value for "create a new bank". */
+const NEW_BANK = '__new__';
+
+/** Mirrors books/banks.default_color: the first palette colour no bank uses (Holdings aside). */
+export function defaultBankColor(banks: readonly BankOut[]): string {
+  const own = banks.filter((b) => !b.holdings);
+  const used = new Set(own.map((b) => b.color.toLowerCase()));
+  return BANK_PALETTE.find((c) => !used.has(c)) ?? BANK_PALETTE[own.length % BANK_PALETTE.length];
+}
+
 /** Closes with `true` after a save, `'reload'` when the Book changed, else undefined. */
 @Component({
   selector: 'app-account-form-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    BankColorPickerComponent,
+    MatButtonModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.account ? 'Edit account' : 'Add account' }}</h2>
@@ -67,16 +92,38 @@ function isAccountField(error: FieldError): boolean {
 
       <mat-form-field>
         <mat-label>Bank</mat-label>
-        <input
-          matInput
-          name="bank"
-          autocomplete="off"
-          [value]="bank()"
-          (input)="bank.set(value($event))"
-        />
+        <mat-select name="bank" [value]="bank()" (selectionChange)="bank.set($event.value)">
+          <mat-option [value]="null">No bank</mat-option>
+          @for (option of banks(); track option.bank_uid) {
+            <mat-option [value]="option.bank_uid">{{ option.name }}</mat-option>
+          }
+          <mat-option [value]="newBank">New bank…</mat-option>
+        </mat-select>
       </mat-form-field>
-      @for (message of fieldErrors()['bank'] ?? []; track message) {
+      @for (message of fieldErrors()['bank_uid'] ?? []; track message) {
         <p class="error field-error">{{ message }}</p>
+      }
+      @if (bank() === newBank) {
+        <mat-form-field>
+          <mat-label>New bank name</mat-label>
+          <input
+            matInput
+            name="new_bank_name"
+            autocomplete="off"
+            [value]="newBankName()"
+            (input)="newBankName.set(value($event))"
+          />
+        </mat-form-field>
+        @for (message of newBankErrors()['name'] ?? []; track message) {
+          <p class="error new-bank-error">{{ message }}</p>
+        }
+        <div class="new-bank-color">
+          <span class="label">Colour</span>
+          <app-bank-color-picker [(value)]="newBankColor" />
+        </div>
+        @for (message of newBankErrors()['color'] ?? []; track message) {
+          <p class="error new-bank-error">{{ message }}</p>
+        }
       }
 
       <mat-form-field>
@@ -138,6 +185,16 @@ function isAccountField(error: FieldError): boolean {
       color: var(--mat-sys-error);
       margin: 0 0 8px;
     }
+    .new-bank-color {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .new-bank-color .label {
+      font: var(--mat-sys-body-small);
+      color: var(--mat-sys-on-surface-variant);
+    }
   `,
 })
 export class AccountFormDialog {
@@ -150,7 +207,13 @@ export class AccountFormDialog {
   protected readonly currencies = CURRENCIES;
 
   protected readonly accountId = signal(this.data.account?.account_id ?? '');
-  protected readonly bank = signal(this.data.account?.bank ?? '');
+  protected readonly newBank = NEW_BANK;
+  /** Open banks the account can join (not Holdings), loaded when the dialog opens. */
+  protected readonly banks = signal<BankOut[]>([]);
+  /** A bank uid, null for no bank, or NEW_BANK. */
+  protected readonly bank = signal<string | null>(this.data.account?.bank_uid ?? null);
+  protected readonly newBankName = signal('');
+  protected readonly newBankColor = signal<string>(BANK_PALETTE[0]);
   protected readonly accountNumber = signal(this.data.account?.account_number ?? '');
   protected readonly type = signal<string>(this.data.account?.type ?? ACCOUNT_TYPES[0]);
   protected readonly currency = signal<string>(this.data.account?.currency ?? CURRENCIES[0]);
@@ -168,13 +231,31 @@ export class AccountFormDialog {
     return byField;
   });
 
+  protected readonly newBankErrors = computed(() => {
+    const byField: Record<string, string[]> = {};
+    for (const error of this.errors().filter(isNewBankField)) {
+      (byField[String(error.loc[3])] ??= []).push(error.msg);
+    }
+    return byField;
+  });
+
   protected readonly formErrors = computed(() => {
     const messages = this.errors()
-      .filter((e) => !isAccountField(e))
+      .filter((e) => !isAccountField(e) && !isNewBankField(e))
       .map((e) => e.msg);
     const other = this.otherError();
     return other ? [...messages, other] : messages;
   });
+
+  constructor() {
+    this.api.listBanks(this.data.bookId).subscribe({
+      next: (list) => {
+        this.banks.set(list.banks.filter((b) => !b.holdings));
+        this.newBankColor.set(defaultBankColor(list.banks));
+      },
+      error: (error: unknown) => this.otherError.set(errorMessage(error)),
+    });
+  }
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
@@ -184,7 +265,10 @@ export class AccountFormDialog {
     const existing = this.data.account;
     const account: AccountIn = {
       account_id: this.accountId().trim(),
-      bank: this.bank().trim() || null,
+      bank_uid: this.bank() === NEW_BANK ? null : this.bank(),
+      ...(this.bank() === NEW_BANK
+        ? { new_bank: { name: this.newBankName().trim(), color: this.newBankColor() } }
+        : {}),
       account_number: this.accountNumber().trim() || null,
       type: this.type(),
       currency: this.currency(),

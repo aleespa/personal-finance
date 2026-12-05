@@ -51,7 +51,14 @@
           </ng-container>
           <ng-container matColumnDef="bank">
             <th mat-header-cell *matHeaderCellDef>Bank</th>
-            <td mat-cell *matCellDef="let account">{{ account.bank }}</td>
+            <td mat-cell *matCellDef="let account">
+              @if (account.bank) {
+                <span class="bank">
+                  <span class="swatch-dot" aria-hidden="true" [style.background]="account.bank_color"></span>
+                  {{ account.bank }}
+                </span>
+              }
+            </td>
           </ng-container>
           <ng-container matColumnDef="type">
             <th mat-header-cell *matHeaderCellDef>Type</th>

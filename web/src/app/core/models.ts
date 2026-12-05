@@ -160,9 +160,8 @@ export interface EntriesTable {
 // Mirrors personal_finance/api/edit_models.py. Dates in requests must be naive
 // ISO strings (see `toNaiveIso`).
 
-export interface AccountIn {
+interface AccountFields {
   account_id: string;
-  bank: string | null;
   account_number: string | null;
   type: string;
   currency: string;
@@ -171,8 +170,18 @@ export interface AccountIn {
   closed_date: string | null;
 }
 
-export interface AccountOut extends AccountIn {
+/** An account to save: an existing bank (`bank_uid`, null for none) or a `new_bank`, not both. */
+export interface AccountIn extends AccountFields {
+  bank_uid: string | null;
+  new_bank?: { name: string; color: string };
+}
+
+export interface AccountOut extends AccountFields {
   uid: string;
+  bank_uid: string | null;
+  /** The bank's name and colour; null without a bank. */
+  bank: string | null;
+  bank_color: string | null;
 }
 
 export interface AccountListItem extends AccountOut {

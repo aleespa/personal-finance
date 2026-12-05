@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, field_validator
 
-from personal_finance.books.content import AccountRecord, EntryRecord
+from personal_finance.books.content import AccountRecord, BankRecord, EntryRecord
 
 
 def _blank_to_none(value):
@@ -44,6 +44,7 @@ class AccountOut(BaseModel):
     account_id: str
     bank_uid: Optional[UUID]
     bank: Optional[str]  # the bank's name
+    bank_color: Optional[str]
     account_number: Optional[str]
     type: str
     currency: str
@@ -51,10 +52,11 @@ class AccountOut(BaseModel):
     closed_date: Optional[date]
 
     @classmethod
-    def of(cls, account: AccountRecord, bank_names: dict[UUID, str]) -> "AccountOut":
+    def of(cls, account: AccountRecord, banks: dict[UUID, BankRecord]) -> "AccountOut":
+        bank = banks.get(account.bank_uid)
         return cls(
             uid=account.account_uid, account_id=account.account_id, bank_uid=account.bank_uid,
-            bank=bank_names.get(account.bank_uid),
+            bank=None if bank is None else bank.name, bank_color=None if bank is None else bank.color,
             account_number=account.account_number, type=account.type, currency=account.currency,
             closed=account.status == "Closed", closed_date=account.closed_date,
         )

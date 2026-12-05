@@ -88,13 +88,13 @@ def list_accounts(request: Request, book_id: UUID) -> AccountsOut:
     for _, entry in rows.entries:
         counts[entry.account_uid] = counts.get(entry.account_uid, 0) + 1
     ordered = sorted(rows.accounts, key=lambda t: (t[1].position, t[0]))
-    bank_names = {b.bank_uid: b.name for _, b in rows.banks}
+    banks = {b.bank_uid: b for _, b in rows.banks}
     items = []
     for _, a in ordered:
         blocks = coverage.account_blocks((b for _, b in rows.blocks), a.account_uid)
         found = coverage.gaps(blocks)
         items.append(AccountListItem(
-            **AccountOut.of(a, bank_names).model_dump(), entries=counts.get(a.account_uid, 0),
+            **AccountOut.of(a, banks).model_dump(), entries=counts.get(a.account_uid, 0),
             covered_through=coverage.covered_through(blocks), gaps=len(found), gap_days=sum(g.days for g in found),
             assumed=any(b.assumed for b in blocks),
         ))
@@ -140,7 +140,7 @@ def get_entries(request: Request, book_id: UUID, account_uid: UUID) -> EntriesOu
         previous = entry.balance
     blocks = coverage.account_blocks((b for _, b in rows.blocks), account_uid)
     return EntriesOut(
-        base_update=rows.seq, account=AccountOut.of(account, {b.bank_uid: b.name for _, b in rows.banks}),
+        base_update=rows.seq, account=AccountOut.of(account, {b.bank_uid: b for _, b in rows.banks}),
         entries=entries,
         blocks=[
             BlockOut(start=b.start, end=b.end, assumed=b.assumed, update=b.update, vintage=b.vintage)

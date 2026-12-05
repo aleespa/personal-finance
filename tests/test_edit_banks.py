@@ -48,6 +48,12 @@ class EditBankApiTests(unittest.TestCase):
         self.assertEqual([(b["name"], b["holdings"], b["accounts"]) for b in out["banks"]],
                          [("Northbank", False, 1), ("Westgate Bank", False, 1), ("Holdings", True, 0)])
 
+    def test_accounts_carry_bank_colour(self):
+        book = self.book()
+        accounts = self.client.get(f"/api/books/{book}/accounts").json()["accounts"]
+        self.assertEqual([(a["bank"], a["bank_color"]) for a in accounts],
+                         [("Northbank", "#123456"), ("Westgate Bank", "#123456")])
+
     def test_rename(self):
         book = self.book()
         r = self.patch(book, self.uid(book, "Northbank"), name=" North Bank ")

@@ -196,7 +196,7 @@ export class ManageAccountsPage {
         }
         const body: AccountIn = {
           account_id: account.account_id,
-          bank: account.bank,
+          bank_uid: account.bank_uid,
           account_number: account.account_number,
           type: account.type,
           currency: account.currency,
