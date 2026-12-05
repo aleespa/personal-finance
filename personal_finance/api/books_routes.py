@@ -1,5 +1,5 @@
 import io
-from datetime import date
+from datetime import date, datetime, timezone
 import logging
 from pathlib import PurePath
 from urllib.parse import quote
@@ -10,6 +10,7 @@ from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFil
 from python_calamine import CalamineError
 
 from personal_finance.api.models import BookCreate, BookInfo, UpdateInfo
+from personal_finance.books.backup import backup_file_name, read_backup, write_backup
 from personal_finance.books.repository import (
     BookRepository,
     BookRow,
@@ -20,6 +21,7 @@ from personal_finance.books.repository import (
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
+from personal_finance.db.migrate import head_revision
 
 # Sync endpoints run in FastAPI's thread pool. BookNotFound is turned into a
 # 404 by an exception handler in main.py.
@@ -39,6 +41,14 @@ def _update_info(update: UpdateRow, latest: Optional[int]) -> UpdateInfo:
         as_of=update.as_of, undone=update.undone, has_file=update.file_name is not None, file_name=update.file_name,
         can_undo=not update.undone and update.seq == latest,
     )
+
+
+def _attachment(file_name: str) -> str:
+    """Content-Disposition for a download: an ASCII fallback plus the exact UTF-8 name."""
+    fallback = "".join(
+        c if c.isascii() and c.isprintable() and c not in "\"\\" else "_" for c in file_name
+    )
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(file_name)}"
 
 
 def _repo(request: Request) -> BookRepository:
@@ -94,6 +104,24 @@ def create_book_from_workbook(
     return _book_info(created)
 
 
+@router.post("/books/restore", status_code=201)
+def restore_book(request: Request, file: UploadFile) -> BookInfo:
+    # BackupInvalid is turned into a 422 by an exception handler in main.py.
+    data = read_backup(file.file.read(), head_revision())
+    return _book_info(_repo(request).restore(data))
+
+
+@router.get("/books/{book_id}/backup")
+def backup_book(request: Request, book_id: UUID) -> Response:
+    data = _repo(request).export_rows(book_id)
+    blob = write_backup(data, datetime.now(timezone.utc), head_revision())
+    return Response(
+        blob,
+        media_type="application/zip",
+        headers={"Content-Disposition": _attachment(backup_file_name(data.book["name"], date.today()))},
+    )
+
+
 @router.get("/books/{book_id}")
 def get_book(request: Request, book_id: UUID) -> BookInfo:
     return _book_info(_repo(request).get_book(book_id))
@@ -139,12 +167,8 @@ def update_file(request: Request, book_id: UUID, seq: int) -> Response:
         file_name, data = _repo(request).update_file(book_id, seq)
     except VersionNotFound:
         raise HTTPException(409, "This update has no file.")
-    fallback = "".join(
-        c if c.isascii() and c.isprintable() and c not in "\"\\" else "_" for c in file_name
-    )
-    disposition = f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(file_name)}"
     return Response(
         data,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": disposition},
+        headers={"Content-Disposition": _attachment(file_name)},
     )

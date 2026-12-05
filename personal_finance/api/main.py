@@ -17,6 +17,7 @@ from personal_finance.api.edit_routes import router as edit_router
 from personal_finance.api.import_routes import router as import_router
 from personal_finance.api.routes import router
 from personal_finance.api.versions import VersionCache
+from personal_finance.books.backup import BackupInvalid
 from personal_finance.books.editing import EditInvalid, NeedsConfirmation
 from personal_finance.books.repository import (
     BookNotFound, BookRepository, InvalidClosure, StaleUpdate,
@@ -39,6 +40,10 @@ def create_app(
     @app.exception_handler(BookNotFound)
     def book_not_found(request, exc):
         return JSONResponse({"detail": "Book not found."}, status_code=404)
+
+    @app.exception_handler(BackupInvalid)
+    def backup_invalid(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
 
     @app.exception_handler(InvalidClosure)
     def invalid_closure(request, exc):
