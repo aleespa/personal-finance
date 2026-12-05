@@ -11,7 +11,8 @@ View = Literal["bank", "account"]
 
 
 def plot_stacked_ts_balance_by_bank(
-    accounts, start_date, end_date, view: View = "bank", uncovered: list[Gap] | None = None
+    accounts, start_date, end_date, view: View = "bank", uncovered: list[Gap] | None = None,
+    colors: dict[str, str] | None = None,
 ):
     """
     Diverging stacked month-end balances.
@@ -38,7 +39,7 @@ def plot_stacked_ts_balance_by_bank(
     -------
     fig : plotly.graph_objects.Figure
     """
-    groups = bank_groups(accounts)
+    groups = bank_groups(accounts, colors or {})
 
     monthly = (
         accounts.merged_balances.loc[start_date:end_date]
@@ -51,7 +52,7 @@ def plot_stacked_ts_balance_by_bank(
     negative = monthly.clip(upper=0)
 
     fig = go.Figure()
-    for group in groups.palette:
+    for group in groups.brand:
         columns = [aid for aid in monthly.columns if groups.group_of.get(aid) == group]
         if view == "bank":
             for values, show_legend in [(positive, True), (negative, False)]:
@@ -83,7 +84,7 @@ def plot_stacked_ts_balance_by_bank(
                             legendgroup=group,
                             legendgrouptitle_text=group,
                             showlegend=show_legend,
-                            marker_color=groups.palette[group],
+                            marker_color=groups.shade[account_id],
                             hovertemplate=(
                                 f"<b>%{{fullData.name}}</b> ({bank}) · %{{x|%b %Y}}<br>"
                                 "£%{y:,.0f}<extra></extra>"

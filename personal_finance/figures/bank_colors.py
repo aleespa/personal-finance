@@ -1,46 +1,36 @@
 """Bank groups and their colours, shared by every chart coloured by bank.
 
-Accounts are grouped by bank (Holdings is a group of its own) and the groups
-are ranked by their peak month-end size. With up to eight groups all are
-shown; with more, the top seven are and the rest fold into "Other banks".
+Accounts are grouped by bank (Holdings is a group of its own, accounts without a bank form
+"No bank") and the groups are ranked by their peak month-end size over the whole history, so a
+group keeps its place whatever range or month a chart shows. Every bank is shown.
 
-Each group has two colours:
-
-- ``palette``: a slot of the validated colour-blind-safe palette, in rank
-  order. Used where accounts are shown individually (the by-account view).
-- ``brand``: the bank's colour from the optional, git-ignored
-  ``bank_colors.json`` (repo root; copy ``bank_colors.example.json``). Holdings
-  uses ``HOLDINGS_BRAND`` unless the file overrides it. Banks without an entry
-  fall back to their palette colour; so does a bank whose brand colour is
-  identical to a larger bank's (e.g. two banks of the same group).
-
-"Other banks" is grey in both. The ranking uses the whole history, so a group
-keeps its colours whatever date range or month a chart shows.
+Colours come from the Book's banks (``LoadedVersion.bank_colors``): ``brand`` is a group's colour
+and ``shade`` gives each account a shade of its group's colour, for charts that draw accounts
+individually. "No bank", and a bank without a colour, are the neutral ``OTHER``.
 ``calculate_balances`` must have run first.
 """
-import json
-import logging
+import colorsys
 from dataclasses import dataclass
 
-from personal_finance.figures.colors import CATEGORICAL, OTHER
-from personal_finance.paths import PROJECT_ROOT
-
-logger = logging.getLogger(__name__)
+from personal_finance.figures.colors import OTHER
 
 HOLDINGS = "Holdings"
 HOLDINGS_BRAND = "#b8860b"
 NO_BANK = "No bank"
-OTHER_BANKS = "Other banks"
+
+# Shades step lightness by this much, alternately lighter and darker, within these bounds.
+_STEP = 0.10
+_LIGHTNESS = (0.22, 0.82)
 
 
 @dataclass(frozen=True)
 class BankGroups:
-    # account id -> group name (a bank, "Holdings" or "Other banks")
+    # account id -> group name (a bank, "Holdings" or "No bank")
     group_of: dict[str, str]
-    # group name -> palette colour, in rank order (the order to stack and list them)
-    palette: dict[str, str]
-    # group name -> brand colour, same keys and order
+    # group name -> colour, in rank order (the order to stack and list them)
     brand: dict[str, str]
+    # account id -> a shade of its group's colour (the first account gets the colour itself)
+    shade: dict[str, str]
 
 
 def bank_of(account) -> str:
@@ -50,32 +40,47 @@ def bank_of(account) -> str:
     return account.bank if isinstance(account.bank, str) and account.bank else NO_BANK
 
 
-def bank_groups(accounts) -> BankGroups:
-    banks = {acc.account_id: bank_of(acc) for acc in accounts.values()}
-    ranked = _rank_banks(accounts, banks)
-
-    if len(ranked) <= len(CATEGORICAL):
-        kept, folded = ranked, []
-    else:
-        kept, folded = ranked[: len(CATEGORICAL) - 1], ranked[len(CATEGORICAL) - 1 :]
-
-    palette = {bank: CATEGORICAL[i] for i, bank in enumerate(kept)}
-    brands = {HOLDINGS: HOLDINGS_BRAND, **_load_brand_colors()}
-    brand, used = {}, set()
-    for bank in kept:
-        color = brands.get(bank, "").lower()
-        if not color or color in used:
-            color = palette[bank]
-        brand[bank] = color
-        used.add(color)
-    if folded:
-        palette[OTHER_BANKS] = brand[OTHER_BANKS] = OTHER
-
-    group_of = {
-        account_id: bank if bank in palette else OTHER_BANKS
-        for account_id, bank in banks.items()
+def bank_groups(accounts, colors: dict[str, str]) -> BankGroups:
+    group_of = {acc.account_id: bank_of(acc) for acc in accounts.values()}
+    ranked = _rank_banks(accounts, group_of)
+    defaults = {HOLDINGS: HOLDINGS_BRAND, NO_BANK: OTHER}
+    brand = {
+        bank: (colors.get(bank) if bank != NO_BANK else None) or defaults.get(bank, OTHER)
+        for bank in ranked
     }
-    return BankGroups(group_of=group_of, palette=palette, brand=brand)
+    brand = {bank: color.lower() for bank, color in brand.items()}
+    shades: dict[str, str] = {}
+    for bank in ranked:
+        members = [aid for aid, b in group_of.items() if b == bank]
+        for index, account_id in enumerate(members):
+            shades[account_id] = shade(brand[bank], index, len(members))
+    return BankGroups(group_of=group_of, brand=brand, shade=shades)
+
+
+def shade(color: str, index: int, count: int) -> str:
+    """The `index`-th of `count` shades of `color`: the colour itself first, then lighter and
+    darker in turn, keeping its hue and saturation."""
+    if index == 0:
+        return color
+    r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, light, sat = colorsys.rgb_to_hls(r, g, b)
+    low, high = _LIGHTNESS
+    # Candidate lightnesses: +1, -1, +2, -2, ... steps; those outside the bounds are skipped,
+    # so every account still gets a distinct shade.
+    candidates = []
+    step = 1
+    while len(candidates) < count - 1 and step < 20:
+        for sign in (1, -1):
+            value = light + sign * step * _STEP
+            if low <= value <= high:
+                candidates.append(value)
+        step += 1
+    if index - 1 < len(candidates):
+        light = candidates[index - 1]
+    else:  # more accounts than fit: spread evenly across the bounds
+        light = low + (high - low) * index / max(count - 1, 1)
+    rr, gg, bb = colorsys.hls_to_rgb(hue, light, sat)
+    return "#" + "".join(f"{round(c * 255):02x}" for c in (rr, gg, bb))
 
 
 def _rank_banks(accounts, banks: dict[str, str]) -> list[str]:
@@ -86,14 +91,3 @@ def _rank_banks(accounts, banks: dict[str, str]) -> list[str]:
         columns = [aid for aid, b in banks.items() if b == bank and aid in monthly.columns]
         size[bank] = float(monthly[columns].sum(axis=1).max()) if columns else 0.0
     return sorted(size, key=lambda bank: (-size[bank], bank))
-
-
-def _load_brand_colors() -> dict[str, str]:
-    path = PROJECT_ROOT / "bank_colors.json"
-    if not path.exists():
-        return {}
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        logger.warning(f"Ignoring {path}: {error}")
-        return {}

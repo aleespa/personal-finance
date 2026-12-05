@@ -20,7 +20,7 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads a
 * Light and dark themes (follows your OS, with a toggle)
 * Workbook problems listed when you create a Book with the sheet, column and Excel row
 * Historical prices for holdings fetched automatically and cached locally
-* Bank brand colours (optional: copy `bank_colors.example.json` to a local, git-ignored `bank_colors.json`; without it every bank uses its palette colour); with more than eight banks, the smaller ones are grouped as "Other banks". The balances chart can also be split by account, in colour-blind-safe colours
+* Bank colours: each Book stores its banks with a colour you choose in the Overview's Banks table (or when an account adds a new bank); charts colour banks with it and individual accounts with shades of it. The balances chart can also be split by account
 
 ## Installation
 

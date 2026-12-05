@@ -7,11 +7,14 @@ import plotly.graph_objects as go
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from personal_finance.account_stats import account_entries, account_stats
+from personal_finance.bank_stats import bank_rows
 from personal_finance.api.models import (
     AccountCoverage,
     AccountInfo,
     AccountsTable,
     BalancesTable,
+    BankRow,
+    BanksTable,
     CoverageBlock,
     CoverageGap,
     CoverageTable,
@@ -103,6 +106,11 @@ def accounts_table(workbook: Version) -> AccountsTable:
             workbook.accounts, workbook.holdings, workbook.coverage, workbook.end_date
         ),
     )
+
+
+@router.get("/books/{book_id}/versions/{seq}/banks")
+def banks_table(workbook: Version) -> BanksTable:
+    return BanksTable(rows=[BankRow(**row) for row in bank_rows(workbook)])
 
 
 @router.get("/books/{book_id}/versions/{seq}/coverage")
@@ -258,7 +266,7 @@ def account_activity_chart(workbook: Version, account: str) -> Response:
 def balance_treemap_chart(workbook: Version, month: Optional[date] = None) -> Response:
     month = month or workbook.accounts.merged_balances.index.max().date()
     try:
-        fig = plot_account_balance_pie(workbook.accounts, month)
+        fig = plot_account_balance_pie(workbook.accounts, month, workbook.bank_colors)
     except ValueError as error:
         raise HTTPException(422, str(error))
     return figure_response(fig)
@@ -269,6 +277,7 @@ def balances_by_bank_chart(workbook: Version, view: Literal["bank", "account"] =
     return figure_response(
         plot_stacked_ts_balance_by_bank(
             workbook.accounts, None, None, view=view, uncovered=_uncovered(workbook, "total"),
+            colors=workbook.bank_colors,
         )
     )
 

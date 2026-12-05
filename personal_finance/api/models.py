@@ -157,3 +157,21 @@ class AccountCoverage(BaseModel):
 class CoverageTable(BaseModel):
     end_date: date
     accounts: list[AccountCoverage]
+
+
+class BankRow(BaseModel):
+    bank_uid: Optional[UUID]
+    name: str
+    color: str
+    editable: bool
+    accounts: int
+    closed_accounts: int
+    balance: float
+    delta_1y: Optional[float]
+    first_entry: Optional[date]
+    transactions: int
+    duplicate_color: bool
+
+
+class BanksTable(BaseModel):
+    rows: list[BankRow]

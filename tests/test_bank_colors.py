@@ -1,9 +1,8 @@
+import colorsys
 import re
-import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import mock
 
 import pandas as pd
 
@@ -25,68 +24,71 @@ def fake_accounts(sizes: dict[tuple[str, str], float]):
     return SimpleNamespace(values=accounts.values, merged_balances=balances)
 
 
-BRANDS = {
-    "Northbank": "#00afe9",
-    "Westgate Bank": "#ec0000",
-    "Westgate Markets": "#EC0000",
-    "Pocket": "#000000",
-}
+COLORS = {"Northbank": "#00afe9", "Westgate Bank": "#ec0000", "Harbor": "#2a78d6", "Holdings": "#ffc107"}
 
 
-@mock.patch.object(bc, "_load_brand_colors", return_value=BRANDS)
 class BankGroupTests(unittest.TestCase):
-    def test_up_to_eight_banks_each_get_a_palette_slot_by_size(self, _):
-        accounts = fake_accounts({("Small", "Harbor"): 10, ("Big", "Northbank"): 500, ("Card", "Cardco"): -200})
-        groups = bc.bank_groups(accounts)
-        self.assertEqual(list(groups.palette), ["Northbank", "Cardco", "Harbor"])
-        self.assertEqual(list(groups.palette.values()), CATEGORICAL[:3])
-        self.assertEqual(groups.group_of, {"Small": "Harbor", "Big": "Northbank", "Card": "Cardco"})
+    def test_groups_use_given_colors_and_rank(self):
+        accounts = fake_accounts({("Small", "Harbor"): 10, ("Big", "Northbank"): 500, ("Card", "Westgate Bank"): -200})
+        groups = bc.bank_groups(accounts, COLORS)
+        self.assertEqual(list(groups.brand), ["Northbank", "Westgate Bank", "Harbor"])
+        self.assertEqual(groups.brand["Northbank"], "#00afe9")
+        self.assertEqual(groups.group_of, {"Small": "Harbor", "Big": "Northbank", "Card": "Westgate Bank"})
 
-    def test_more_than_eight_banks_fold_into_other(self, _):
-        sizes = {(f"Acc{i}", f"Bank{i}"): 100 * (i + 1) for i in range(10)}
-        groups = bc.bank_groups(fake_accounts(sizes))
-        self.assertEqual(len(groups.palette), 8)
-        self.assertEqual(list(groups.palette)[:7], [f"Bank{i}" for i in range(9, 2, -1)])
-        self.assertEqual(groups.palette[bc.OTHER_BANKS], OTHER)
-        self.assertEqual(groups.brand[bc.OTHER_BANKS], OTHER)
-        self.assertEqual({groups.group_of[f"Acc{i}"] for i in range(3)}, {bc.OTHER_BANKS})
+    def test_more_than_eight_banks_all_shown(self):
+        sizes = {(f"Acc{i}", f"Bank{i}"): 100 * (i + 1) for i in range(9)}
+        colors = {f"Bank{i}": CATEGORICAL[i % 8] for i in range(9)}
+        groups = bc.bank_groups(fake_accounts(sizes), colors)
+        self.assertEqual(len(groups.brand), 9)
+        self.assertEqual({groups.group_of[f"Acc{i}"] for i in range(9)}, {f"Bank{i}" for i in range(9)})
 
-    def test_accounts_of_a_bank_count_together(self, _):
+    def test_accounts_of_a_bank_count_together(self):
         accounts = fake_accounts({
-            ("R1", "Pocket"): 100, ("R2", "Pocket"): 100, ("R3", "Pocket"): 100,
+            ("R1", "Harbor"): 100, ("R2", "Harbor"): 100, ("R3", "Harbor"): 100,
             ("B", "Northbank"): 250,
         })
-        self.assertEqual(list(bc.bank_groups(accounts).palette), ["Pocket", "Northbank"])
+        self.assertEqual(list(bc.bank_groups(accounts, COLORS).brand), ["Harbor", "Northbank"])
 
-    def test_brand_colours_with_fallbacks(self, _):
-        accounts = fake_accounts({
-            ("B", "Northbank"): 500,
-            ("Holdings", None): 400,
-            ("M", "Harbor"): 300,
-        })
-        groups = bc.bank_groups(accounts)
-        self.assertEqual(groups.brand["Northbank"], "#00afe9")
-        # Holdings has a built-in brand colour; banks without an entry use their palette slot.
-        self.assertEqual(groups.brand["Holdings"], bc.HOLDINGS_BRAND)
-        self.assertEqual(groups.brand["Harbor"], groups.palette["Harbor"])
+    def test_no_bank_is_other_and_missing_color_falls_back(self):
+        accounts = fake_accounts({("Holdings", None): 50, ("Cash", ""): 20, ("X", "Unknown"): 10})
+        groups = bc.bank_groups(accounts, COLORS)
+        self.assertEqual(groups.group_of, {"Holdings": bc.HOLDINGS, "Cash": bc.NO_BANK, "X": "Unknown"})
+        self.assertEqual(groups.brand[bc.NO_BANK], OTHER)
+        self.assertEqual(groups.brand["Unknown"], OTHER)
+        self.assertEqual(groups.brand[bc.HOLDINGS], "#ffc107")
 
-    def test_holdings_can_have_a_brand_colour(self, load):
-        load.return_value = {**BRANDS, "Holdings": "#FFC107"}
-        accounts = fake_accounts({("Holdings", None): 400, ("B", "Northbank"): 100})
-        self.assertEqual(bc.bank_groups(accounts).brand["Holdings"], "#ffc107")
+    def test_holdings_default_color(self):
+        groups = bc.bank_groups(fake_accounts({("Holdings", None): 50}), {})
+        self.assertEqual(groups.brand[bc.HOLDINGS], bc.HOLDINGS_BRAND)
 
-    def test_duplicate_brand_colour_falls_back_for_the_smaller_bank(self, _):
-        accounts = fake_accounts({("UK", "Westgate Bank"): 500, ("MX", "Westgate Markets"): 200})
-        groups = bc.bank_groups(accounts)
-        self.assertEqual(groups.brand["Westgate Bank"], "#ec0000")
-        self.assertEqual(groups.brand["Westgate Markets"], groups.palette["Westgate Markets"])
+    def test_duplicate_colours_are_kept(self):
+        accounts = fake_accounts({("A", "Northbank"): 500, ("B", "Harbor"): 200})
+        groups = bc.bank_groups(accounts, {"Northbank": "#ec0000", "Harbor": "#EC0000"})
+        self.assertEqual((groups.brand["Northbank"], groups.brand["Harbor"]), ("#ec0000", "#ec0000"))
 
-    def test_holdings_and_blank_banks(self, _):
-        accounts = fake_accounts({("Holdings", None): 50, ("Cash", ""): 20})
-        groups = bc.bank_groups(accounts)
-        self.assertEqual(groups.group_of, {"Holdings": bc.HOLDINGS, "Cash": bc.NO_BANK})
+    def test_shades_per_account(self):
+        accounts = fake_accounts({("A1", "Northbank"): 500, ("A2", "Northbank"): 100, ("C", "Harbor"): 50})
+        groups = bc.bank_groups(accounts, COLORS)
+        self.assertEqual(groups.shade["A1"], "#00afe9")
+        self.assertNotEqual(groups.shade["A2"], "#00afe9")
+        self.assertEqual(groups.shade["C"], "#2a78d6")
 
-    def test_frontend_palette_matches(self, _):
+    def test_shade_rules(self):
+        base = "#2a78d6"
+        shades = [bc.shade(base, i, 6) for i in range(6)]
+        self.assertEqual(shades[0], base)
+        self.assertEqual(len(set(shades)), 6)
+        hue = colorsys.rgb_to_hls(*_rgb(base))[0]
+        for color in shades:
+            h, light, _ = colorsys.rgb_to_hls(*_rgb(color))
+            self.assertAlmostEqual(h, hue, delta=0.02)
+            self.assertGreaterEqual(light, 0.22 - 1e-9)
+            self.assertLessEqual(light, 0.82 + 1e-9)
+        self.assertEqual(shades, [bc.shade(base, i, 6) for i in range(6)])
+        lights = sorted(colorsys.rgb_to_hls(*_rgb(c))[1] for c in shades)
+        self.assertTrue(all(b - a >= 0.05 for a, b in zip(lights, lights[1:])), lights)
+
+    def test_frontend_palette_matches(self):
         theme = Path("web/src/app/shared/chart-theme.ts").read_text(encoding="utf-8")
         light = re.search(r"light: \{.*?colorway: \[(.*?)\]", theme, re.S).group(1)
         self.assertEqual(re.findall(r"'(#[0-9a-f]{6})'", light), CATEGORICAL)
@@ -94,12 +96,8 @@ class BankGroupTests(unittest.TestCase):
         self.assertEqual(re.findall(r"'(#[0-9a-f]{6})'", sequential), SEQUENTIAL)
 
 
-class OptionalBrandFileTests(unittest.TestCase):
-    def test_brand_colours_file_is_optional(self):
-        with tempfile.TemporaryDirectory() as empty, mock.patch.object(bc, "PROJECT_ROOT", Path(empty)):
-            groups = bc.bank_groups(fake_accounts({("Holdings", None): 300, ("N", "Northbank"): 200}))
-        self.assertEqual(groups.brand["Holdings"], "#b8860b")
-        self.assertEqual(groups.brand["Northbank"], groups.palette["Northbank"])
+def _rgb(color: str) -> tuple[float, float, float]:
+    return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
 
 
 class ChartColourTests(unittest.TestCase):
@@ -107,38 +105,40 @@ class ChartColourTests(unittest.TestCase):
     def setUpClass(cls):
         cls.accounts = create_accounts(workbook_to_sheets(Path("data/demo_data.xlsx")))
         cls.accounts.calculate_balances()
-        cls.groups = bc.bank_groups(cls.accounts)
+        banks = {a.bank for a in cls.accounts.values() if isinstance(a.bank, str) and a.bank}
+        cls.colors = {bank: CATEGORICAL[n % 8] for n, bank in enumerate(sorted(banks))}
+        cls.groups = bc.bank_groups(cls.accounts, cls.colors)
 
-    def test_by_bank_view_uses_brand_colours(self):
-        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None)
+    def test_by_bank_view_uses_bank_colours(self):
+        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, colors=self.colors)
         legend = {t.name: t.marker.color for t in fig.data if t.showlegend}
         self.assertEqual(legend, self.groups.brand)
 
-    def test_by_account_view_uses_palette_colours(self):
-        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view="account")
+    def test_by_account_view_uses_shades(self):
+        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view="account", colors=self.colors)
         legend = {t.name: (t.legendgroup, t.marker.color) for t in fig.data if t.showlegend}
         self.assertEqual(set(legend), set(self.accounts.get_ids()))
         for account_id, (group, color) in legend.items():
             self.assertEqual(group, self.groups.group_of[account_id])
-            self.assertEqual(color, self.groups.palette[group])
+            self.assertEqual(color, self.groups.shade[account_id])
 
     def test_both_views_keep_every_balance(self):
         monthly = self.accounts.merged_balances["total"].resample("ME").last()
         for view in ["bank", "account"]:
             with self.subTest(view=view):
-                fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view=view)
+                fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view=view, colors=self.colors)
                 stacked = sum(pd.Series(t.y) for t in fig.data)
                 pd.testing.assert_series_equal(
                     stacked, pd.Series(monthly.to_numpy()), check_names=False
                 )
 
-    def test_treemap_uses_brand_colours(self):
-        trace = plot_account_balance_pie(self.accounts, self.accounts.merged_balances.index.max()).data[0]
-        for label, parent, color in zip(trace.labels, trace.parents, trace.marker.colors):
-            group = label if not parent else parent
-            if group != "Holdings" or not parent:
-                self.assertEqual(color, self.groups.brand[group], label)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_treemap_bank_tiles_use_bank_colour_and_accounts_shades(self):
+        trace = plot_account_balance_pie(
+            self.accounts, self.accounts.merged_balances.index.max(), self.colors,
+        ).data[0]
+        for tile_id, parent, color in zip(trace.ids, trace.parents, trace.marker.colors):
+            if not parent:
+                self.assertEqual(color, self.groups.brand[tile_id], tile_id)
+            elif parent != "Holdings":
+                account_id = tile_id[len(parent) + 1:]
+                self.assertEqual(color, self.groups.shade[account_id], tile_id)

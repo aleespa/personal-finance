@@ -5,10 +5,10 @@ from personal_finance.figures.bank_colors import HOLDINGS, bank_groups, bank_of
 from personal_finance.figures.colors import NEGATIVE, OTHER, POSITIVE
 
 
-def plot_account_balance_pie(accounts, selected_date):
+def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | None = None):
     """
     Plot a treemap chart of account balances for a specific date (month-end),
-    grouped by bank -> account, in the bank groups' brand colours (see bank_colors.py).
+    grouped by bank -> account: banks in their colours, accounts in shades of them (see bank_colors.py).
     Holdings are subdivided by ticker and colored green/red.
     """
     mb = accounts.merged_balances
@@ -25,13 +25,13 @@ def plot_account_balance_pie(accounts, selected_date):
 
     # Same groups and colours as the by-bank chart; built from the whole
     # history, so they don't change with the month.
-    groups = bank_groups(accounts)
+    groups = bank_groups(accounts, colors or {})
 
     ids = []
     labels = []
     parents = []
     values = []
-    colors = []
+    tile_colors = []
 
     # 1. Bank groups and their accounts
     for group, color in groups.brand.items():
@@ -46,7 +46,7 @@ def plot_account_balance_pie(accounts, selected_date):
         labels.append(group)
         parents.append("")
         values.append(sum(positive_balances[aid] for aid in acc_ids))
-        colors.append(color)
+        tile_colors.append(color)
 
         for aid in acc_ids:
             bank = bank_of(accounts[aid])
@@ -54,7 +54,7 @@ def plot_account_balance_pie(accounts, selected_date):
             labels.append(aid if bank == group else f"{aid} ({bank})")
             parents.append(group)
             values.append(positive_balances[aid])
-            colors.append(color)
+            tile_colors.append(groups.shade[aid])
 
     # 2. Holdings
     if "Holdings" in positive_balances.index:
@@ -92,13 +92,13 @@ def plot_account_balance_pie(accounts, selected_date):
             labels.append("Holdings")
             parents.append("")
             values.append(current_holdings_sum)
-            colors.append(groups.brand.get(HOLDINGS, OTHER))
+            tile_colors.append(groups.brand.get(HOLDINGS, OTHER))
             
             ids.extend(holdings_sub_ids)
             labels.extend(holdings_sub_labels)
             parents.extend(holdings_sub_parents)
             values.extend(holdings_sub_values)
-            colors.extend(holdings_sub_colors)
+            tile_colors.extend(holdings_sub_colors)
 
     fig = go.Figure(go.Treemap(
         ids=ids,
@@ -106,7 +106,7 @@ def plot_account_balance_pie(accounts, selected_date):
         parents=parents,
         values=values,
         branchvalues="total",
-        marker=dict(colors=colors, line=dict(width=0.5)),
+        marker=dict(colors=tile_colors, line=dict(width=0.5)),
         texttemplate="<b>%{label}</b><br>£%{value:,.2f}",
         hovertemplate="<b>%{label}</b><br>Balance: £%{value:,.2f}<extra></extra>",
         textfont=dict(size=14),
