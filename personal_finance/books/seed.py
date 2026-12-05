@@ -7,8 +7,10 @@ from uuid import UUID, uuid4
 import numpy as np
 import pandas as pd
 
+from personal_finance.books.banks import HOLDINGS_COLOR, HOLDINGS_NAME, bank_key, check_name, default_color
 from personal_finance.books.content import (
     AccountRecord,
+    BankRecord,
     BlockRecord,
     BookContent,
     EntryRecord,
@@ -42,6 +44,7 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
     if accounts_table is None or accounts_table.empty:
         raise WorkbookValidationError("The workbook has no 'Accounts' sheet.")
     _check_coverage_columns(accounts_table)
+    banks, bank_uids = _banks(accounts_table)
 
     accounts: list[AccountRecord] = []
     entries: list[EntryRecord] = []
@@ -51,7 +54,7 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
         investment = row["type"] == "Investment"
         read = read_investment_data if investment else read_historical_data
         transactions = read(sheets, row["account_id"])
-        accounts.append(_account_record(row, len(accounts)))
+        accounts.append(_account_record(row, len(accounts), bank_uids))
         blocks.append(_block(accounts[-1].account_uid, row, transactions))
         account_entries = entries_from_rows(accounts[-1].account_uid, transactions, investment)
         entries.extend(account_entries)
@@ -68,7 +71,8 @@ def content_from_workbook(sheets: dict[str, pd.DataFrame]) -> SeedResult:
     trades = sum(e.trade is not None for e in entries)
     if trades:
         summary += f", {trades} trades"
-    return SeedResult(BookContent(accounts, entries, tickers, blocks), summary)
+    banks.append(BankRecord(uuid4(), HOLDINGS_NAME, HOLDINGS_COLOR, holdings=True))
+    return SeedResult(BookContent(accounts, entries, tickers, blocks, banks=banks), summary)
 
 
 def _check_traded_isins(traded: dict[str, set[str]], listed: dict[str, str | None]) -> None:
@@ -129,12 +133,35 @@ def _block(account_uid: UUID, row: pd.Series, transactions: pd.DataFrame) -> Blo
     return BlockRecord(account_uid, start.date(), end.date())
 
 
-def _account_record(row: pd.Series, position: int) -> AccountRecord:
+def _banks(table: pd.DataFrame) -> tuple[list[BankRecord], dict[str, UUID]]:
+    """One bank per name, ignoring case and surrounding spaces; named by its first spelling."""
+    banks: list[BankRecord] = []
+    uids: dict[str, UUID] = {}
+    reserved = []
+    for index, value in table.get("bank", pd.Series(dtype=object)).items():
+        name = (_text_or_none(value) or "").strip()
+        if not name or bank_key(name) in uids:
+            continue
+        if check_name(name, [], None) is not None:  # only reserved names can fail on an empty list
+            reserved.append(index)
+            continue
+        bank = BankRecord(uuid4(), name, default_color(banks))
+        banks.append(bank)
+        uids[bank_key(name)] = bank.bank_uid
+    if reserved:
+        raise WorkbookValidationError(
+            f"Sheet 'Accounts' uses a reserved bank name in Excel row(s) {excel_rows(reserved)}."
+        )
+    return banks, uids
+
+
+def _account_record(row: pd.Series, position: int, bank_uids: dict[str, UUID]) -> AccountRecord:
     closed = row.get("closed_date")
+    bank = (_text_or_none(row.get("bank")) or "").strip()
     return AccountRecord(
         account_uid=uuid4(),
         account_id=row["account_id"],
-        bank=_text_or_none(row.get("bank")),
+        bank_uid=bank_uids.get(bank_key(bank)) if bank else None,
         account_number=_account_number(row.get("account_number")),
         type=row["type"],
         currency=row["currency"],

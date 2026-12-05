@@ -37,7 +37,7 @@ accounts = sa.Table(
     sa.Column("book_id", UUID(as_uuid=True), _book_fk(), nullable=False),
     sa.Column("account_uid", UUID(as_uuid=True), nullable=False),
     sa.Column("account_id", sa.Text, nullable=False),
-    sa.Column("bank", sa.Text, nullable=True),
+    sa.Column("bank_uid", UUID(as_uuid=True), nullable=True),
     sa.Column("account_number", sa.Text, nullable=True),
     sa.Column("type", sa.Text, nullable=False),
     sa.Column("currency", sa.Text, nullable=False),
@@ -110,4 +110,18 @@ importers = sa.Table(
     sa.Column("valid_to", sa.Integer, nullable=True),
     sa.Index("ix_importers_book_valid_from", "book_id", "valid_from"),
     sa.Index("ix_importers_book_valid_to", "book_id", "valid_to"),
+)
+
+banks = sa.Table(
+    "banks", metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("book_id", UUID(as_uuid=True), _book_fk(), nullable=False),
+    sa.Column("bank_uid", UUID(as_uuid=True), nullable=False),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("color", sa.Text, nullable=False),
+    sa.Column("holdings", sa.Boolean, nullable=False, server_default=sa.false()),
+    sa.Column("valid_from", sa.Integer, nullable=False),
+    sa.Column("valid_to", sa.Integer, nullable=True),
+    sa.Index("ix_banks_book_valid_from", "book_id", "valid_from"),
+    sa.Index("ix_banks_book_valid_to", "book_id", "valid_to"),
 )

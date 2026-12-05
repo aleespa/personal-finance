@@ -26,6 +26,7 @@ NEWER = "This backup was made by a newer version of the app."
 def sample() -> BackupData:
     account = uuid4()
     importer = uuid4()
+    bank = uuid4()
     return BackupData(
         book={"id": uuid4(), "name": "Household", "created_at": datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)},
         tables={
@@ -36,9 +37,13 @@ def sample() -> BackupData:
                  "as_of": date(2026, 3, 2), "undone_at": NOW, "file_name": None, "importer_row": 30},
             ],
             "accounts": [
-                {"id": 20, "account_uid": account, "account_id": "Current", "bank": "Demo Bank",
+                {"id": 20, "account_uid": account, "account_id": "Current", "bank_uid": bank,
                  "account_number": None, "type": "Current", "currency": "GBP", "status": None,
                  "closed_date": None, "position": 0, "valid_from": 1, "valid_to": None},
+            ],
+            "banks": [
+                {"id": 70, "bank_uid": bank, "name": "Demo Bank", "color": "#2a78d6", "holdings": False,
+                 "valid_from": 1, "valid_to": None},
             ],
             "entries": [
                 {"id": 40, "account_uid": account, "date": datetime(2026, 3, 1, 14, 5, 7, 123456),
@@ -229,12 +234,13 @@ class BackupFormatTests(unittest.TestCase):
     def test_backed_up_columns_are_pinned_to_head(self):
         # A new migration fails this test: check whether it changes a backed-up table, add an
         # UPGRADES step in backup.py if it does, then update the revision and columns here.
-        self.assertEqual(revision_history(), ["0001", "0002", "0003"])
+        self.assertEqual(revision_history(), ["0001", "0002", "0003", "0004"])
         self.assertEqual({t: sorted(columns(t)) for t in TABLES}, {
             "updates": ["as_of", "created_at", "file_name", "id", "importer_row", "kind", "seq", "summary",
                         "undone_at"],
-            "accounts": ["account_id", "account_number", "account_uid", "bank", "closed_date", "currency", "id",
+            "accounts": ["account_id", "account_number", "account_uid", "bank_uid", "closed_date", "currency", "id",
                          "position", "status", "type", "valid_from", "valid_to"],
+            "banks": ["bank_uid", "color", "holdings", "id", "name", "valid_from", "valid_to"],
             "entries": ["account_uid", "amount", "balance", "date", "description", "external_id", "id", "raw",
                         "trade_amount", "trade_isin", "trade_name", "trade_price", "trade_shares", "trade_type",
                         "transaction_number", "valid_from", "valid_to"],
@@ -246,7 +252,7 @@ class BackupFormatTests(unittest.TestCase):
         })
 
     def test_head_revision(self):
-        self.assertEqual(head_revision(), "0003")
+        self.assertEqual(head_revision(), "0004")
 
 
 if __name__ == "__main__":

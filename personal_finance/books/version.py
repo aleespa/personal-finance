@@ -6,7 +6,7 @@ from uuid import UUID
 import pandas as pd
 
 from personal_finance.account import AccountList
-from personal_finance.books.content import BlockRecord, BookContent
+from personal_finance.books.content import BankRecord, BlockRecord, BookContent
 from personal_finance.books.coverage import account_blocks
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.data import create_accounts, create_holdings
@@ -28,6 +28,8 @@ class LoadedVersion:
     # left out of the dashboard for lack of entries); never includes Holdings.
     coverage: dict[str, list[BlockRecord]] = field(default_factory=dict)
     coverage_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid, same keys
+    banks: list[BankRecord] = field(default_factory=list)  # the content's open banks
+    bank_colors: dict[str, str] = field(default_factory=dict)  # bank name (and "Holdings") -> colour
 
 
 def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
@@ -54,4 +56,6 @@ def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) ->
         {a.account_id: a.account_uid for a in built}, trade_only,
         {a.account_id: account_blocks(content.blocks, a.account_uid) for a in content.accounts},
         {a.account_id: a.account_uid for a in content.accounts},
+        list(content.banks),
+        {b.name: b.color for b in content.banks},
     )

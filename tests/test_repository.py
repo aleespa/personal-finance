@@ -184,6 +184,7 @@ class TestBookRepository(unittest.TestCase):
             entries=self.ids(tables.entries, book.id),
             tickers=self.ids(tables.tickers, book.id),
             blocks=self.ids(tables.blocks, book.id),
+            banks=self.ids(tables.banks, book.id),
         )
         self.repo.apply_update(book.id, "edit", "close all", EMPTY, close=close)
         self.assertEqual(self.repo.load_content(book.id, 2), EMPTY)

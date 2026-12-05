@@ -22,16 +22,16 @@ class TestEditAccounts(unittest.TestCase):
         self.content = content_from_workbook(simple_sheets()).content
         self.rows = rows_of(self.content)
         self.uid_a = self.content.accounts[0].account_uid
-        self.input_a = AccountInput("Bank A", "Northbank", None, "Current", "GBP", False, None)
+        self.input_a = AccountInput("Bank A", self.content.accounts[0].bank_uid, None, "Current", "GBP", False, None)
 
     def test_add_account_goes_last(self):
-        change = add_account(self.rows, AccountInput("Harbor Saver", "Harbor", None, "Savings", "GBP", False, None))
+        change = add_account(self.rows, AccountInput("Harbor Saver", None, None, "Savings", "GBP", False, None))
         (acc,) = change.add.accounts
         self.assertEqual((acc.position, acc.status, change.summary, change.kind),
                          (1, "Active", "Added account Harbor Saver", "account change"))
 
     def test_add_first_account_is_position_zero(self):
-        change = add_account(rows_of(BookContent([], [], {})), self.input_a)
+        change = add_account(rows_of(BookContent([], [], {})), replace(self.input_a, bank_uid=None))
         self.assertEqual(change.add.accounts[0].position, 0)
 
     def test_duplicate_reserved_and_invalid_fields(self):
@@ -57,7 +57,7 @@ class TestEditAccounts(unittest.TestCase):
         self.assertEqual(change.summary, "Edited account Bank A2 (renamed from Bank A)")
 
     def test_edit_may_keep_own_id(self):
-        change = edit_account(self.rows, self.uid_a, replace(self.input_a, bank="Other"))
+        change = edit_account(self.rows, self.uid_a, replace(self.input_a, bank_uid=None))
         self.assertEqual(change.summary, "Edited account Bank A")
 
     def test_closed_date_before_last_entry_is_invalid(self):
@@ -166,7 +166,7 @@ class TestTypeChangeWithTrades(unittest.TestCase):
         self.rows = rows_of(self.content)
         account = self.content.accounts[0]
         self.uid = account.account_uid
-        self.savings = AccountInput(account.account_id, account.bank, account.account_number, "Savings",
+        self.savings = AccountInput(account.account_id, account.bank_uid, account.account_number, "Savings",
                                     account.currency, False, None)
 
     def test_type_change_of_account_with_trades_rejected(self):
@@ -178,7 +178,7 @@ class TestTypeChangeWithTrades(unittest.TestCase):
 
     def test_type_change_without_trades_allowed(self):
         entries = [replace(e, trade=None) for e in self.content.entries]
-        rows = rows_of(BookContent(self.content.accounts, entries, self.content.tickers))
+        rows = rows_of(BookContent(self.content.accounts, entries, self.content.tickers, banks=self.content.banks))
         change = edit_account(rows, self.uid, self.savings)
         self.assertEqual(change.add.accounts[0].type, "Savings")
 
@@ -378,7 +378,7 @@ class TestCoverageEdits(unittest.TestCase):
         self.assertTrue(change.close.blocks)
 
     def test_closed_date_after_coverage(self):
-        data = AccountInput("Bank A", "Northbank", None, "Current", "GBP", True, date(2025, 3, 2))
+        data = AccountInput("Bank A", self.content.accounts[0].bank_uid, None, "Current", "GBP", True, date(2025, 3, 2))
         with self.assertRaises(EditInvalid) as ctx:
             edit_account(self.rows, self.uid_a, data)
         self.assertEqual(
@@ -393,7 +393,7 @@ class TestCoverageEdits(unittest.TestCase):
         row_id, old = self.rows.accounts[0]
         closed = replace(old, status="Closed", closed_date=date(2025, 4, 1))
         rows = replace(self.rows, accounts=[(row_id, closed)])
-        data = AccountInput("Bank A Renamed", "Northbank", None, "Current", "GBP", True, date(2025, 4, 1))
+        data = AccountInput("Bank A Renamed", self.content.accounts[0].bank_uid, None, "Current", "GBP", True, date(2025, 4, 1))
         change = edit_account(rows, self.uid_a, data)
         self.assertEqual(change.add.accounts[0].account_id, "Bank A Renamed")
         with self.assertRaises(EditInvalid):

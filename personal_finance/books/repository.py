@@ -195,6 +195,7 @@ class BookRepository:
                 (tables.tickers, close.tickers),
                 (tables.blocks, close.blocks),
                 (tables.importers, close.importers),
+                (tables.banks, close.banks),
             ):
                 self._close(conn, table, book_id, ids, seq)
             self._insert_content(conn, book_id, add, seq)
@@ -224,7 +225,9 @@ class BookRepository:
             ).scalar_one()
             if latest != seq:
                 raise NotLatestUpdate(f"Update {seq} is not the latest update")
-            for table in (tables.accounts, tables.entries, tables.tickers, tables.blocks, tables.importers):
+            for table in (
+                tables.accounts, tables.entries, tables.tickers, tables.blocks, tables.importers, tables.banks,
+            ):
                 conn.execute(
                     sa.delete(table).where(table.c.book_id == book_id, table.c.valid_from == seq)
                 )
@@ -267,13 +270,14 @@ class BookRepository:
                     sa.or_(table.c.valid_to.is_(None), table.c.valid_to > seq),
                 )
 
-            accounts, entries, tickers, blocks, importers = self._read_rows(conn, book_id, visible)
+            accounts, entries, tickers, blocks, importers, banks = self._read_rows(conn, book_id, visible)
         return BookContent(
             accounts=[a for _, a in accounts],
             entries=[e for _, e in entries],
             tickers={isin: yf for _, isin, yf in tickers},
             blocks=[b for _, b in blocks],
             importers=[i for _, i in importers],
+            banks=[b for _, b in banks],
         )
 
     def load_rows(self, book_id: UUID) -> BookRows:
@@ -290,9 +294,10 @@ class BookRepository:
                     table.c.valid_to.is_(None),
                 )
 
-            accounts, entries, tickers, blocks, importers = self._read_rows(conn, book_id, visible)
+            accounts, entries, tickers, blocks, importers, banks = self._read_rows(conn, book_id, visible)
         return BookRows(
             seq=seq, accounts=accounts, entries=entries, tickers=tickers, blocks=blocks, importers=importers,
+            banks=banks,
         )
 
     # Helpers
@@ -346,7 +351,7 @@ class BookRepository:
                 {**row, "importer_row": new_ids.get(row["importer_row"]), "file_bytes": data.files.get(row["seq"])}
                 for row in data.tables["updates"]
             ])
-            for name in ("accounts", "entries", "tickers", "blocks"):
+            for name in ("accounts", "entries", "tickers", "blocks", "banks"):
                 insert(tables.metadata.tables[name], data.tables[name])
             return self._book(conn, book_id)
 
@@ -360,7 +365,7 @@ class BookRepository:
         acc, ent, tic = tables.accounts, tables.entries, tables.tickers
         accounts = [
             (r.id, AccountRecord(
-                account_uid=r.account_uid, account_id=r.account_id, bank=r.bank,
+                account_uid=r.account_uid, account_id=r.account_id, bank_uid=r.bank_uid,
                 account_number=r.account_number, type=r.type, currency=r.currency,
                 status=r.status, closed_date=r.closed_date, position=r.position,
             ))
@@ -409,7 +414,12 @@ class BookRepository:
             ))
             for r in conn.execute(sa.select(imp).where(visible(imp)).order_by(imp.c.id))
         ]
-        return accounts, entries, tickers, blocks, importers
+        bnk = tables.banks
+        banks = [
+            (r.id, BankRecord(bank_uid=r.bank_uid, name=r.name, color=r.color, holdings=r.holdings))
+            for r in conn.execute(sa.select(bnk).where(visible(bnk)).order_by(bnk.c.id))
+        ]
+        return accounts, entries, tickers, blocks, importers, banks
 
     def _book(self, conn, book_id: UUID) -> BookRow:
         row = conn.execute(sa.select(*_BOOK_COLUMNS).where(tables.books.c.id == book_id)).one_or_none()
@@ -457,7 +467,7 @@ class BookRepository:
             conn.execute(sa.insert(tables.accounts), [
                 {
                     "book_id": book_id, "account_uid": a.account_uid, "account_id": a.account_id,
-                    "bank": a.bank, "account_number": a.account_number, "type": a.type,
+                    "bank_uid": a.bank_uid, "account_number": a.account_number, "type": a.type,
                     "currency": a.currency, "status": a.status, "closed_date": a.closed_date,
                     "position": a.position, "valid_from": seq,
                 }
@@ -498,6 +508,14 @@ class BookRepository:
                     "valid_from": seq,
                 }
                 for i in content.importers
+            ])
+        if content.banks:
+            conn.execute(sa.insert(tables.banks), [
+                {
+                    "book_id": book_id, "bank_uid": b.bank_uid, "name": b.name, "color": b.color,
+                    "holdings": b.holdings, "valid_from": seq,
+                }
+                for b in content.banks
             ])
         if content.tickers:
             conn.execute(sa.insert(tables.tickers), [

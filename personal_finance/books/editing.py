@@ -46,4 +46,5 @@ def preview(rows: BookRows, change: Change) -> BookContent:
         blocks=[b for i, b in rows.blocks if i not in set(change.close.blocks)] + list(change.add.blocks),
         importers=[m for i, m in rows.importers if i not in set(change.close.importers)]
         + list(change.add.importers),
+        banks=[b for i, b in rows.banks if i not in set(change.close.banks)] + list(change.add.banks),
     )

@@ -93,4 +93,5 @@ def rows_of(content: BookContent) -> BookRows:
         entries=list(enumerate(content.entries, 1)),
         tickers=[(n, isin, yf) for n, (isin, yf) in enumerate(content.tickers.items(), 1)],
         blocks=list(enumerate(content.blocks, 1)),
+        banks=list(enumerate(content.banks, 1)),
     )

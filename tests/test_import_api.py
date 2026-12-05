@@ -8,7 +8,7 @@ from tests import import_fixtures as fx
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
-CARD = {"account_id": "Demo Card", "bank": "Demo", "account_number": None, "type": "Credit Card",
+CARD = {"account_id": "Demo Card", "account_number": None, "type": "Credit Card",
         "currency": "GBP", "closed": False, "closed_date": None}
 BROKER = {**CARD, "account_id": "Broker Pot", "type": "Investment"}
 BAD_SOURCE = "import requests\ndef parse(file):\n    return None\n"

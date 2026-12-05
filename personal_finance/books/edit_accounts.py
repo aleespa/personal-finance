@@ -4,7 +4,8 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from personal_finance.books import coverage
-from personal_finance.books.content import AccountRecord, BookContent
+from personal_finance.books.banks import check_color, check_name
+from personal_finance.books.content import AccountRecord, BankRecord, BookContent
 from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation
 from personal_finance.books.repository import BookRows, Closures
 from personal_finance.schemas import ACCOUNT_TYPES, CURRENCIES
@@ -17,25 +18,30 @@ RESERVED_IDS = {"Holdings", "total", "Accounts"}
 @dataclass(frozen=True)
 class AccountInput:
     account_id: str
-    bank: str | None
+    bank_uid: UUID | None
     account_number: str | None
     type: str
     currency: str
     closed: bool
     closed_date: date | None
+    new_bank: tuple[str, str] | None = None  # (name, colour): a bank created with the account
 
 
 def add_account(rows: BookRows, data: AccountInput) -> Change:
     _validate(rows, data, None)
     position = max((a.position for _, a in rows.accounts), default=-1) + 1
-    record = _record(uuid4(), position, data)
-    return Change(KIND, f"Added account {record.account_id}", BookContent([record], [], {}), Closures())
+    bank_uid, banks = _bank(data)
+    record = _record(uuid4(), position, data, bank_uid)
+    return Change(
+        KIND, f"Added account {record.account_id}", BookContent([record], [], {}, banks=banks), Closures(),
+    )
 
 
 def edit_account(rows: BookRows, account_uid: UUID, data: AccountInput) -> Change:
     row_id, old = _find(rows, account_uid)
     _validate(rows, data, old)
-    new = _record(account_uid, old.position, data)
+    bank_uid, banks = _bank(data)
+    new = _record(account_uid, old.position, data, bank_uid)
     old = replace(old, status=old.status or "Active")  # a workbook may leave it blank
     if new == old:
         raise EditInvalid([(("body",), "Nothing to save.")])
@@ -46,7 +52,7 @@ def edit_account(rows: BookRows, account_uid: UUID, data: AccountInput) -> Chang
         summary = f"{verb} account {new.account_id}"
     else:
         summary = f"Edited account {new.account_id}"
-    return Change(KIND, summary, BookContent([new], [], {}), Closures(accounts=[row_id]))
+    return Change(KIND, summary, BookContent([new], [], {}, banks=banks), Closures(accounts=[row_id]))
 
 
 def delete_account(rows: BookRows, account_uid: UUID, with_entries: bool) -> Change:
@@ -90,9 +96,18 @@ def _find(rows: BookRows, account_uid: UUID) -> tuple[int, AccountRecord]:
     raise EditInvalid([(("path", "account_uid"), "Unknown account.")])
 
 
-def _record(uid: UUID, position: int, data: AccountInput) -> AccountRecord:
+def _bank(data: AccountInput) -> tuple[UUID | None, list[BankRecord]]:
+    """The account's bank uid, and the bank to add when the input creates one."""
+    if data.new_bank is None:
+        return data.bank_uid, []
+    name, color = data.new_bank
+    bank = BankRecord(uuid4(), name.strip(), color.lower())
+    return bank.bank_uid, [bank]
+
+
+def _record(uid: UUID, position: int, data: AccountInput, bank_uid: UUID | None) -> AccountRecord:
     return AccountRecord(
-        account_uid=uid, account_id=data.account_id.strip(), bank=data.bank,
+        account_uid=uid, account_id=data.account_id.strip(), bank_uid=bank_uid,
         account_number=data.account_number, type=data.type, currency=data.currency,
         status="Closed" if data.closed else "Active", closed_date=data.closed_date, position=position,
     )
@@ -114,6 +129,7 @@ def _validate(rows: BookRows, data: AccountInput, own: AccountRecord | None) -> 
         e.trade is not None for _, e in rows.entries if e.account_uid == own.account_uid
     ):
         problems.append((("body", "type"), "This account has trades; it must stay an Investment account."))
+    problems.extend(_bank_problems(rows, data))
     if data.currency not in CURRENCIES:
         problems.append((("body", "currency"), f"Currency must be one of {', '.join(CURRENCIES)}."))
     if data.closed_date is not None:
@@ -132,3 +148,26 @@ def _validate(rows: BookRows, data: AccountInput, own: AccountRecord | None) -> 
                 ))
     if problems:
         raise EditInvalid(problems)
+
+
+def _bank_problems(rows: BookRows, data: AccountInput) -> list[tuple[tuple[str, ...], str]]:
+    loc = ("body",)  # nested under "account" by the API, like the other account fields
+    banks = [b for _, b in rows.banks]
+    if data.new_bank is not None:
+        if data.bank_uid is not None:
+            return [(loc, "Give an existing bank or a new one, not both.")]
+        name, color = data.new_bank
+        problems = []
+        if (message := check_name(name, banks, None)) is not None:
+            problems.append(((*loc, "new_bank", "name"), message))
+        if (message := check_color(color)) is not None:
+            problems.append(((*loc, "new_bank", "color"), message))
+        return problems
+    if data.bank_uid is None:
+        return []
+    bank = next((b for b in banks if b.bank_uid == data.bank_uid), None)
+    if bank is None:
+        return [((*loc, "bank_uid"), "Unknown bank.")]
+    if bank.holdings:
+        return [((*loc, "bank_uid"), "Accounts can't be added to Holdings.")]
+    return []

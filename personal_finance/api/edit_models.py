@@ -13,9 +13,15 @@ def _blank_to_none(value):
     return value
 
 
+class NewBankIn(BaseModel):
+    name: str
+    color: str
+
+
 class AccountIn(BaseModel):
     account_id: str
-    bank: Optional[str] = None
+    bank_uid: Optional[UUID] = None
+    new_bank: Optional[NewBankIn] = None
     account_number: Optional[str] = None
     type: str
     currency: str
@@ -27,7 +33,7 @@ class AccountIn(BaseModel):
     def strip_id(cls, value: str) -> str:
         return value.strip()
 
-    @field_validator("bank", "account_number")
+    @field_validator("account_number")
     @classmethod
     def blank(cls, value):
         return _blank_to_none(value)
@@ -36,7 +42,8 @@ class AccountIn(BaseModel):
 class AccountOut(BaseModel):
     uid: UUID
     account_id: str
-    bank: Optional[str]
+    bank_uid: Optional[UUID]
+    bank: Optional[str]  # the bank's name
     account_number: Optional[str]
     type: str
     currency: str
@@ -44,9 +51,10 @@ class AccountOut(BaseModel):
     closed_date: Optional[date]
 
     @classmethod
-    def of(cls, account: AccountRecord) -> "AccountOut":
+    def of(cls, account: AccountRecord, bank_names: dict[UUID, str]) -> "AccountOut":
         return cls(
-            uid=account.account_uid, account_id=account.account_id, bank=account.bank,
+            uid=account.account_uid, account_id=account.account_id, bank_uid=account.bank_uid,
+            bank=bank_names.get(account.bank_uid),
             account_number=account.account_number, type=account.type, currency=account.currency,
             closed=account.status == "Closed", closed_date=account.closed_date,
         )

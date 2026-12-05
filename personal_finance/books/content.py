@@ -8,7 +8,7 @@ from uuid import UUID
 class AccountRecord:
     account_uid: UUID
     account_id: str
-    bank: str | None
+    bank_uid: UUID | None
     account_number: str | None
     type: str
     currency: str

@@ -7,7 +7,7 @@ from personal_finance.api.main import create_app
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
-ACC = {"account_id": "Harbor Saver", "bank": " Harbor ", "account_number": "  ", "type": "Savings",
+ACC = {"account_id": "Harbor Saver", "account_number": "  ", "type": "Savings",
        "currency": "GBP", "closed": False, "closed_date": None}
 ACC2 = {**ACC, "account_id": "Second"}
 INV = {**ACC, "account_id": "Fund Pot", "type": "Investment"}
@@ -62,7 +62,7 @@ class EditApiTests(unittest.TestCase):
         self.assertEqual(listed["base_update"], 1)
         self.assertEqual(
             (listed["accounts"][0]["bank"], listed["accounts"][0]["account_number"], listed["accounts"][0]["entries"]),
-            ("Harbor", None, 0),
+            (None, None, 0),
         )
         r = self.put_entries(book, listed["accounts"][0]["uid"], 1, [entry("2025-01-31", 100.0)])
         self.assertEqual(r.json()["summary"], "Edited Harbor Saver: 1 added, covered to 31 Jan 2025 (+1 block)")

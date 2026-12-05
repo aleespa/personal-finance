@@ -86,3 +86,30 @@ def banks_from_accounts(account_rows: list[dict], update_seqs: list[int]) -> tup
         row["bank_uid"] = uid_of.get(name)
         accounts.append(row)
     return banks, accounts
+
+
+def finalize_banks(rows, change):
+    """Apply the bank invariants every write keeps.
+
+    Adds the Holdings row when the Book has none, and closes every bank no account uses after
+    the change (dropping instead a row the change itself added for that bank).
+    `rows` is a `BookRows`, `change` an `editing.Change`; returns a `Change`.
+    """
+    from dataclasses import replace
+
+    from personal_finance.books.editing import preview
+
+    added = list(change.add.banks)
+    closed = list(change.close.banks)
+    if not any(b.holdings for row_id, b in rows.banks if row_id not in closed) and not any(b.holdings for b in added):
+        added.append(BankRecord(uuid4(), HOLDINGS_NAME, HOLDINGS_COLOR, holdings=True))
+
+    used = {a.bank_uid for a in preview(rows, change).accounts if a.bank_uid is not None}
+    added = [b for b in added if b.holdings or b.bank_uid in used]
+    for row_id, bank in rows.banks:
+        if not bank.holdings and bank.bank_uid not in used and row_id not in closed:
+            closed.append(row_id)
+
+    if added == list(change.add.banks) and closed == list(change.close.banks):
+        return change
+    return replace(change, add=replace(change.add, banks=added), close=replace(change.close, banks=closed))

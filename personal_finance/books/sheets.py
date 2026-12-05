@@ -16,11 +16,12 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
         (a for a in content.accounts if a.account_uid in with_entries), key=lambda a: a.position
     )
     position = {a.account_uid: a.position for a in accounts}
+    bank_names = {b.bank_uid: b.name for b in content.banks}
     sheets: dict[str, pd.DataFrame] = {
         "Accounts": pd.DataFrame(
             {
                 "Account id": [a.account_id for a in accounts],
-                "Bank": [a.bank for a in accounts],
+                "Bank": [bank_names.get(a.bank_uid) for a in accounts],
                 "Account number": [a.account_number for a in accounts],
                 "Type": [a.type for a in accounts],
                 "Currency": [a.currency for a in accounts],

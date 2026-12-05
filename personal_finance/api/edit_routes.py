@@ -17,6 +17,7 @@ from personal_finance.books.edit_accounts import (
 from personal_finance.books import coverage
 from personal_finance.books.edit_coverage import confirm_assumed, declare_coverage, remove_coverage
 from personal_finance.books.edit_entries import EntryInput, TradeInput, set_entries, set_tickers
+from personal_finance.books.banks import finalize_banks
 from personal_finance.books.editing import Change, EditInvalid, preview
 from personal_finance.books.repository import BookRows, StaleUpdate
 from personal_finance.books.version import build_version
@@ -34,7 +35,7 @@ def _save(
     if rows.seq != base_update:
         raise StaleUpdate(f"Latest update is {rows.seq}, expected {base_update}")
     try:
-        change = compute(rows)
+        change = finalize_banks(rows, compute(rows))
     except EditInvalid as error:
         if not nest:
             raise
@@ -74,7 +75,9 @@ def _check_coverage(content) -> None:
 
 
 def _account_input(body: AccountBody) -> AccountInput:
-    return AccountInput(**body.account.model_dump())
+    data = body.account.model_dump()
+    new_bank = data.pop("new_bank")
+    return AccountInput(**data, new_bank=None if new_bank is None else (new_bank["name"], new_bank["color"]))
 
 
 @router.get("/books/{book_id}/accounts")
@@ -84,12 +87,13 @@ def list_accounts(request: Request, book_id: UUID) -> AccountsOut:
     for _, entry in rows.entries:
         counts[entry.account_uid] = counts.get(entry.account_uid, 0) + 1
     ordered = sorted(rows.accounts, key=lambda t: (t[1].position, t[0]))
+    bank_names = {b.bank_uid: b.name for _, b in rows.banks}
     items = []
     for _, a in ordered:
         blocks = coverage.account_blocks((b for _, b in rows.blocks), a.account_uid)
         found = coverage.gaps(blocks)
         items.append(AccountListItem(
-            **AccountOut.of(a).model_dump(), entries=counts.get(a.account_uid, 0),
+            **AccountOut.of(a, bank_names).model_dump(), entries=counts.get(a.account_uid, 0),
             covered_through=coverage.covered_through(blocks), gaps=len(found), gap_days=sum(g.days for g in found),
             assumed=any(b.assumed for b in blocks),
         ))
@@ -135,7 +139,8 @@ def get_entries(request: Request, book_id: UUID, account_uid: UUID) -> EntriesOu
         previous = entry.balance
     blocks = coverage.account_blocks((b for _, b in rows.blocks), account_uid)
     return EntriesOut(
-        base_update=rows.seq, account=AccountOut.of(account), entries=entries,
+        base_update=rows.seq, account=AccountOut.of(account, {b.bank_uid: b.name for _, b in rows.banks}),
+        entries=entries,
         blocks=[
             BlockOut(start=b.start, end=b.end, assumed=b.assumed, update=b.update, vintage=b.vintage)
             for b in blocks
