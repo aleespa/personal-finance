@@ -30,6 +30,7 @@ const TABLE: CoverageTable = {
       covered_from: '2025-01-01',
       covered_through: '2025-03-01',
       behind: false,
+      shade: ['#2a78d4', 0, 1],
       blocks: [
         {
           start: '2025-01-01',
@@ -52,6 +53,7 @@ const TABLE: CoverageTable = {
       covered_from: null,
       covered_through: null,
       behind: false,
+      shade: ['#2a78d4', 0, 1],
       blocks: [],
       gaps: [],
     },
@@ -239,12 +241,12 @@ describe('CoveragePage', () => {
     ]);
   });
 
-  it('shows a legend of update dates, newest first, with the gap', async () => {
+  it('shows a legend of the gap only, no update dates', async () => {
     const element = await render();
     const items = Array.from(element.querySelectorAll('.legend-item')).map((i) =>
       i.textContent?.trim(),
     );
-    expect(items).toEqual(['01/03/2025', '01/02/2025', 'Gap']);
+    expect(items).toEqual(['Gap']);
   });
 
   it('shows Behind only when an account is behind, not for a closed one', async () => {

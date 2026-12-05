@@ -62,23 +62,36 @@ const DARK_SLOT = new Map<string, string>([
  * surface-coloured outline, so stacked segments and same-coloured tiles stay
  * apart. Heatmaps marked `meta: 'sequential'` get the theme's one-hue scale.
  */
+/** A colour as the charts draw it: palette slots swap to their dark step, others reach 3:1. */
+function themedColor(value: string, mode: ThemeMode): string {
+  const slot = value.toLowerCase();
+  if (DARK_SLOT.has(slot)) {
+    return mode === 'dark' ? (DARK_SLOT.get(slot) as string) : value;
+  }
+  return ensureContrast(value, TOKENS[mode].surface);
+}
+
+/**
+ * An account's colour as the charts draw it, from the server's `[bank colour, index in the
+ * bank, accounts in the bank]` (a trace's `meta.shade`, or the coverage table's `shade`).
+ */
+export function accountShade(meta: readonly [string, number, number], mode: ThemeMode): string {
+  const [brand, index, count] = meta;
+  return shadeOnSurface(themedColor(brand, mode), index, count, TOKENS[mode].surface);
+}
+
 export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
   const surface = TOKENS[mode].surface;
   const recolor = (value: unknown): unknown => {
     if (typeof value === 'string') {
-      const slot = value.toLowerCase();
-      if (DARK_SLOT.has(slot)) {
-        return mode === 'dark' ? DARK_SLOT.get(slot) : value;
-      }
-      return ensureContrast(value, surface);
+      return themedColor(value, mode);
     }
     return Array.isArray(value) ? value.map(recolor) : value;
   };
   /** An account's shade, rebuilt from its themed bank colour (`meta` from the server). */
   const shade = (meta: unknown): string | null => {
     if (!Array.isArray(meta) || typeof meta[0] !== 'string') return null;
-    const [brand, index, count] = meta as [string, number, number];
-    return shadeOnSurface(recolor(brand) as string, index, count, surface);
+    return accountShade(meta as [string, number, number], mode);
   };
   const isNumeric = (value: unknown): boolean =>
     typeof value === 'number' || (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'number'));
@@ -209,24 +222,6 @@ export function sequentialColor(rank: number, mode: ThemeMode): string {
   const [low, high] = TOKENS[mode].sequential.map(hexChannels);
   const mix = low.map((c, i) => Math.round(c + (high[i] - c) * rank));
   return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-}
-
-/**
- * Lowest vintage rank, so the oldest coverage still stands out from the surface. Used by the
- * coverage timeline and its legend (the only place vintage ranks are defined).
- */
-export const VINTAGE_FLOOR = 0.35;
-
-/**
- * Ranks of `count` vintages, oldest first, on [VINTAGE_FLOOR, 1]: the newest is 1 (the most
- * prominent end of the theme's scale), and a single vintage is 1. An unknown vintage uses
- * VINTAGE_FLOOR.
- */
-export function vintageRanks(count: number): number[] {
-  return Array.from(
-    { length: count },
-    (_, i) => VINTAGE_FLOOR + (1 - VINTAGE_FLOOR) * (count > 1 ? i / (count - 1) : 1),
-  );
 }
 
 /** Colours of the coverage chart's gap and behind segments, as the charts draw them. */

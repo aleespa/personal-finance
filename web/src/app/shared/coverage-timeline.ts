@@ -1,7 +1,6 @@
 import { AccountCoverage, CoverageBlock } from '../core/models';
-import { VINTAGE_FLOOR, vintageRanks } from './chart-theme';
 
-/** Pure helpers for the coverage timeline: time scale, axis ticks, vintage ranks, cascades. */
+/** Pure helpers for the coverage timeline: time scale, axis ticks, cascades. */
 
 export const DAY_MS = 86_400_000;
 /** A block is drawn at least this wide, so a one-day block on a long timeline stays clickable. */
@@ -79,17 +78,6 @@ function monthStarts(scale: TimeScale, step: number): number[] {
     }
   }
   return ticks;
-}
-
-/** Rank of every vintage shown, as the legend ranks them: oldest VINTAGE_FLOOR, newest 1. */
-export function vintageRankMap(accounts: AccountCoverage[]): Map<string | null, number> {
-  const known = [
-    ...new Set(accounts.flatMap((a) => a.blocks.map((b) => b.vintage)).filter((v) => v !== null)),
-  ].sort();
-  const ranks = vintageRanks(known.length);
-  const map = new Map<string | null, number>(known.map((v, i) => [v, ranks[i]]));
-  map.set(null, VINTAGE_FLOOR);
-  return map;
 }
 
 /** The blocks removed with the one starting on `start`: it and the account's later blocks. */

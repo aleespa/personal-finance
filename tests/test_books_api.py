@@ -12,6 +12,7 @@ from personal_finance.books.repository import BookRepository, Closures
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
+from personal_finance.figures.colors import OTHER
 from tests.book_fixtures import bank_and_investment_sheets, simple_sheets
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -57,6 +58,16 @@ class CoverageApiTests(unittest.TestCase):
         self.assertEqual(empty["uid"], str(self.empty_uid))
         self.assertEqual((empty["blocks"], empty["gaps"], empty["covered_through"]), ([], [], None))
         self.assertEqual((bank["behind"], empty["behind"]), (True, False))
+
+    def test_coverage_carries_each_accounts_shade(self):
+        accounts = self.client.get(f"{self.base}/coverage").json()["accounts"]
+        bank, empty = accounts
+        book = self.base.split("/")[3]
+        banks = {b["name"]: b["color"] for b in self.client.get(f"/api/books/{book}/banks").json()["banks"]}
+        # [bank colour, index in the bank, accounts in the bank], as on the charts' traces
+        self.assertEqual(bank["shade"], [banks["Northbank"].lower(), 0, 1])
+        # An account the version leaves out (no entries) gets the neutral colour.
+        self.assertEqual(empty["shade"], [OTHER, 0, 1])
 
     def test_summary_coverage_counts(self):
         summary = self.client.get(f"{self.base}/summary").json()

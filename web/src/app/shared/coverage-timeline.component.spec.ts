@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { AccountCoverage } from '../core/models';
 import { ThemeService } from '../core/theme.service';
-import { sequentialColor } from './chart-theme';
+import { accountShade } from './chart-theme';
 import { CoverageTimelineComponent } from './coverage-timeline.component';
 
 const ACCOUNTS: AccountCoverage[] = [
@@ -12,6 +12,7 @@ const ACCOUNTS: AccountCoverage[] = [
     covered_from: '2025-01-01',
     covered_through: '2025-03-31',
     behind: false,
+    shade: ['#2a78d4', 0, 2],
     blocks: [
       { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01' },
       { start: '2025-02-10', end: '2025-02-28', update: 2, vintage: '2025-03-01' },
@@ -25,6 +26,7 @@ const ACCOUNTS: AccountCoverage[] = [
     covered_from: '2025-01-01',
     covered_through: '2025-01-31',
     behind: true,
+    shade: ['#2a78d4', 1, 2],
     blocks: [
       { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01' },
     ],
@@ -61,10 +63,18 @@ describe('CoverageTimelineComponent', () => {
     expect(el.querySelectorAll('rect.behind').length).toBe(1);
   });
 
-  it('colours blocks by vintage rank', () => {
+  it("colours every block with its account's chart shade", () => {
     setup(true);
     const mode = TestBed.inject(ThemeService).mode();
-    expect(bankA()[2].getAttribute('fill')).toBe(sequentialColor(1, mode));
+    const fills = (uid: string) =>
+      new Set(
+        Array.from(el.querySelectorAll(`rect.block[data-account="${uid}"]`)).map((b) =>
+          b.getAttribute('fill'),
+        ),
+      );
+    expect(fills('u1')).toEqual(new Set([accountShade(['#2a78d4', 0, 2], mode)]));
+    expect(fills('u2')).toEqual(new Set([accountShade(['#2a78d4', 1, 2], mode)]));
+    expect(accountShade(['#2a78d4', 0, 2], mode)).not.toBe(accountShade(['#2a78d4', 1, 2], mode));
   });
 
   it('selects a block on click and marks the cascade', () => {

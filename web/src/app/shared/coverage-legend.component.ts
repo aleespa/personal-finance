@@ -2,8 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 
 import { AccountCoverage } from '../core/models';
 import { ThemeService } from '../core/theme.service';
-import { VINTAGE_FLOOR, coverageStatusColors, sequentialColor, vintageRanks } from './chart-theme';
-import { formatDmy } from './format';
+import { coverageStatusColors } from './chart-theme';
 
 interface LegendItem {
   label: string;
@@ -11,9 +10,8 @@ interface LegendItem {
 }
 
 /**
- * Legend for the coverage charts: one swatch per update date (newest first,
- * coloured by its rank among the dates shown, as the chart does), then gaps,
- * and accounts that are behind when there are any.
+ * Legend for the coverage timeline's status marks: gaps and accounts that are behind, when there
+ * are any. Blocks are in each account's chart colour and the rows are labelled, so they need none.
  */
 @Component({
   selector: 'app-coverage-legend',
@@ -45,16 +43,7 @@ export class CoverageLegendComponent {
   protected readonly items = computed<LegendItem[]>(() => {
     const mode = this.theme.mode();
     const accounts = this.accounts();
-    const blocks = accounts.flatMap((a) => a.blocks);
-    const known = [...new Set(blocks.map((b) => b.vintage).filter((v): v is string => v !== null))].sort();
-    const ranks = vintageRanks(known.length);
-
-    const items: LegendItem[] = known
-      .map((vintage, i) => ({ label: formatDmy(vintage), color: sequentialColor(ranks[i], mode) }))
-      .reverse();
-    if (blocks.some((b) => b.vintage === null)) {
-      items.push({ label: 'Unknown date', color: sequentialColor(VINTAGE_FLOOR, mode) });
-    }
+    const items: LegendItem[] = [];
     const status = coverageStatusColors(mode);
     if (accounts.some((a) => a.gaps.length > 0)) {
       items.push({ label: 'Gap', color: status.gap });

@@ -131,7 +131,7 @@ describe('AccountsPage', () => {
   it('shows the account coverage as a read-only timeline', async () => {
     const fixture = await render({ accounts: [account('Big', { balance: 900 })] });
     const block = { start: '2025-01-01', end: '2025-03-01', update: 1, vintage: '2025-03-01' };
-    const other = { id: 'Other', uid: 'u2', covered_from: null, covered_through: null, behind: false, blocks: [], gaps: [] };
+    const other = { id: 'Other', uid: 'u2', covered_from: null, covered_through: null, behind: false, shade: ['#2a78d4', 0, 1], blocks: [], gaps: [] };
     http.expectOne('/api/books/abc/versions/1/coverage').flush({
       end_date: '2025-03-01',
       accounts: [

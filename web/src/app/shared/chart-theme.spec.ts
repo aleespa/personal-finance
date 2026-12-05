@@ -1,11 +1,9 @@
 import { contrastRatio } from './contrast';
 import {
   BANK_PALETTE,
-  VINTAGE_FLOOR,
   sequentialColor,
   themedData,
   themedLayout,
-  vintageRanks,
 } from './chart-theme';
 
 describe('themedLayout', () => {
@@ -153,14 +151,6 @@ describe('sequentialColor', () => {
   });
 });
 
-describe('vintageRanks', () => {
-  it('maps oldest to newest onto 0.35..1', () => {
-    expect(vintageRanks(3)).toEqual([0.35, 0.675, 1]);
-    expect(vintageRanks(1)).toEqual([1]);
-    expect(vintageRanks(0)).toEqual([]);
-    expect(VINTAGE_FLOOR).toBe(0.35);
-  });
-});
 
 
 describe('account shades', () => {

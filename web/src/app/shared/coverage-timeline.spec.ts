@@ -1,12 +1,10 @@
 import { AccountCoverage, CoverageBlock } from '../core/models';
-import { VINTAGE_FLOOR } from './chart-theme';
 import {
   MIN_BLOCK_PX,
   cascade,
   dayMs,
   spanX,
   timeTicks,
-  vintageRankMap,
 } from './coverage-timeline';
 
 function block(start: string, end: string, vintage: string | null = null): CoverageBlock {
@@ -20,6 +18,7 @@ function account(blocks: CoverageBlock[]): AccountCoverage {
     covered_from: blocks[0]?.start ?? null,
     covered_through: blocks.at(-1)?.end ?? null,
     behind: false,
+    shade: ['#2a78d4', 0, 1],
     blocks,
     gaps: [],
   };
@@ -51,19 +50,6 @@ describe('coverage timeline helpers', () => {
     const labels = timeTicks(s).map((t) => t.label);
     expect(labels.length).toBe(11);
     expect(labels.every((l) => /^\d{4}$/.test(l))).toBe(true);
-  });
-
-  it('ranks vintages oldest to newest, unknown at the floor', () => {
-    const ranks = vintageRankMap([
-      account([
-        block('2025-01-01', '2025-01-31', '2025-03-01'),
-        block('2025-02-01', '2025-02-28', null),
-      ]),
-      account([block('2025-01-01', '2025-01-31', '2025-02-01')]),
-    ]);
-    expect(ranks.get('2025-02-01')).toBe(VINTAGE_FLOOR);
-    expect(ranks.get('2025-03-01')).toBe(1);
-    expect(ranks.get(null)).toBe(VINTAGE_FLOOR);
   });
 
   it("cascades from a block to the account's later blocks", () => {

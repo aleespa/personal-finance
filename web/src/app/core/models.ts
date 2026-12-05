@@ -132,6 +132,8 @@ export interface AccountCoverage {
   covered_through: string | null;
   /** Active and covered only up to before the version's date. */
   behind: boolean;
+  /** [bank colour, index in the bank, accounts in the bank]; see `accountShade`. */
+  shade: [string, number, number];
   blocks: CoverageBlock[];
   gaps: CoverageGap[];
 }

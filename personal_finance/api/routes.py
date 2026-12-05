@@ -26,6 +26,8 @@ from personal_finance.figures.account_detail import plot_account_activity, plot_
 from personal_finance.books.coverage import Gap, covered_through, first_covered, gaps, uncovered_ranges
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
+from personal_finance.figures.bank_colors import bank_groups, shade_meta
+from personal_finance.figures.colors import OTHER
 from personal_finance.figures.holdings_analysis import (
     plot_covariance_heatmap,
     plot_tickers_evolution,
@@ -116,6 +118,7 @@ def banks_table(workbook: Version) -> BanksTable:
 @router.get("/books/{book_id}/versions/{seq}/coverage")
 def coverage_table(workbook: Version) -> CoverageTable:
     closed = _closed_dates(workbook)
+    groups = bank_groups(workbook.accounts, workbook.bank_colors)
     return CoverageTable(
         end_date=workbook.end_date,
         accounts=[
@@ -126,6 +129,8 @@ def coverage_table(workbook: Version) -> CoverageTable:
                 covered_through=covered_through(blocks),
                 behind=closed.get(account_id) is None
                 and (covered_through(blocks) or workbook.end_date) < workbook.end_date,
+                # Accounts the version leaves out (no entries) aren't in any bank group.
+                shade=shade_meta(groups, account_id) if account_id in groups.shade_index else (OTHER, 0, 1),
                 blocks=[
                     CoverageBlock(start=b.start, end=b.end, update=b.update, vintage=b.vintage)
                     for b in blocks

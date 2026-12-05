@@ -147,6 +147,9 @@ class AccountCoverage(BaseModel):
     covered_from: Optional[date]
     covered_through: Optional[date]
     behind: bool  # active and covered only up to before the version's date
+    # [bank colour, index in the bank, accounts in the bank]: the frontend rebuilds the account's
+    # chart shade from it, as for the charts' `meta.shade`
+    shade: tuple[str, int, int]
     blocks: list[CoverageBlock]
     gaps: list[CoverageGap]
 

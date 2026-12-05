@@ -14,7 +14,7 @@ import {
 
 import { AccountCoverage, CoverageBlock } from '../core/models';
 import { ThemeService } from '../core/theme.service';
-import { coverageStatusColors, sequentialColor } from './chart-theme';
+import { accountShade, coverageStatusColors } from './chart-theme';
 import {
   DAY_MS,
   MIN_BLOCK_PX,
@@ -23,7 +23,6 @@ import {
   dayMs,
   spanX,
   timeTicks,
-  vintageRankMap,
   xAt,
 } from './coverage-timeline';
 import { formatDmy } from './format';
@@ -69,8 +68,8 @@ const key = (accountUid: string, start: string) => `${accountUid}|${start}`;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * Coverage timeline: one row per account, time across, blocks coloured by vintage, gaps and the
- * stretch not yet covered marked. When `selectable`, blocks can be
+ * Coverage timeline: one row per account, time across, blocks in the account's chart colour, gaps
+ * and the stretch not yet covered marked. When `selectable`, blocks can be
  * selected by click or keyboard; the selected (or hovered) block and the account's later blocks,
  * which a removal would take with it, are outlined and everything else dims.
  */
@@ -273,14 +272,12 @@ export class CoverageTimelineComponent {
     const mode = this.theme.mode();
     const scale = this.scale();
     const accounts = this.accounts();
-    const ranks = vintageRankMap(accounts);
     return accounts.map((account, i) => {
       const y = i * ROW_HEIGHT + (ROW_HEIGHT - BAR_HEIGHT) / 2;
+      const fill = accountShade(account.shade, mode);
       const blocks = [...account.blocks]
         .sort((a, b) => a.start.localeCompare(b.start))
-        .map((b) =>
-          this.blockView(account, b, scale, sequentialColor(ranks.get(b.vintage) ?? 1, mode)),
-        )
+        .map((b) => this.blockView(account, b, scale, fill))
         // Blocks widened to MIN_BLOCK_PX overlap their neighbour; draw them last so they stay
         // on top and clickable. Keyboard order follows, which keeps them reachable either way.
         .sort((a, b) => Number(a.width <= MIN_BLOCK_PX) - Number(b.width <= MIN_BLOCK_PX));
