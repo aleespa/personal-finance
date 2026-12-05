@@ -117,6 +117,7 @@ An account whose `Type` is `Investment` uses a wider sheet, still named after it
 * `Type` is one of `Buy`, `Sell`, `Deposit`, `Withdrawal`, `Dividend`, `Interest`, `Fee`. `Buy` and `Sell` rows are trades; the others are plain cash movements.
 * `Amount` is unsigned. `Balance` is the account's cash balance after the row (0 for an account that only holds trades).
 * `Shares` and `Price` must be numbers or blank on every row. Holdings are valued with the average-cost method and prices are converted to GBP.
+* Investments belong to the account that bought them: an Investment account's balance is its cash plus the cost of the shares it holds, so you can see which account holds what. A Book can have several Investment accounts.
 
 ### 4. `Tickers` sheet (needed when there are trades)
 
