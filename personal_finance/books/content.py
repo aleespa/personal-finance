@@ -63,12 +63,22 @@ class ImporterRecord:
 
 
 @dataclass(frozen=True)
+class BankRecord:
+    """A bank of the Book. The Holdings row (``holdings``) colours the Holdings pseudo-account."""
+    bank_uid: UUID
+    name: str
+    color: str  # #rrggbb, lowercase
+    holdings: bool = False
+
+
+@dataclass(frozen=True)
 class BookContent:
     accounts: list[AccountRecord]
     entries: list[EntryRecord]
     tickers: dict[str, str]  # ISIN -> YF name
     blocks: list[BlockRecord] = field(default_factory=list)
     importers: list[ImporterRecord] = field(default_factory=list)
+    banks: list[BankRecord] = field(default_factory=list)
 
 
 def entry_sort_key(position: int, date: datetime, transaction_number: float | None, row_id: float):

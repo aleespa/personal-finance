@@ -8,6 +8,7 @@ import sqlalchemy as sa
 from personal_finance.books.backup import TABLES as BACKUP_TABLES, BackupData
 from personal_finance.books.content import (
     AccountRecord,
+    BankRecord,
     BlockRecord,
     BookContent,
     EntryRecord,
@@ -69,6 +70,7 @@ class Closures:
     tickers: list[int] = field(default_factory=list)
     blocks: list[int] = field(default_factory=list)
     importers: list[int] = field(default_factory=list)
+    banks: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,7 @@ class BookRows:
     tickers: list[tuple[int, str, str]]  # row id, isin, yf_name
     blocks: list[tuple[int, BlockRecord]] = field(default_factory=list)
     importers: list[tuple[int, ImporterRecord]] = field(default_factory=list)
+    banks: list[tuple[int, BankRecord]] = field(default_factory=list)
 
 
 _BOOK_COLUMNS = [
