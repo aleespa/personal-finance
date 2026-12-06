@@ -1,4 +1,5 @@
 import { routes } from './app.routes';
+import { BanksPage } from './pages/banks/banks.page';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 
 describe('routes', () => {
@@ -17,5 +18,14 @@ describe('routes', () => {
     );
     expect(guards['manage/accounts/:uid/entries']).toEqual([unsavedChangesGuard]);
     expect(guards['manage/tickers']).toEqual([unsavedChangesGuard]);
+  });
+
+  it('has a Banks page and sends old Transactions links to Accounts', async () => {
+    const book = routes.find((r) => r.path === 'books/:bookId');
+    const children = book?.children ?? [];
+    const banks = children.find((r) => r.path === 'banks');
+    expect(banks?.title).toBe('Banks - Personal Finance');
+    expect(await banks?.loadComponent?.()).toBe(BanksPage);
+    expect(children.find((r) => r.path === 'transactions')?.redirectTo).toBe('accounts');
   });
 });

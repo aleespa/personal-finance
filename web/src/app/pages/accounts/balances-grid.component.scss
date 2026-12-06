@@ -42,12 +42,16 @@ mat-progress-bar {
 
 .grid {
   display: block;
-  height: max(400px, calc(100vh - 220px));
+  height: max(400px, calc(100vh - 320px));
 }
 
 // Amounts line up digit for digit.
 :host ::ng-deep .amount {
   font-variant-numeric: tabular-nums;
+}
+
+:host ::ng-deep .total {
+  font-weight: 500;
 }
 
 .message {

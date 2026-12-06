@@ -16,12 +16,14 @@ import { CoverageLegendComponent } from '../../shared/coverage-legend.component'
 import { CoverageTimelineComponent } from '../../shared/coverage-timeline.component';
 import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatIsoDate, formatSignedGbp } from '../../shared/format';
+import { BalancesGridComponent } from './balances-grid.component';
 import { AccountsTableComponent } from './accounts-table.component';
 import { EntriesTableComponent } from './entries-table.component';
 
 @Component({
   selector: 'app-accounts-page',
   imports: [
+    BalancesGridComponent,
     AccountsTableComponent,
     ChartCardComponent,
     CoverageLegendComponent,

@@ -49,6 +49,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/overview/overview.page').then((m) => m.OverviewPage),
       },
       {
+        path: 'banks',
+        title: 'Banks - Personal Finance',
+        ...needsVersion,
+        loadComponent: () => import('./pages/banks/banks.page').then((m) => m.BanksPage),
+      },
+      {
         path: 'accounts',
         title: 'Accounts - Personal Finance',
         ...needsVersion,
@@ -71,13 +77,8 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/investments/investments.page').then((m) => m.InvestmentsPage),
       },
-      {
-        path: 'transactions',
-        title: 'Transactions - Personal Finance',
-        ...needsVersion,
-        loadComponent: () =>
-          import('./pages/transactions/transactions.page').then((m) => m.TransactionsPage),
-      },
+      // The Transactions page became the Balances grid on Accounts.
+      { path: 'transactions', redirectTo: 'accounts' },
       {
         path: 'history',
         title: 'History - Personal Finance',

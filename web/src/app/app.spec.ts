@@ -110,8 +110,8 @@ describe('App', () => {
       'Demo',
       'Dashboard',
       'Overview',
+      'Banks',
       'Accounts',
-      'Transactions',
       'Manage',
       'Accounts',
       'Tickers',
@@ -190,9 +190,9 @@ describe('App', () => {
     await settle();
     expect(labels(element).slice(3, 7)).toEqual([
       'Overview',
+      'Banks',
       'Accounts',
       'Investments',
-      'Transactions',
     ]);
   });
 
@@ -213,11 +213,11 @@ describe('App', () => {
   it('marks the active page and expands its group', async () => {
     load(META);
     const element = await render();
-    await TestBed.inject(Router).navigateByUrl('/books/abc/transactions?v=2');
+    await TestBed.inject(Router).navigateByUrl('/books/abc/banks?v=2');
     await settle();
     expect(groupButton(element, 'Dashboard')!.getAttribute('aria-expanded')).toBe('true');
     expect(groupButton(element, 'Manage')!.getAttribute('aria-expanded')).toBe('false');
-    const active = link(element, 'Transactions')!;
+    const active = link(element, 'Banks')!;
     expect(active.getAttribute('aria-current')).toBe('page');
     expect(active.classList).toContain('active');
     expect(link(element, 'Overview')!.getAttribute('aria-current')).toBeNull();

@@ -57,7 +57,8 @@ export interface Summary {
 
 export interface BalancesTable {
   columns: string[];
-  rows: Record<string, number | string>[];
+  /** Daily balances, newest first; null before an account's first entry. */
+  rows: Record<string, number | string | null>[];
 }
 
 /** A Plotly figure as produced by `fig.to_json()` on the server. */

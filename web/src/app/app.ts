@@ -59,9 +59,9 @@ export class App {
 
   protected readonly dashboardPages = [
     { path: 'overview', label: 'Overview' },
+    { path: 'banks', label: 'Banks' },
     { path: 'accounts', label: 'Accounts' },
     { path: 'investments', label: 'Investments', holdingsOnly: true },
-    { path: 'transactions', label: 'Transactions' },
   ];
 
   /** Narrow screens: the side menu is an overlay behind the toolbar's menu button. */
@@ -131,7 +131,7 @@ export class App {
     const section = segments[2].path;
     if (section === 'manage') {
       this.manageOpen.set(true);
-    } else if (['overview', 'accounts', 'investments', 'transactions'].includes(section)) {
+    } else if (['overview', 'banks', 'accounts', 'investments'].includes(section)) {
       this.dashboardOpen.set(true);
     }
   }

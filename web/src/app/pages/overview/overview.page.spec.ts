@@ -60,6 +60,12 @@ describe('OverviewPage coverage line', () => {
     };
   }
 
+  it('leaves the banks table to the Banks page', async () => {
+    const fixture = TestBed.createComponent(OverviewPage);
+    TestBed.tick();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-banks-card')).toBeNull();
+  });
+
   it('says everything is covered', async () => {
     const result = await line(0, 0);
     expect(result.text).toBe('All accounts are fully covered');

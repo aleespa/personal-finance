@@ -26,7 +26,7 @@ import { gridTheme } from '../../shared/grid-theme';
 type Row = BalancesTable['rows'][number];
 
 @Component({
-  selector: 'app-transactions-page',
+  selector: 'app-balances-grid',
   imports: [
     AgGridAngular,
     MatDatepickerModule,
@@ -36,11 +36,11 @@ type Row = BalancesTable['rows'][number];
     MatSelectModule,
   ],
   providers: [provideDayFirstDateAdapter()],
-  templateUrl: './transactions.page.html',
-  styleUrl: './transactions.page.scss',
+  templateUrl: './balances-grid.component.html',
+  styleUrl: './balances-grid.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TransactionsPage {
+export class BalancesGridComponent {
   private readonly workbook = inject(BookService);
   private readonly theme = inject(ThemeService);
 
@@ -82,23 +82,32 @@ export class TransactionsPage {
   protected readonly rows = computed<Row[]>(() =>
     this.selected().length === 0 ? [] : (this.shown()?.rows ?? []),
   );
-  protected readonly columns = computed<ColDef<Row>[]>(() =>
-    (this.shown()?.columns ?? []).map((column) =>
-      column === 'date'
-        ? { colId: 'date', headerName: 'Date', valueGetter: (p) => p.data?.['date'], pinned: 'left', width: 130 }
-        : {
-            // Account ids can contain dots, which `field` would treat as a path.
-            colId: column,
-            headerName: column,
-            valueGetter: (p) => p.data?.[column],
-            valueFormatter: (p) => (typeof p.value === 'number' ? formatGbpPence(p.value) : ''),
-            type: 'rightAligned',
-            cellClass: 'amount',
-            flex: 1,
-            minWidth: 130,
-          },
-    ),
-  );
+  protected readonly columns = computed<ColDef<Row>[]>(() => {
+    const accounts = (this.shown()?.columns ?? []).filter((c) => c !== 'date');
+    const money = (colId: string, headerName: string, value: (row: Row | undefined) => unknown): ColDef<Row> => ({
+      colId,
+      headerName,
+      valueGetter: (p) => value(p.data),
+      valueFormatter: (p) => (typeof p.value === 'number' ? formatGbpPence(p.value) : ''),
+      type: 'rightAligned',
+      cellClass: 'amount',
+      flex: 1,
+      minWidth: 130,
+    });
+    return [
+      { colId: 'date', headerName: 'Date', valueGetter: (p) => p.data?.['date'], pinned: 'left', width: 130 },
+      // The sum of the accounts shown; an account without a balance yet counts as 0.
+      {
+        ...money('total', 'Total', (row) =>
+          row ? accounts.reduce((sum, a) => sum + (typeof row[a] === 'number' ? row[a] : 0), 0) : null,
+        ),
+        pinned: 'left',
+        cellClass: 'amount total',
+      },
+      // Account ids can contain dots, which `field` would treat as a path.
+      ...accounts.map((column) => money(column, column, (row) => row?.[column])),
+    ];
+  });
 
   protected readonly gridTheme = gridTheme(this.theme);
   protected readonly defaultColDef: ColDef<Row> = { sortable: true, resizable: true };

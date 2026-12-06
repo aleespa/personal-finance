@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { VersionMeta } from '../../core/models';
 import { BookService } from '../../core/book.service';
-import { TransactionsPage } from './transactions.page';
+import { BalancesGridComponent } from './balances-grid.component';
 
 const META: VersionMeta = {
   book_id: 'abc',
@@ -23,12 +23,12 @@ const META: VersionMeta = {
   has_holdings: false,
 };
 
-describe('TransactionsPage', () => {
+describe('BalancesGridComponent', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [TransactionsPage],
+      imports: [BalancesGridComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
@@ -38,7 +38,7 @@ describe('TransactionsPage', () => {
   afterEach(() => http.verify());
 
   it('loads the full date range for active accounts by default', () => {
-    TestBed.createComponent(TransactionsPage);
+    TestBed.createComponent(BalancesGridComponent);
     TestBed.tick();
 
     const request = http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances');
@@ -49,7 +49,7 @@ describe('TransactionsPage', () => {
   });
 
   it('makes no request when no account is selected', async () => {
-    const fixture = TestBed.createComponent(TransactionsPage);
+    const fixture = TestBed.createComponent(BalancesGridComponent);
     TestBed.tick();
     http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances').flush({ columns: ['date'], rows: [] });
 
@@ -61,7 +61,7 @@ describe('TransactionsPage', () => {
   });
 
   it('reads a typed start date day first', () => {
-    const fixture = TestBed.createComponent(TransactionsPage);
+    const fixture = TestBed.createComponent(BalancesGridComponent);
     TestBed.tick();
     http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances').flush({ columns: ['date'], rows: [] });
     const input = (fixture.nativeElement as HTMLElement).querySelector('input[matStartDate]') as HTMLInputElement;
@@ -72,5 +72,27 @@ describe('TransactionsPage', () => {
     const request = http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances');
     expect(request.request.params.get('start')).toBe('2025-02-05');
     request.flush({ columns: ['date'], rows: [] });
+  });
+
+  it('adds a Total column summing the selected accounts', async () => {
+    const fixture = TestBed.createComponent(BalancesGridComponent);
+    TestBed.tick();
+    http.expectOne((r) => r.url === '/api/books/abc/versions/1/balances').flush({
+      columns: ['date', 'Bank A', 'Card'],
+      rows: [
+        { date: '2025-03-01', 'Bank A': 100.5, Card: -20 },
+        { date: '2025-01-01', 'Bank A': 50, Card: null },
+      ],
+    });
+    await fixture.whenStable();
+    const page = fixture.componentInstance as unknown as {
+      columns(): { colId: string; headerName: string; valueGetter(p: unknown): unknown }[];
+      rows(): Record<string, unknown>[];
+    };
+    const columns = page.columns();
+    expect(columns.map((c) => c.colId)).toEqual(['date', 'total', 'Bank A', 'Card']);
+    expect(columns[1].headerName).toBe('Total');
+    const total = (row: Record<string, unknown>) => columns[1].valueGetter({ data: row });
+    expect(page.rows().map(total)).toEqual([80.5, 50]);
   });
 });
