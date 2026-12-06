@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -29,6 +30,7 @@ import { BankColorDialog, BankColorDialogData } from './bank-color.dialog';
     MatIconModule,
     MatMenuModule,
     MatProgressSpinnerModule,
+    NgTemplateOutlet,
     RouterLink,
   ],
   templateUrl: './bank-cards.component.html',
@@ -57,12 +59,20 @@ export class BankCardsComponent {
   }
 
   /** Largest balance first; "No bank" and banks without entries last. */
-  protected readonly rows = computed(() => {
+  private readonly sorted = computed(() => {
     const last = (row: BankRow) => !row.editable || row.account_list.every((a) => a.balance === null);
     return [...(this.table.value()?.rows ?? [])].sort(
       (a, b) => Number(last(a)) - Number(last(b)) || b.balance - a.balance,
     );
   });
+  /** Banks with at least one active account. */
+  protected readonly active = computed(() => this.sorted().filter((row) => !this.isOld(row)));
+  /** Banks whose accounts are all closed (or that have none): shown apart, at the bottom. */
+  protected readonly old = computed(() => this.sorted().filter((row) => this.isOld(row)));
+
+  private isOld(row: BankRow): boolean {
+    return row.accounts === row.closed_accounts;
+  }
 
   protected percent(share: number): string {
     return `${Math.round(share * 100)}% of your total`;

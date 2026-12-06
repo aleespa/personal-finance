@@ -94,6 +94,25 @@ describe('BankCardsComponent', () => {
     expect(cards(f).map((c) => text(c.querySelector('.name')))).toEqual(['Northbank', 'Westgate Bank', 'No bank']);
   });
 
+  it('puts banks without an active account under Old banks', async () => {
+    const old = {
+      ...TABLE.rows[1], name: 'Oldbank', bank_uid: '44444444-4444-4444-4444-444444444444', balance: 0,
+      accounts: 2, closed_accounts: 2, duplicate_color: false,
+      account_list: [{ id: 'Old A', balance: 0, closed: true }, { id: 'Old B', balance: 0, closed: true }],
+    };
+    const f = await setup({ rows: [...TABLE.rows, old] });
+    const names = (selector: string) =>
+      [...el(f).querySelectorAll(`${selector} mat-card.bank .name`)].map(text);
+    expect(names('.active')).toEqual(['Northbank', 'Westgate Bank', 'No bank']);
+    expect(text(el(f).querySelector('.old h2'))).toBe('Old banks');
+    expect(names('.old')).toEqual(['Oldbank']);
+  });
+
+  it('has no Old banks section when every bank has an active account', async () => {
+    const f = await setup();
+    expect(el(f).querySelector('.old')).toBeNull();
+  });
+
   it('shows balance, change, share, accounts and count', async () => {
     const f = await setup();
     const north = cards(f)[0];

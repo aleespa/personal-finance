@@ -11,7 +11,23 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
-  align-items: start;
+  // Every row as tall as the tallest card, so all cards have the same height.
+  grid-auto-rows: 1fr;
+}
+
+.old {
+  margin-top: 32px;
+
+  > h2 {
+    margin: 0;
+    font: var(--mat-sys-title-large);
+  }
+}
+
+.old-subtitle {
+  margin: 4px 0 16px;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 // A strip in the bank's colour down the left edge, as in the charts.
@@ -22,6 +38,8 @@
   flex-direction: column;
   gap: 4px;
   padding: 12px 16px 12px 22px;
+  box-sizing: border-box;
+  height: 100%;
 
   &::before {
     content: '';
@@ -164,7 +182,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 8px;
+  // Pinned to the bottom, so the counts and links line up across cards.
+  margin-top: auto;
+  padding-top: 8px;
 }
 
 .view {
