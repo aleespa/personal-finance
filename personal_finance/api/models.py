@@ -159,6 +159,12 @@ class CoverageTable(BaseModel):
     accounts: list[AccountCoverage]
 
 
+class BankAccount(BaseModel):
+    id: str
+    balance: Optional[float]  # None: the account has no entries yet
+    closed: bool
+
+
 class BankRow(BaseModel):
     bank_uid: Optional[UUID]
     name: str
@@ -171,6 +177,8 @@ class BankRow(BaseModel):
     first_entry: Optional[date]
     transactions: int
     duplicate_color: bool
+    share: Optional[float]
+    account_list: list[BankAccount]
 
 
 class BanksTable(BaseModel):

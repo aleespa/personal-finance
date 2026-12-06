@@ -70,6 +70,23 @@ class BankStatsTests(unittest.TestCase):
         self.assertTrue(north["editable"])
         self.assertIsNotNone(north["bank_uid"])
 
+    def test_account_list_in_manage_order(self):
+        self.assertEqual(self.rows["Northbank"]["account_list"], [
+            {"id": "Current", "balance": 300.0, "closed": False},
+            {"id": "Saver", "balance": 0.0, "closed": True},
+            # No entries yet: listed, without a balance.
+            {"id": "North Spare", "balance": None, "closed": False},
+        ])
+        self.assertEqual(self.rows["Harbor"]["account_list"], [{"id": "Harbor Saver", "balance": None, "closed": False}])
+        self.assertEqual([a["id"] for a in self.rows["No bank"]["account_list"]], ["Cash"])
+
+    def test_share_of_the_positive_total(self):
+        positive = sum(r["balance"] for r in self.rows.values() if r["balance"] > 0)
+        self.assertAlmostEqual(self.rows["Northbank"]["share"], 300.0 / positive)
+        self.assertAlmostEqual(sum(r["share"] or 0 for r in self.rows.values()), 1.0)
+        self.assertIsNone(self.rows["Westgate Bank"]["share"])  # negative
+        self.assertIsNone(self.rows["Harbor"]["share"])  # no balance
+
     def test_delta_null_without_history(self):
         self.assertIsNone(self.rows["Westgate Bank"]["delta_1y"])
         self.assertAlmostEqual(self.rows["Westgate Bank"]["balance"], -20.0)
@@ -115,7 +132,8 @@ class BanksEndpointTests(unittest.TestCase):
         rows = r.json()["rows"]
         self.assertTrue(rows)
         self.assertEqual(set(rows[0]), {"bank_uid", "name", "color", "editable", "accounts", "closed_accounts",
-                                        "balance", "delta_1y", "first_entry", "transactions", "duplicate_color"})
+                                        "balance", "delta_1y", "first_entry", "transactions", "duplicate_color",
+                                    "share", "account_list"})
 
 
 if __name__ == "__main__":

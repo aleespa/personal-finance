@@ -1,4 +1,4 @@
-"""Per-bank facts for the Overview's Banks table."""
+"""Per-bank facts for the Banks page."""
 from datetime import date
 from typing import Optional
 
@@ -13,7 +13,9 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
 
     Values are as of the version's last day; ``delta_1y`` is the change since the day nearest a
     year earlier (as in the headline figure), and None when no account of the bank had a balance
-    by then.
+    by then. ``account_list`` holds the bank's accounts in Manage-accounts order (``balance``
+    None for an account without entries) and ``share`` the bank's part of the sum of the
+    positive bank balances (None unless its own balance is positive).
     """
     accounts = version.accounts
     mb = accounts.merged_balances
@@ -29,6 +31,22 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
 
     def account_counts(bank: str) -> tuple[int, int]:
         return counts.get(None if bank == NO_BANK else uid_of.get(bank), (0, 0))
+
+    latest_balances = mb.iloc[-1]
+
+    def account_list(bank_uid) -> list[dict]:
+        return [
+            {
+                "id": a.account_id,
+                "balance": (
+                    float(0 if pd.isna(b := latest_balances[a.account_id]) else b)
+                    if a.account_id in accounts else None
+                ),
+                "closed": a.status == "Closed",
+            }
+            for a in sorted(version.all_accounts, key=lambda a: a.position)
+            if a.bank_uid == bank_uid
+        ]
 
     rows = []
     for bank, color in groups.brand.items():
@@ -51,6 +69,7 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
             "delta_1y": delta,
             "first_entry": first,
             "transactions": sum(len(a.transactions) for a in members),
+            "account_list": account_list(None if bank == NO_BANK else uid_of.get(bank)),
         })
 
     shown = {r["name"] for r in rows}
@@ -59,8 +78,12 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
         rows.append({
             "bank_uid": bank.bank_uid, "name": bank.name, "color": bank.color, "editable": True,
             "accounts": counts.get(bank.bank_uid, (0, 0))[0], "closed_accounts": counts.get(bank.bank_uid, (0, 0))[1], "balance": 0.0, "delta_1y": None,
-            "first_entry": None, "transactions": 0,
+            "first_entry": None, "transactions": 0, "account_list": account_list(bank.bank_uid),
         })
+
+    positive = sum(r["balance"] for r in rows if r["balance"] > 0)
+    for row in rows:
+        row["share"] = row["balance"] / positive if row["balance"] > 0 and positive else None
 
     counts: dict[str, int] = {}
     for row in rows:
