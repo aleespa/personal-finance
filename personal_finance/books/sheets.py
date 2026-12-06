@@ -41,6 +41,18 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
                 "Date": pd.to_datetime([e.date for e in rows]).normalize(),
                 "Balance": [e.balance for e in rows],
                 "Transaction number": [e.transaction_number for e in rows],
+                # Shown in the entries table only (account_stats.account_entries).
+                "Description": [e.description for e in rows],
+                "Amount": [
+                    e.trade.amount if e.amount is None and e.trade is not None else e.amount
+                    for e in rows
+                ],
+                "Reference": [e.external_id for e in rows],
+                "Trade type": [e.trade.type if e.trade else None for e in rows],
+                "ISIN": [e.trade.isin if e.trade else None for e in rows],
+                "Name": [e.trade.name if e.trade else None for e in rows],
+                "Shares": [e.trade.shares if e.trade else None for e in rows],
+                "Price": [e.trade.price if e.trade else None for e in rows],
             }
         )
 

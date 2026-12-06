@@ -46,13 +46,15 @@ def account_stats(
 def recorded_entries(transactions: pd.DataFrame) -> pd.DataFrame:
     """Recorded balances in order (within a day, by transaction number).
 
-    Columns: ``date``, ``transaction_number``, ``balance`` and ``change`` (the
+    Columns: ``date``, ``transaction_number``, ``balance``, the entry details
+    (``_DETAIL_FIELDS``, NaN where the frame has none) and ``change`` (the
     difference from the previous entry; blank for the first, which is the
     opening balance rather than a flow).
     """
     t = transactions.assign(date=pd.to_datetime(transactions["date"]))
     t = t.sort_values(["date", "transaction_number"], kind="stable", na_position="first")
-    t = t[["date", "transaction_number", "balance"]].reset_index(drop=True)
+    t = t.reindex(columns=["date", "transaction_number", "balance", *_DETAIL_FIELDS])
+    t = t.reset_index(drop=True)
     return t.assign(change=t["balance"].diff())
 
 
@@ -172,19 +174,32 @@ def _last4(number) -> Optional[str]:
 _ACCOUNT_COLUMNS = [
     ("date", "Date", "date"),
     ("transaction_number", "Transaction", "number"),
+    ("description", "Description", "text"),
+    ("amount", "Amount", "signed_money"),
     ("balance", "Balance", "money"),
     ("change", "Change", "signed_money"),
+    ("reference", "Reference", "text"),
+    ("trade_type", "Type", "text"),
+    ("isin", "ISIN", "text"),
+    ("name", "Name", "text"),
+    ("shares", "Shares", "number"),
+    ("price", "Price", "money"),
 ]
+# Always shown; the other columns only when the account has a value in them.
+_ALWAYS_SHOWN = {"date", "balance", "change"}
+_DETAIL_FIELDS = [f for f, _, _ in _ACCOUNT_COLUMNS
+                  if f not in _ALWAYS_SHOWN and f != "transaction_number"]
 
 
 def account_entries(accounts: AccountList, account_id: str) -> dict:
     """The account's entries, newest first, as ``{"columns": [...], "rows": [...]}``.
 
     Every account lists its recorded balances (an Investment account's cash) with the change
-    from the previous entry.
+    from the previous entry, and the entry details it has (description, amount, reference,
+    trade); a column with no value for the account is left out.
     """
-    columns = _ACCOUNT_COLUMNS
     frame = recorded_entries(accounts[account_id].transactions)
+    columns = [c for c in _ACCOUNT_COLUMNS if c[0] in _ALWAYS_SHOWN or frame[c[0]].notna().any()]
 
     frame = frame.iloc[::-1]  # newest first, keeping same-day order reversed too
     rows = [

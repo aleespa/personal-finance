@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pandas as pd
 
+import dataclasses
+
 from personal_finance.account_stats import account_entries
+from personal_finance.books.seed import content_from_workbook
+from personal_finance.books.sheets import content_to_sheets
 from personal_finance.books.sheets import workbook_to_sheets
 from personal_finance.data import create_accounts, create_holdings
 from personal_finance.figures.account_detail import (
@@ -14,6 +18,9 @@ from personal_finance.figures.account_detail import (
 )
 from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.colors import NEGATIVE, POSITIVE
+from datetime import date
+
+from tests.book_fixtures import simple_sheets
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
@@ -137,8 +144,42 @@ class EntriesTests(unittest.TestCase):
         demo = create_accounts(workbook)
         demo.calculate_balances()
         table = account_entries(demo, "Example Broker ISA")
-        self.assertEqual([c["field"] for c in table["columns"]], ["date", "transaction_number", "balance", "change"])
+        fields = [c["field"] for c in table["columns"]]
+        for field in ["date", "balance", "change", "trade_type", "isin", "name", "shares", "price"]:
+            self.assertIn(field, fields)
         self.assertEqual(len(table["rows"]), len(demo["Example Broker ISA"].transactions))
+        trades = [r for r in table["rows"] if r["isin"] is not None]
+        others = [r for r in table["rows"] if r["isin"] is None]
+        self.assertTrue(trades and others)
+        self.assertTrue(all(r["trade_type"] in ("Buy", "Sell") and r["shares"] for r in trades))
+        self.assertTrue(all(r["shares"] is None and r["price"] is None for r in others))
+
+    def test_entries_show_description_amount_reference(self):
+        content = content_from_workbook(simple_sheets()).content
+        details = {
+            date(2025, 2, 1): ("Salary", 50.0, "REF-2"),
+            date(2025, 3, 1): ("Groceries", -30.0, None),
+        }
+        entries = [
+            dataclasses.replace(e, description=d[0], amount=d[1], external_id=d[2])
+            if (d := details.get(e.date.date())) else e
+            for e in content.entries
+        ]
+        built = create_accounts(content_to_sheets(dataclasses.replace(content, entries=entries)))
+        built.calculate_balances()
+        table = account_entries(built, "Bank A")
+        self.assertEqual(
+            [c["field"] for c in table["columns"]],
+            ["date", "transaction_number", "description", "amount", "balance", "change", "reference"],
+        )
+        self.assertEqual(
+            [c["kind"] for c in table["columns"]],
+            ["date", "number", "text", "signed_money", "money", "signed_money", "text"],
+        )
+        newest, middle, oldest = table["rows"]
+        self.assertEqual((newest["description"], newest["amount"], newest["reference"]), ("Groceries", -30.0, None))
+        self.assertEqual((middle["description"], middle["amount"], middle["reference"]), ("Salary", 50.0, "REF-2"))
+        self.assertIsNone(oldest["description"])
 
 
 if __name__ == "__main__":
