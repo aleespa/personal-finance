@@ -1,3 +1,12 @@
+@use '@angular/material' as mat;
+
+// Tighter cells and buttons so the table fits beside the side menu; the actions column also
+// sticks to the right edge when the table must scroll sideways.
+.mat-mdc-header-cell,
+.mat-mdc-cell {
+  padding-inline: 8px;
+}
+
 .error {
   color: var(--mat-sys-error);
 }
@@ -7,6 +16,7 @@
 }
 
 .actions {
+  @include mat.icon-button-density(-2);
   text-align: right;
   white-space: nowrap;
 }

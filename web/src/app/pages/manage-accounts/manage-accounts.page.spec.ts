@@ -172,6 +172,13 @@ describe('ManageAccountsPage', () => {
     expect(chips[0].querySelector('.visually-hidden')).toBeNull();
   });
 
+  it('keeps the actions in view when the table scrolls sideways', async () => {
+    const fixture = await setup();
+    const cells = (fixture.nativeElement as HTMLElement).querySelectorAll('td.mat-column-actions');
+    expect(cells.length).toBe(3);
+    cells.forEach((cell) => expect(cell.classList).toContain('mat-mdc-table-sticky-border-elem-right'));
+  });
+
   it('rows have a drag handle', async () => {
     const fixture = await setup();
     const handles = (fixture.nativeElement as HTMLElement).querySelectorAll(
