@@ -7,7 +7,7 @@ from personal_finance.figures.coverage import shade_uncovered
 
 
 def plot_line_chart_account_plotly(
-    accounts, account_id: str, smooth: bool = True, uncovered: list[Gap] | None = None
+    accounts, account_id: str, window: int = 7, uncovered: list[Gap] | None = None
 ):
     """
     Create an interactive Plotly line chart for a single account.
@@ -18,8 +18,8 @@ def plot_line_chart_account_plotly(
         Object containing merged_balances (DataFrame with date index)
     account_id : str
         The account to plot
-    smooth : bool
-        Plot the 7-day rolling average (default) instead of the daily balance.
+    window : int
+        Days in the rolling average (default 7); 1 plots the daily balance.
     uncovered : list of Gap
         Date ranges to shade grey (periods without coverage).
 
@@ -28,8 +28,8 @@ def plot_line_chart_account_plotly(
     plotly.graph_objects.Figure
     """
     balances = accounts.merged_balances
-    if smooth:
-        balances = balances.rolling(window=7, min_periods=1).mean()
+    if window > 1:
+        balances = balances.rolling(window=window, min_periods=1).mean()
     y = balances[account_id].fillna(0)
     x = y.index
 

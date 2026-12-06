@@ -201,12 +201,14 @@ def monthly_cumulative_chart(workbook: Version) -> Response:
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/account-line")
-def account_line_chart(workbook: Version, account: str = "total", smooth: bool = True) -> Response:
+def account_line_chart(
+    workbook: Version, account: str = "total", window: Annotated[int, Query(ge=1)] = 7
+) -> Response:
     if account not in workbook.accounts.merged_balances.columns:
         raise HTTPException(422, f"Unknown account: {account}")
     return figure_response(
         plot_line_chart_account_plotly(
-            workbook.accounts, account, smooth=smooth,
+            workbook.accounts, account, window=window,
             uncovered=_uncovered(workbook, account),
         )
     )

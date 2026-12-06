@@ -101,15 +101,27 @@ class ActivityTests(unittest.TestCase):
 
 class AccountLineTests(unittest.TestCase):
     def test_daily_balance_with_extremes_labelled(self):
-        fig = plot_line_chart_account_plotly(accounts(), "Main", smooth=False)
+        fig = plot_line_chart_account_plotly(accounts(), "Main", window=1)
         markers = fig.data[-1]
         self.assertEqual(list(markers.text), ["Highest £400", "Lowest £50"])
         self.assertEqual(list(markers.y), [400.0, 50.0])
 
     def test_smoothed_by_default(self):
         smooth = plot_line_chart_account_plotly(accounts(), "Main")
-        daily = plot_line_chart_account_plotly(accounts(), "Main", smooth=False)
+        daily = plot_line_chart_account_plotly(accounts(), "Main", window=1)
         self.assertNotEqual(list(smooth.data[0].y), list(daily.data[0].y))
+
+    def test_window_one_is_daily(self):
+        acc = accounts()
+        fig = plot_line_chart_account_plotly(acc, "Main", window=1)
+        daily = acc.merged_balances["Main"].fillna(0)
+        self.assertEqual(list(fig.data[0].y), list(daily.clip(lower=0)))
+
+    def test_window_30_is_rolling_mean(self):
+        acc = accounts()
+        fig = plot_line_chart_account_plotly(acc, "Main", window=30)
+        rolled = acc.merged_balances.rolling(window=30, min_periods=1).mean()["Main"].fillna(0)
+        self.assertEqual(list(fig.data[0].y), list(rolled.clip(lower=0)))
 
 
 class EntriesTests(unittest.TestCase):

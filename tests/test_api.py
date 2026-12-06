@@ -95,7 +95,8 @@ class DemoWorkbookTests(unittest.TestCase):
                 self.assertGreater(len(entries.json()["rows"]), 0)
                 self.assert_figure("account-flows", account=account)
                 self.assert_figure("account-activity", account=account)
-        self.assert_figure("account-line", account="Northbank Current", smooth="false")
+        self.assert_figure("account-line", account="Northbank Current", window=1)
+        self.assert_figure("account-line", account="Northbank Current", window=30)
 
     def test_account_detail_needs_a_real_account(self):
         for path in ["entries", "charts/account-flows", "charts/account-activity"]:
@@ -163,6 +164,7 @@ class DemoWorkbookTests(unittest.TestCase):
         for path, params in [
             ("monthly-diff", {"year": 1900}),
             ("account-line", {"account": "Nope"}),
+            ("account-line", {"window": 0}),
             ("balance-treemap", {"month": "1900-01-31"}),
             ("balances-by-bank", {"view": "ticker"}),
         ]:
