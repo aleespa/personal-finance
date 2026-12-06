@@ -61,13 +61,23 @@
 
 <section class="charts">
   <app-chart-card class="treemap" title="Balance by bank" [figureResource]="treemap">
-    <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
-      <mat-label>Month</mat-label>
-      <mat-select [(value)]="month">
-        @for (m of months(); track m) {
-          <mat-option [value]="m">{{ m | date: 'MMM y' }}</mat-option>
-        }
-      </mat-select>
+    <mat-form-field controls class="compact-field day-field" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Date</mat-label>
+      <input
+        matInput
+        name="day"
+        pfDateText
+        (invalidChange)="dayBad.set($event)"
+        placeholder="dd/mm/yyyy"
+        [matDatepicker]="dayPicker"
+        [min]="minDate()"
+        [max]="maxDate()"
+        [value]="dayDate()"
+        (dateChange)="setDay($event.value)"
+      />
+      <mat-datepicker-toggle matIconSuffix [for]="dayPicker" />
+      <mat-datepicker #dayPicker />
+      <mat-error>Enter a date as dd/mm/yyyy.</mat-error>
     </mat-form-field>
   </app-chart-card>
 
@@ -87,6 +97,31 @@
     }
   </app-chart-card>
 
-  <app-chart-card class="wide" title="Total balance (7-day average)" [figureResource]="totalLine" />
+  <app-chart-card
+    class="wide balances"
+    [title]="balancesTitle()"
+    [figureResource]="balances"
+    [height]="view() === 'none' ? 420 : 560"
+    [rangeSlider]="view() !== 'none'"
+  >
+    <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Breakdown</mat-label>
+      <mat-select [(value)]="view">
+        <mat-option value="none">None</mat-option>
+        <mat-option value="bank">By bank</mat-option>
+        <mat-option value="account">By account</mat-option>
+      </mat-select>
+    </mat-form-field>
+    @if (view() === 'none') {
+      <mat-form-field controls class="compact-field window-field" appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Window</mat-label>
+        <mat-select [(value)]="window">
+          @for (w of windows; track w.days) {
+            <mat-option [value]="w.days">{{ w.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+  </app-chart-card>
 </section>
 

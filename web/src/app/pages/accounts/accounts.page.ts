@@ -79,16 +79,16 @@ export class AccountsPage {
       : null;
   });
 
+  /** The balance line: a 7-day average, or the daily balance. */
   protected readonly smooth = signal(true);
-  protected readonly view = signal<'bank' | 'account'>('bank');
 
-  private request(path: string, params: Record<string, string | boolean> = {}) {
+  private request(path: string, params: Record<string, string | number> = {}) {
     const account = this.account();
     return account === undefined ? undefined : this.workbook.request(path, { account, ...params });
   }
 
   protected readonly accountLine = httpResource<PlotlyFigure>(() =>
-    this.request('charts/account-line', { smooth: this.smooth() }),
+    this.request('charts/account-line', { window: this.smooth() ? 7 : 1 }),
   );
   protected readonly flows = httpResource<PlotlyFigure>(() => this.request('charts/account-flows'));
   protected readonly activity = httpResource<PlotlyFigure>(() => this.request('charts/account-activity'));
@@ -101,10 +101,6 @@ export class AccountsPage {
   });
   protected readonly entries = httpResource<EntriesTable>(() => this.request('entries'));
   protected readonly entriesError = computed(() => errorMessage(this.entries.error()));
-
-  protected readonly byBank = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/balances-by-bank', { view: this.view() }),
-  );
 
   protected readonly gbp = formatGbp;
   protected readonly signedGbp = formatSignedGbp;

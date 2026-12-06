@@ -114,6 +114,30 @@ describe('AccountsPage', () => {
     expect(table.componentInstance.selected()).toBe('Big');
   });
 
+  it('leaves the by-bank chart to the Overview and names the table Accounts', async () => {
+    const fixture = await render({ accounts: [account('Big', { balance: 900 })] });
+    expect(http.match((r) => r.url.endsWith('/charts/balances-by-bank'))).toEqual([]);
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.table-card h2')?.textContent?.trim()).toBe('Accounts');
+  });
+
+  it('shows the entries above the account charts', async () => {
+    const fixture = await render({ accounts: [account('Big', { balance: 900 })] });
+    const element = fixture.nativeElement as HTMLElement;
+    const entries = element.querySelector('.entries-card')!;
+    const line = element.querySelector('.detail app-chart-card')!;
+    expect(entries.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('asks for a 7-day line, then a daily one', async () => {
+    const fixture = await render({ accounts: [account('Big', { balance: 900 })] });
+    const line = () => http.match((r) => r.url.endsWith('/charts/account-line')).at(-1)?.request.params;
+    expect(line()?.get('window')).toBe('7');
+    (fixture.componentInstance as unknown as { smooth: { set(v: boolean): void } }).smooth.set(false);
+    TestBed.tick();
+    expect(line()?.get('window')).toBe('1');
+  });
+
   it('shows the clicked account in every detail panel', async () => {
     const fixture = await render({
       accounts: [account('Small', { balance: 1234 }), account('Big', { balance: 9000 })],

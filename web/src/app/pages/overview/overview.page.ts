@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -10,8 +9,10 @@ import {
 } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
@@ -19,6 +20,9 @@ import { RouterLink } from '@angular/router';
 import { PlotlyFigure, Summary } from '../../core/models';
 import { BookService } from '../../core/book.service';
 import { ChartCardComponent } from '../../shared/chart-card.component';
+import { DateTextCheck } from '../../shared/date-text-check.directive';
+import { parseIsoDate, toIsoDate } from '../../shared/dates';
+import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
 import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
 
@@ -26,15 +30,18 @@ import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
   selector: 'app-overview-page',
   imports: [
     ChartCardComponent,
-    DatePipe,
+    DateTextCheck,
     MatCardModule,
     MatCheckboxModule,
+    MatDatepickerModule,
     MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
     RouterLink,
   ],
+  providers: [provideDayFirstDateAdapter()],
   templateUrl: './overview.page.html',
   styleUrl: './overview.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,9 +49,7 @@ import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
 export class OverviewPage {
   private readonly workbook = inject(BookService);
 
-  protected readonly months = computed(() => this.workbook.meta()?.months ?? []);
   protected readonly years = computed(() => this.workbook.meta()?.years ?? []);
-  protected readonly month = linkedSignal(() => this.months()[0]);
   protected readonly year = linkedSignal(() => this.years()[0]);
 
   protected readonly summary = httpResource<Summary>(() => this.workbook.url('summary'));
@@ -73,9 +78,22 @@ export class OverviewPage {
   });
   protected readonly bookId = computed(() => this.workbook.meta()?.book_id);
 
-  protected readonly treemap = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/balance-treemap', { month: this.month() }),
-  );
+  /** The treemap's day (ISO); the version's last day until one is picked. */
+  protected readonly minDate = computed(() => this.dateOf(this.workbook.meta()?.date_min));
+  protected readonly maxDate = computed(() => this.dateOf(this.workbook.meta()?.date_max));
+  protected readonly day = linkedSignal(() => this.workbook.meta()?.date_max);
+  /** A Date per day, not per change detection, so typed text doesn't snap back. */
+  protected readonly dayDate = computed(() => this.dateOf(this.day()));
+  protected readonly dayBad = signal(false);
+  protected setDay(value: Date | null): void {
+    if (value) {
+      this.day.set(toIsoDate(value));
+    }
+  }
+  protected readonly treemap = httpResource<PlotlyFigure>(() => {
+    const day = this.day();
+    return this.workbook.request('charts/balance-treemap', day ? { date: day } : {});
+  });
 
   /** Cumulative: every year's running total from January, one line per year. */
   protected readonly cumulative = signal(false);
@@ -90,9 +108,33 @@ export class OverviewPage {
       : this.workbook.request('charts/monthly-diff', { year: this.year() }),
   );
 
-  protected readonly totalLine = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/account-line', { account: 'total' }),
-  );
+  /** Balances: the total line ('none', smoothed over `window` days) or month-end by bank or account. */
+  protected readonly view = signal<'none' | 'bank' | 'account'>('none');
+  protected readonly window = signal(7);
+  protected readonly windows = [
+    { days: 1, label: 'Daily' },
+    { days: 7, label: '7-day' },
+    { days: 30, label: '30-day' },
+    { days: 90, label: '90-day' },
+  ];
+  protected readonly balancesTitle = computed(() => {
+    const view = this.view();
+    if (view !== 'none') {
+      return `Month-end balances by ${view}`;
+    }
+    const days = this.window();
+    return days === 1 ? 'Balances (daily)' : `Balances (${days}-day average)`;
+  });
+  protected readonly balances = httpResource<PlotlyFigure>(() => {
+    const view = this.view();
+    return view === 'none'
+      ? this.workbook.request('charts/account-line', { account: 'total', window: this.window() })
+      : this.workbook.request('charts/balances-by-bank', { view });
+  });
+
+  private dateOf(iso: string | undefined): Date | null {
+    return iso ? parseIsoDate(iso) : null;
+  }
 
   protected readonly gbp = formatGbp;
   protected readonly signedGbp = formatSignedGbp;

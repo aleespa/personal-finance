@@ -121,3 +121,70 @@ describe('OverviewPage monthly change', () => {
     expect(card.textContent).toContain('Cumulative change in total balance, by year');
   });
 });
+
+describe('OverviewPage balances and treemap', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [OverviewPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(BookService).meta.set(META);
+  });
+
+  const charts = (path: string) =>
+    http.match((r) => r.url === `/api/books/abc/versions/2/charts/${path}`).map((r) => r.request.params);
+
+  type Page = { view: { set(v: string): void }; window: { set(v: number): void } };
+
+  function render() {
+    const fixture = TestBed.createComponent(OverviewPage);
+    TestBed.tick();
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance as unknown as Page, element: fixture.nativeElement as HTMLElement };
+  }
+
+  it('shows the total with a 7-day window by default', () => {
+    const { element } = render();
+    const [params] = charts('account-line');
+    expect(params.get('account')).toBe('total');
+    expect(params.get('window')).toBe('7');
+    const card = element.querySelector('app-chart-card.balances')!;
+    expect(card.textContent).toContain('Balances (7-day average)');
+    expect(card.querySelector('.window-field')).not.toBeNull();
+  });
+
+  it('asks for the chosen window', () => {
+    const { page } = render();
+    charts('account-line');
+    page.window.set(30);
+    TestBed.tick();
+    expect(charts('account-line')[0].get('window')).toBe('30');
+  });
+
+  it('breaks down by bank at month-end without a window', () => {
+    const { fixture, page, element } = render();
+    charts('account-line');
+    page.view.set('bank');
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(charts('balances-by-bank')[0].get('view')).toBe('bank');
+    expect(charts('account-line')).toEqual([]);
+    const card = element.querySelector('app-chart-card.balances')!;
+    expect(card.textContent).toContain('Month-end balances by bank');
+    expect(card.querySelector('.window-field')).toBeNull();
+  });
+
+  it('shows the treemap for the last day, then a typed day', () => {
+    const { element } = render();
+    expect(charts('balance-treemap')[0].get('date')).toBe('2025-03-01');
+    const input = element.querySelector<HTMLInputElement>('app-chart-card.treemap input')!;
+    input.value = '15/02/2025';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    TestBed.tick();
+    expect(charts('balance-treemap')[0].get('date')).toBe('2025-02-15');
+  });
+});

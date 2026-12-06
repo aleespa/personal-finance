@@ -1,21 +1,6 @@
-<app-chart-card
-  [title]="view() === 'bank' ? 'Month-end balances by bank' : 'Month-end balances by account'"
-  [figureResource]="byBank"
-  [height]="560"
-  [rangeSlider]="true"
->
-  <mat-form-field controls class="compact-field" appearance="outline" subscriptSizing="dynamic">
-    <mat-label>View</mat-label>
-    <mat-select [(value)]="view">
-      <mat-option value="bank">By bank</mat-option>
-      <mat-option value="account">By account</mat-option>
-    </mat-select>
-  </mat-form-field>
-</app-chart-card>
-
 <mat-card appearance="outlined" class="table-card">
   <div class="header">
-    <h2>All accounts</h2>
+    <h2>Accounts</h2>
   </div>
 
   @if (tableError(); as message) {
@@ -81,6 +66,17 @@
     </div>
   }
 
+  <mat-card appearance="outlined" class="entries-card">
+    <h3>Entries</h3>
+    @if (entriesError(); as message) {
+      <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
+    } @else if (entries.value(); as e) {
+      <app-entries-table [table]="e" />
+    } @else {
+      <div class="loading"><mat-spinner diameter="32" /></div>
+    }
+  </mat-card>
+
   <app-chart-card
     [title]="(account() ?? '') + ': balance' + (smooth() ? ' (7-day average)' : ' (daily)')"
     [figureResource]="accountLine"
@@ -113,16 +109,6 @@
     <app-chart-card title="Entries per month" [figureResource]="activity" [height]="380" />
   </div>
 
-  <mat-card appearance="outlined" class="entries-card">
-    <h3>Entries</h3>
-    @if (entriesError(); as message) {
-      <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
-    } @else if (entries.value(); as e) {
-      <app-entries-table [table]="e" />
-    } @else {
-      <div class="loading"><mat-spinner diameter="32" /></div>
-    }
-  </mat-card>
 </section>
 
 <mat-card appearance="outlined" class="table-card balances-card">
