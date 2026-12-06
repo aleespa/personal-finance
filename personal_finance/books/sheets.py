@@ -43,8 +43,11 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
                 "Transaction number": [e.transaction_number for e in rows],
                 # Shown in the entries table only (account_stats.account_entries).
                 "Description": [e.description for e in rows],
+                # A trade's own amount, signed (a Buy is money out); a hand-entered trade
+                # stores the cash change instead, which can be 0.
                 "Amount": [
-                    e.trade.amount if e.amount is None and e.trade is not None else e.amount
+                    e.amount if e.trade is None
+                    else -e.trade.amount if e.trade.type == "Buy" else e.trade.amount
                     for e in rows
                 ],
                 "Reference": [e.external_id for e in rows],

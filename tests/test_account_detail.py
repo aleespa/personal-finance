@@ -20,7 +20,7 @@ from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.colors import NEGATIVE, POSITIVE
 from datetime import date
 
-from tests.book_fixtures import simple_sheets
+from tests.book_fixtures import investment_sheets, simple_sheets
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
@@ -153,6 +153,16 @@ class EntriesTests(unittest.TestCase):
         self.assertTrue(trades and others)
         self.assertTrue(all(r["trade_type"] in ("Buy", "Sell") and r["shares"] for r in trades))
         self.assertTrue(all(r["shares"] is None and r["price"] is None for r in others))
+
+    def test_trade_amount_is_the_signed_trade_amount(self):
+        """A trade's Amount is the trade's, signed (Buy out, Sell in), whatever the entry stored:
+        a trade entered by hand stores the cash change, which can be 0."""
+        content = content_from_workbook(investment_sheets()).content
+        entries = [dataclasses.replace(e, amount=0.0 if e.trade else e.amount) for e in content.entries]
+        built = create_accounts(content_to_sheets(dataclasses.replace(content, entries=entries)))
+        built.calculate_balances()
+        rows = {r["trade_type"]: r["amount"] for r in account_entries(built, "Broker")["rows"] if r["trade_type"]}
+        self.assertEqual(rows, {"Buy": -400.0, "Sell": 110.0})
 
     def test_entries_show_description_amount_reference(self):
         content = content_from_workbook(simple_sheets()).content
