@@ -18,7 +18,7 @@ chart building; Angular only renders.
 | Charts | Existing Plotly builders, sent as figure JSON (`fig.to_json()`), rendered with plotly.js. Dash is not used. |
 | plotly.js version | Pinned to the version bundled with the Python `plotly` package (3.3.1 for plotly 6.5.2). |
 | Component library | Angular Material. AG Grid for the balances table. |
-| Layout | Tabbed pages: Overview, Accounts, Investments, Transactions. |
+| Layout | Tabbed pages: Overview, Accounts, Investments, Transactions (since 2026-12-06: Overview, Banks, Accounts, Investments; see `docs/superpowers/specs/2026-12-06-dashboard-pages-reshuffle-design.md`). |
 | Theme | Light and dark, follows the OS by default, toolbar toggle. Charts restyle with the theme. |
 | Upload wait | Single blocking request with a spinner. |
 | Launch | `uv run personal-finance` starts the server, serves the built Angular app and opens the browser. |
