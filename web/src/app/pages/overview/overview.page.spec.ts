@@ -63,7 +63,7 @@ describe('OverviewPage coverage line', () => {
   it('leaves the banks table to the Banks page', async () => {
     const fixture = TestBed.createComponent(OverviewPage);
     TestBed.tick();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-banks-card')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-bank-cards')).toBeNull();
   });
 
   it('says everything is covered', async () => {

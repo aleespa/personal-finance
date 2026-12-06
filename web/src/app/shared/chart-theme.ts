@@ -63,7 +63,7 @@ const DARK_SLOT = new Map<string, string>([
  * apart. Heatmaps marked `meta: 'sequential'` get the theme's one-hue scale.
  */
 /** A colour as the charts draw it: palette slots swap to their dark step, others reach 3:1. */
-function themedColor(value: string, mode: ThemeMode): string {
+export function themedColor(value: string, mode: ThemeMode): string {
   const slot = value.toLowerCase();
   if (DARK_SLOT.has(slot)) {
     return mode === 'dark' ? (DARK_SLOT.get(slot) as string) : value;

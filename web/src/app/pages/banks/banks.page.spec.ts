@@ -6,13 +6,13 @@ import { provideRouter } from '@angular/router';
 import { BanksPage } from './banks.page';
 
 describe('BanksPage', () => {
-  it('shows the banks table', () => {
+  it('shows the bank cards', () => {
     TestBed.configureTestingModule({
       imports: [BanksPage],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     const fixture = TestBed.createComponent(BanksPage);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-banks-card')).not.toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-bank-cards')).not.toBeNull();
   });
 });

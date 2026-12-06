@@ -1,0 +1,204 @@
+:host {
+  display: block;
+}
+
+.page-header {
+  padding-top: 0;
+  margin-bottom: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+// A strip in the bank's colour down the left edge, as in the charts.
+.bank {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px 12px 22px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 6px;
+    background: var(--bank);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+}
+
+.name {
+  flex: 1;
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+  overflow-wrap: anywhere;
+}
+
+.rename {
+  flex: 1;
+}
+
+.more {
+  margin-left: auto;
+}
+
+.swatch-dot {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--mat-sys-outline-variant);
+
+  &.static {
+    margin: 0 12px;
+  }
+}
+
+.duplicate {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-error);
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.balance {
+  font: var(--mat-sys-headline-medium);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+
+.negative {
+  color: var(--pf-loss-text);
+}
+
+.delta {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+
+  &.up {
+    color: var(--pf-gain-text);
+  }
+
+  &.down {
+    color: var(--pf-loss-text);
+  }
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  margin-top: 8px;
+  background: var(--mat-sys-surface-container-highest);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    background: var(--bank);
+  }
+}
+
+.share,
+.count {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.accounts {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  font: var(--mat-sys-body-medium);
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 0;
+
+    &.closed {
+      color: var(--mat-sys-on-surface-variant);
+    }
+  }
+
+  .amount {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.view {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-primary);
+  text-decoration: none;
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.rename-input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 4px 8px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+
+.error {
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-small);
+  margin-top: 4px;
+}

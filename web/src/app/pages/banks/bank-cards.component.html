@@ -1,0 +1,100 @@
+<header class="page-header">
+  <h1>Banks</h1>
+  <p class="page-subtitle">Largest balance first, with each bank's accounts.</p>
+</header>
+
+@if (table.value()) {
+  <div class="grid">
+    @for (row of rows(); track row.name) {
+      <mat-card appearance="outlined" class="bank" [style.--bank]="color(row)">
+        <div class="head">
+          @if (canEdit(row)) {
+            <button
+              matIconButton
+              class="swatch-button"
+              [attr.aria-label]="'Change colour of ' + row.name"
+              (click)="openColor(row)"
+            >
+              <span class="swatch-dot" [style.background]="color(row)"></span>
+            </button>
+          } @else {
+            <span class="swatch-dot static" [style.background]="color(row)"></span>
+          }
+
+          @if (renaming() === row.bank_uid && row.bank_uid) {
+            <div class="rename">
+              <input
+                class="rename-input"
+                aria-label="Bank name"
+                [value]="draft()"
+                (input)="draft.set($any($event.target).value)"
+                (keydown.enter)="saveRename(row)"
+                (keydown.escape)="cancelRename()"
+              />
+              @if (renameError(); as message) {
+                <div class="error" role="alert">{{ message }}</div>
+              }
+            </div>
+          } @else {
+            <h2 class="name">{{ row.name }}</h2>
+          }
+
+          @if (canEdit(row)) {
+            <button matIconButton class="more" [attr.aria-label]="'More for ' + row.name" [matMenuTriggerFor]="menu">
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu">
+              <button mat-menu-item (click)="openColor(row)"><mat-icon>palette</mat-icon>Change colour</button>
+              <button mat-menu-item (click)="startRename(row)"><mat-icon>edit</mat-icon>Rename</button>
+            </mat-menu>
+          }
+        </div>
+
+        @if (row.duplicate_color) {
+          <p class="duplicate"><mat-icon>warning</mat-icon>Another bank uses this colour</p>
+        }
+
+        <p class="balance" [class.negative]="row.balance < 0">{{ gbp(row.balance) }}</p>
+        @if (row.delta_1y === null) {
+          <p class="delta">New this year</p>
+        } @else if (!changed(row.delta_1y)) {
+          <p class="delta">No change vs a year ago</p>
+        } @else {
+          <p class="delta" [class.up]="row.delta_1y >= 0" [class.down]="row.delta_1y < 0">
+            <mat-icon>{{ row.delta_1y >= 0 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon>
+            {{ signedGbp(row.delta_1y) }} vs a year ago
+          </p>
+        }
+
+        @if (row.share !== null) {
+          <div class="bar" aria-hidden="true"><i [style.width]="barWidth(row.share)"></i></div>
+          <p class="share">{{ percent(row.share) }}</p>
+        }
+
+        @if (row.account_list.length) {
+          <ul class="accounts">
+            @for (account of row.account_list; track account.id) {
+              <li [class.closed]="account.closed">
+                <span>{{ account.id }}@if (account.closed) { (closed)}</span>
+                <span class="amount" [class.negative]="account.balance !== null && account.balance < 0">
+                  {{ account.balance === null ? '–' : gbp(account.balance) }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+
+        <div class="foot">
+          <span class="count">{{ countText(row) }}</span>
+          <a class="view" [routerLink]="['/books', bookId(), 'accounts']" queryParamsHandling="preserve">
+            View accounts<mat-icon>arrow_forward</mat-icon>
+          </a>
+        </div>
+      </mat-card>
+    }
+  </div>
+} @else if (loadError(); as message) {
+  <p role="alert">{{ message }}</p>
+} @else {
+  <mat-spinner diameter="32" />
+}

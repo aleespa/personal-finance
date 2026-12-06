@@ -337,6 +337,10 @@ export interface BankRow {
   first_entry: string | null;
   transactions: number;
   duplicate_color: boolean;
+  /** The bank's part of the positive bank balances; null unless its balance is positive. */
+  share: number | null;
+  /** Its accounts in Manage-accounts order; balance null for an account without entries. */
+  account_list: { id: string; balance: number | null; closed: boolean }[];
 }
 
 export interface BanksTable {

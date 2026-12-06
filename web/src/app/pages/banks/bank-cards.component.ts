@@ -1,36 +1,41 @@
-import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
 import { BankRow, BanksTable } from '../../core/models';
+import { ThemeService } from '../../core/theme.service';
+import { themedColor } from '../../shared/chart-theme';
 import { errorMessage } from '../../shared/errors';
-import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
+import { formatGbp, formatSignedGbp } from '../../shared/format';
 import { BankColorDialog, BankColorDialogData } from './bank-color.dialog';
 
-/** The Overview's per-bank summary; colours and names are editable on the latest version. */
+/**
+ * One card per bank: balance, change, share of the total and its accounts. Colours and names
+ * are editable on the latest version.
+ */
 @Component({
-  selector: 'app-banks-card',
+  selector: 'app-bank-cards',
   imports: [
-    DatePipe,
     MatButtonModule,
     MatCardModule,
     MatIconModule,
+    MatMenuModule,
     MatProgressSpinnerModule,
-    MatTableModule,
+    RouterLink,
   ],
-  templateUrl: './banks-card.component.html',
-  styleUrl: './banks-card.component.scss',
+  templateUrl: './bank-cards.component.html',
+  styleUrl: './bank-cards.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BanksCardComponent {
+export class BankCardsComponent {
   private readonly books = inject(BookService);
   private readonly api = inject(ApiService);
   private readonly dialog = inject(MatDialog);
@@ -38,7 +43,39 @@ export class BanksCardComponent {
   protected readonly table = httpResource<BanksTable>(() => this.books.url('banks'));
   protected readonly loadError = computed(() => errorMessage(this.table.error()));
   protected readonly editable = this.books.isLatest;
-  protected readonly columns = ['color', 'name', 'accounts', 'balance', 'delta', 'first', 'transactions'];
+  private readonly theme = inject(ThemeService);
+  protected readonly bookId = computed(() => this.books.meta()?.book_id);
+
+  /** The bank's colour as the charts draw it in this theme (near-black lifted in dark mode). */
+  protected color(row: BankRow): string {
+    return themedColor(row.color, this.theme.mode());
+  }
+
+  /** Under 50p either way counts as no change. */
+  protected changed(delta: number): boolean {
+    return Math.abs(delta) >= 0.5;
+  }
+
+  /** Largest balance first; "No bank" and banks without entries last. */
+  protected readonly rows = computed(() => {
+    const last = (row: BankRow) => !row.editable || row.account_list.every((a) => a.balance === null);
+    return [...(this.table.value()?.rows ?? [])].sort(
+      (a, b) => Number(last(a)) - Number(last(b)) || b.balance - a.balance,
+    );
+  });
+
+  protected percent(share: number): string {
+    return `${Math.round(share * 100)}% of your total`;
+  }
+
+  protected barWidth(share: number): string {
+    return `${(share * 100).toFixed(1)}%`;
+  }
+
+  protected countText(row: BankRow): string {
+    const count = `${row.accounts} ${row.accounts === 1 ? 'account' : 'accounts'}`;
+    return row.closed_accounts ? `${count} · ${row.closed_accounts} closed` : count;
+  }
 
   /** The bank being renamed, and the name typed so far. */
   protected readonly renaming = signal<string | null>(null);
@@ -47,14 +84,9 @@ export class BanksCardComponent {
 
   protected readonly gbp = formatGbp;
   protected readonly signedGbp = formatSignedGbp;
-  protected readonly int = formatInteger;
 
   protected canEdit(row: BankRow): boolean {
     return this.editable() && row.editable && row.bank_uid !== null;
-  }
-
-  protected canRename(row: BankRow): boolean {
-    return this.canEdit(row);
   }
 
   protected openColor(row: BankRow): void {
