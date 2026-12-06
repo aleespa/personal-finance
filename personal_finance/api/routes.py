@@ -264,10 +264,12 @@ def account_activity_chart(workbook: Version, account: str) -> Response:
 
 
 @router.get("/books/{book_id}/versions/{seq}/charts/balance-treemap")
-def balance_treemap_chart(workbook: Version, month: Optional[date] = None) -> Response:
-    month = month or workbook.accounts.merged_balances.index.max().date()
+def balance_treemap_chart(
+    workbook: Version, day: Annotated[Optional[date], Query(alias="date")] = None
+) -> Response:
+    day = day or workbook.accounts.merged_balances.index.max().date()
     try:
-        fig = plot_account_balance_pie(workbook.accounts, month, workbook.bank_colors)
+        fig = plot_account_balance_pie(workbook.accounts, day, workbook.bank_colors)
     except ValueError as error:
         raise HTTPException(422, str(error))
     return figure_response(fig)

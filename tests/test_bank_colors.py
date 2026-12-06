@@ -164,6 +164,29 @@ class TreemapInvestmentTests(unittest.TestCase):
                 self.assertAlmostEqual(invested, float(latest["balance"]), places=6)
 
 
+class TreemapDateTests(unittest.TestCase):
+    """The treemap shows the balances of the chosen day, not of a month-end."""
+
+    setUpClass = classmethod(ChartColourTests.setUpClass.__func__)
+
+    def test_treemap_uses_that_days_balances(self):
+        mb = self.accounts.merged_balances.drop(columns="total")
+        mid_month = [d for d in mb.index if d.day == 15]
+        # A day whose balances differ from its month-end's, so a month-end snap would fail.
+        day = next(d for d in reversed(mid_month)
+                   if not mb.loc[d].equals(mb.loc[:d + pd.offsets.MonthEnd(0)].iloc[-1]))
+        trace = plot_account_balance_pie(self.accounts, day, self.colors).data[0]
+        banks = {i for i, p in zip(trace.ids, trace.parents) if not p}
+        shown = sum(v for v, p in zip(trace.values, trace.parents) if not p)
+        expected = mb.loc[day][mb.loc[day] > 0].sum()
+        self.assertTrue(banks)
+        self.assertAlmostEqual(shown, expected, places=6)
+
+    def test_treemap_before_first_date_raises(self):
+        with self.assertRaises(ValueError):
+            plot_account_balance_pie(self.accounts, pd.Timestamp("1900-01-01"), self.colors)
+
+
 class ShadeMetaTests(unittest.TestCase):
     """Shades are rebuilt by the frontend after theming, so figures say which shade each is."""
 

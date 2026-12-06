@@ -136,14 +136,14 @@ class DemoWorkbookTests(unittest.TestCase):
 
     def test_charts(self):
         year = self.meta["years"][0]
-        month = self.meta["months"][0]
+        mid_month = self.meta["months"][1][:8] + "15"
         self.assert_figure("monthly-diff", year=year)
         cumulative = self.assert_figure("monthly-cumulative")
         self.assertEqual(len(cumulative["data"]), len(self.meta["years"]))
         self.assert_figure("account-line")
         self.assert_figure("account-line", account="Northbank Current")
         self.assert_figure("balance-treemap")
-        self.assert_figure("balance-treemap", month=month)
+        self.assert_figure("balance-treemap", date=mid_month)
         self.assert_figure("balances-by-bank")
         self.assert_figure("balances-by-bank", view="account")
         self.assert_figure("holdings-pnl")
@@ -165,7 +165,7 @@ class DemoWorkbookTests(unittest.TestCase):
             ("monthly-diff", {"year": 1900}),
             ("account-line", {"account": "Nope"}),
             ("account-line", {"window": 0}),
-            ("balance-treemap", {"month": "1900-01-31"}),
+            ("balance-treemap", {"date": "1900-01-31"}),
             ("balances-by-bank", {"view": "ticker"}),
         ]:
             with self.subTest(path=path):

@@ -7,25 +7,26 @@ from personal_finance.figures.colors import NEGATIVE, OTHER, POSITIVE
 
 def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | None = None):
     """
-    Plot a treemap chart of account balances for a specific date (month-end),
+    Plot a treemap chart of account balances on a specific day (the last day with balances on
+    or before `selected_date`),
     grouped by bank -> account: banks in their colours, accounts in shades of them (see bank_colors.py).
     An Investment account's tile holds one tile per asset it owns (at cost, green/red by its
     gain or loss) and a "Cash" tile for its uninvested money.
     """
     mb = accounts.merged_balances
-    monthly = mb[[col for col in mb.columns if col != "total"]].resample("ME").last()
+    daily = mb[[col for col in mb.columns if col != "total"]]
     selected_date = pd.to_datetime(selected_date)
 
-    possible_dates = monthly.index[monthly.index <= selected_date]
+    possible_dates = daily.index[daily.index <= selected_date]
     if len(possible_dates) == 0:
-        raise ValueError("No available month-end data before the selected date.")
+        raise ValueError("No balances on or before the selected date.")
     date = possible_dates[-1]
 
-    balances = monthly.loc[date]
+    balances = daily.loc[date]
     positive_balances = balances[balances > 0]
 
     # Same groups and colours as the by-bank chart; built from the whole
-    # history, so they don't change with the month.
+    # history, so they don't change with the day.
     groups = bank_groups(accounts, colors or {})
 
     ids = []
@@ -86,7 +87,7 @@ def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | N
     ))
 
     fig.update_layout(
-        title=f"Account Balance Distribution — {date.strftime('%b %Y')}",
+        title=f"Account Balance Distribution — {date.strftime('%d %b %Y')}",
         height=500,
         margin=dict(t=50, l=10, r=10, b=10)
     )
