@@ -1,0 +1,93 @@
+@if (investments.value(); as inv) {
+  <p class="as-of">
+    As of {{ date(inv.as_of) }}
+    @if (inv.totals.prices_through) {
+      · market prices up to {{ date(inv.totals.prices_through) }}
+    }
+  </p>
+
+  <section class="kpis" aria-label="Investments summary">
+    <mat-card appearance="outlined" class="kpi">
+      <span class="label">Market value</span>
+      <span class="value">{{ gbp(inv.totals.market_value) }}</span>
+      <span class="detail">{{ inv.totals.current }} current holdings</span>
+    </mat-card>
+    <mat-card appearance="outlined" class="kpi">
+      <span class="label">Cost basis</span>
+      <span class="value">{{ gbp(inv.totals.cost_basis) }}</span>
+      <span class="detail">Average-cost method</span>
+    </mat-card>
+    <mat-card appearance="outlined" class="kpi">
+      <span class="label">Unrealized gain/loss</span>
+      <span
+        class="value"
+        [class.up]="inv.totals.unrealized > 0"
+        [class.down]="inv.totals.unrealized < 0"
+      >
+        {{ signedGbp(inv.totals.unrealized) }}
+      </span>
+      @if (inv.totals.unrealized_pct !== null) {
+        <span
+          class="detail"
+          [class.up]="inv.totals.unrealized > 0"
+          [class.down]="inv.totals.unrealized < 0"
+        >
+          {{ signedPercent(inv.totals.unrealized_pct) }} on cost
+        </span>
+      }
+    </mat-card>
+    <mat-card appearance="outlined" class="kpi">
+      <span class="label">Profit from sales ({{ inv.as_of.slice(0, 4) }})</span>
+      <span
+        class="value"
+        [class.up]="inv.totals.realized_year > 0"
+        [class.down]="inv.totals.realized_year < 0"
+      >
+        {{ signedGbp(inv.totals.realized_year) }}
+      </span>
+      <span class="detail"
+        >{{ inv.totals.sales_year }} {{ inv.totals.sales_year === 1 ? 'sale' : 'sales' }}</span
+      >
+    </mat-card>
+    <mat-card appearance="outlined" class="kpi">
+      <span class="label">Dividends (last 12 months)</span>
+      <span class="value">{{ gbp(inv.totals.dividends_12m) }}</span>
+      <span class="detail">
+        {{ inv.totals.dividend_payers_12m }}
+        {{ inv.totals.dividend_payers_12m === 1 ? 'paying holding' : 'paying holdings' }}
+      </span>
+    </mat-card>
+  </section>
+
+  <mat-card appearance="outlined" class="panel">
+    <app-holdings-table
+      [positions]="inv.positions"
+      [returns]="returns.value()?.returns"
+      [returnsUnavailable]="returnsUnavailable()"
+      [asOf]="inv.as_of"
+      [(selected)]="selected"
+    />
+  </mat-card>
+
+  <app-holding-details [positions]="inv.positions" [asOf]="inv.as_of" [(selected)]="selected" />
+
+  <app-compare-card [positions]="inv.positions" [highlight]="selectedTicker()" />
+
+  <div class="charts">
+    <app-chart-card
+      title="Portfolio value vs cost"
+      [figureResource]="portfolio"
+      [height]="380"
+      [rangeSlider]="true"
+    />
+    <app-chart-card
+      title="How the holdings move together (1Y correlation)"
+      [figureResource]="correlation"
+      [height]="440"
+    />
+  </div>
+} @else if (error(); as message) {
+  <mat-card appearance="outlined" class="panel" role="alert">{{ message }}</mat-card>
+} @else {
+  <div class="loading"><mat-spinner diameter="32" /></div>
+}

@@ -38,15 +38,3 @@ def _unrealized_gains(accounts: AccountList) -> Optional[float]:
     if not frames:
         return None
     return float(sum(f["valuation"].iloc[-1] - f["balance"].iloc[-1] for f in frames))
-
-
-def active_tickers(holdings: Optional[pd.DataFrame]) -> tuple[list[str], dict[str, str]]:
-    """Yahoo Finance tickers still held, and a ``yf_name -> full_name`` map.
-
-    ``holdings`` is the pipeline Holdings frame from ``create_holdings``.
-    """
-    if holdings is None or holdings.empty:
-        return [], {}
-    shares = holdings.groupby("yf_name")["shares"].sum()
-    names = holdings.set_index("yf_name")["full_name"].to_dict()
-    return shares[shares > 0].index.tolist(), names

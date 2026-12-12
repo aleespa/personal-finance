@@ -1,0 +1,263 @@
+<div class="toolbar">
+  <div class="title">
+    <h2>Holdings</h2>
+    <mat-button-toggle-group
+      hideSingleSelectionIndicator
+      aria-label="Holdings to show"
+      [value]="view()"
+      (change)="view.set($event.value)"
+    >
+      <mat-button-toggle value="current">Current · {{ counts().current }}</mat-button-toggle>
+      <mat-button-toggle value="closed">Closed · {{ counts().closed }}</mat-button-toggle>
+      <mat-button-toggle value="all">All</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+  <div class="legend">
+    <span
+      ><mat-icon class="flag stale" aria-hidden="true">schedule</mat-icon>Price older than a few
+      days</span
+    >
+    <span
+      ><mat-icon class="flag trade" aria-hidden="true">warning</mat-icon>No market price: trade
+      price used</span
+    >
+    <button matButton="outlined" type="button" (click)="exportCsv()">
+      <mat-icon>download</mat-icon>
+      Export CSV
+    </button>
+  </div>
+</div>
+
+<div class="table-scroll">
+  <table
+    mat-table
+    [dataSource]="sorted()"
+    matSort
+    (matSortChange)="setSort($event)"
+    aria-label="Holdings"
+  >
+    <ng-container matColumnDef="name">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>Holding</th>
+      <td mat-cell *matCellDef="let r">
+        <div class="name">{{ r.position.name }}</div>
+        <div class="sub">
+          {{ r.position.ticker ?? 'No ticker' }} · {{ r.position.isin }}
+          @if (r.position.accounts.length) {
+            ·
+            {{
+              r.position.accounts.length === 1
+                ? r.position.accounts[0].account
+                : r.position.accounts.length + ' accounts'
+            }}
+          }
+        </div>
+      </td>
+      <td mat-footer-cell *matFooterCellDef>Total · {{ totals().count }}</td>
+    </ng-container>
+
+    <ng-container matColumnDef="shares">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Shares
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        {{ r.position.status === 'current' ? shares(r.position.shares) : '—' }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef></td>
+    </ng-container>
+
+    <ng-container matColumnDef="avg_cost">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Avg cost
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        {{ r.position.avg_cost === null ? '—' : gbp(r.position.avg_cost) }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef></td>
+    </ng-container>
+
+    <ng-container matColumnDef="price">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Price
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        @if (r.position.price === null) {
+          —
+        } @else {
+          <span class="price" [matTooltip]="r.flagText">
+            @if (r.flag === 'stale') {
+              <mat-icon class="flag stale" aria-label="Old price">schedule</mat-icon>
+            } @else if (r.flag === 'trade') {
+              <mat-icon class="flag trade" aria-label="Trade price used">warning</mat-icon>
+            }
+            {{ gbp(r.position.price) }}
+          </span>
+        }
+      </td>
+      <td mat-footer-cell *matFooterCellDef></td>
+    </ng-container>
+
+    <ng-container matColumnDef="cost_basis">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Cost basis
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        {{ r.position.status === 'current' ? gbp(r.position.cost_basis) : '—' }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef class="num">
+        {{ totals().anyCurrent ? gbp(totals().cost) : '' }}
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="market_value">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Market value
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        {{ r.position.market_value === null ? '—' : gbp(r.position.market_value) }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef class="num">
+        {{ totals().anyCurrent ? gbp(totals().value) : '' }}
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="unrealized">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Unrealized
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        @if (r.flag === 'trade') {
+          <span class="muted">Unknown</span>
+        } @else if (r.position.unrealized !== null) {
+          <div [class.up]="r.position.unrealized > 0" [class.down]="r.position.unrealized < 0">
+            <div>{{ signedGbp(r.position.unrealized) }}</div>
+            @if (r.position.unrealized_pct !== null) {
+              <div class="sub">{{ signedPercent(r.position.unrealized_pct) }}</div>
+            }
+          </div>
+        } @else {
+          —
+        }
+      </td>
+      <td mat-footer-cell *matFooterCellDef class="num">
+        @if (totals().anyCurrent) {
+          <div [class.up]="totals().unrealized > 0" [class.down]="totals().unrealized < 0">
+            <div>{{ signedGbp(totals().unrealized) }}</div>
+            @if (totals().unrealizedPct !== null) {
+              <div class="sub">{{ signedPercent(totals().unrealizedPct!) }}</div>
+            }
+          </div>
+        }
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="weight">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>Weight</th>
+      <td mat-cell *matCellDef="let r">
+        @if (r.position.weight !== null) {
+          <div class="weight">
+            <div class="bar" aria-hidden="true">
+              <div [style.width.%]="r.position.weight * 100"></div>
+            </div>
+            {{ percent(r.position.weight) }}
+          </div>
+        } @else {
+          —
+        }
+      </td>
+      <td mat-footer-cell *matFooterCellDef></td>
+    </ng-container>
+
+    <ng-container matColumnDef="return_1y">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>1Y return</th>
+      <td mat-cell *matCellDef="let r">
+        @if (r.returns; as ret) {
+          <div class="return" [class.up]="ret.return_1y > 0" [class.down]="ret.return_1y < 0">
+            <svg width="72" height="22" viewBox="0 0 72 22" aria-hidden="true">
+              <polyline
+                [attr.points]="r.spark"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+              />
+            </svg>
+            {{ signedPercent(ret.return_1y) }}
+          </div>
+        } @else if (
+          r.position.status === 'current' &&
+          r.position.ticker &&
+          !returns() &&
+          !returnsUnavailable()
+        ) {
+          <span class="muted">Loading…</span>
+        } @else {
+          <span class="muted">—</span>
+        }
+      </td>
+      <td mat-footer-cell *matFooterCellDef></td>
+    </ng-container>
+
+    <ng-container matColumnDef="volatility">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        <span matTooltip="Annualized volatility of daily returns over the last year">Vol. 1Y</span>
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        {{ r.returns?.volatility_1y == null ? '—' : percent(r.returns.volatility_1y) }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef></td>
+    </ng-container>
+
+    <ng-container matColumnDef="realized">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Profit from sales
+      </th>
+      <td
+        mat-cell
+        *matCellDef="let r"
+        class="num"
+        [class.up]="r.position.realized > 0"
+        [class.down]="r.position.realized < 0"
+      >
+        {{ r.position.trades.some(isSell) ? signedGbp(r.position.realized) : '—' }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef class="num">{{ signedGbp(totals().realized) }}</td>
+    </ng-container>
+
+    <ng-container matColumnDef="dividends_12m">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        <span matTooltip="Dividends received in the last 12 months">Dividends</span>
+      </th>
+      <td mat-cell *matCellDef="let r" class="num">
+        {{ r.position.dividends_12m ? gbp(r.position.dividends_12m) : '—' }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef class="num">
+        {{ totals().dividends ? gbp(totals().dividends) : '' }}
+      </td>
+    </ng-container>
+
+    <ng-container matColumnDef="first_bought">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header arrowPosition="before" class="num">
+        Held since
+      </th>
+      <td mat-cell *matCellDef="let r" class="num" [matTooltip]="date(r.position.first_bought)">
+        {{ month(r.position.first_bought) }}
+      </td>
+      <td mat-footer-cell *matFooterCellDef></td>
+    </ng-container>
+
+    <tr mat-header-row *matHeaderRowDef="columns()"></tr>
+    <tr
+      mat-row
+      *matRowDef="let r; columns: columns()"
+      tabindex="0"
+      [class.selected]="r.position.isin === selected()"
+      [attr.aria-selected]="r.position.isin === selected()"
+      (click)="select(r)"
+      (keydown.enter)="select(r)"
+    ></tr>
+    <tr mat-footer-row *matFooterRowDef="columns()"></tr>
+    <tr class="mat-mdc-row" *matNoDataRow>
+      <td class="mat-mdc-cell empty" [attr.colspan]="columns().length">No holdings here.</td>
+    </tr>
+  </table>
+</div>

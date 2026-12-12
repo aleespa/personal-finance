@@ -2,6 +2,7 @@ import io
 import unittest
 from pathlib import Path
 from unittest import mock
+from uuid import UUID
 
 import numpy as np
 import pandas as pd
@@ -28,8 +29,8 @@ def upload(client: TestClient, content: bytes, name: str = "book.xlsx"):
     return client.post("/api/books/from-workbook", files={"file": (name, content)})
 
 
-def fake_download(tickers):
-    index = pd.date_range("2025-01-01", periods=30, freq="B")
+def fake_download(tickers, start="2025-01-01"):
+    index = pd.date_range(start, periods=30, freq="B")
     rng = np.random.default_rng(0)
     close = pd.DataFrame(
         100 + rng.normal(0, 1, (len(index), len(tickers))).cumsum(axis=0),
@@ -146,14 +147,45 @@ class DemoWorkbookTests(unittest.TestCase):
         self.assert_figure("balance-treemap", date=mid_month)
         self.assert_figure("balances-by-bank")
         self.assert_figure("balances-by-bank", view="account")
-        self.assert_figure("holdings-pnl")
+        self.assert_figure("portfolio-value")
 
     def test_analysis_charts(self):
         with mock.patch.object(
-            holdings_analysis.yf, "download", side_effect=lambda t, **_: fake_download(t)
+            holdings_analysis.yf, "download", side_effect=lambda t, start, **_: fake_download(t, start)
         ):
             self.assert_figure("holdings-correlation")
-            self.assert_figure("holdings-evolution")
+            self.assert_figure("holdings-compare", ticker="DEMO1.L", period="since", benchmark="WORLD.L")
+            returns = self.client.get(f"{self.base}/investments/returns")
+            self.assertEqual(returns.status_code, 200)
+            self.assertIn("DEMO1.L", returns.json()["returns"])
+
+    def test_investments(self):
+        response = self.client.get(f"{self.base}/investments")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        current = [p for p in body["positions"] if p["status"] == "current"]
+        self.assertEqual(body["totals"]["current"], len(current))
+        self.assertGreater(len(current), 0)
+        # The table values the holdings exactly as the balances do.
+        investments = self.client.app.state.versions.get(UUID(self.meta["book_id"]), 1).investments
+        self.assertAlmostEqual(body["totals"]["market_value"], investments["valuation"].iloc[-1], places=6)
+        self.assertAlmostEqual(body["totals"]["cost_basis"], investments["balance"].iloc[-1], places=6)
+        self.assertAlmostEqual(sum(p["weight"] for p in current), 1.0)
+        for position in body["positions"]:
+            with self.subTest(isin=position["isin"]):
+                self.assertTrue(position["trades"])
+                self.assert_figure("holding-price", isin=position["isin"])
+
+    def test_investment_bad_params(self):
+        for path, params in [
+            ("holding-price", {"isin": "NOPE"}),
+            ("holdings-compare", {}),
+            ("holdings-compare", {"ticker": "NOPE.L"}),
+            ("holdings-compare", {"ticker": "DEMO1.L", "period": "2y"}),
+        ]:
+            with self.subTest(path=path, params=params):
+                response = self.client.get(f"{self.base}/charts/{path}", params=params)
+                self.assertEqual(response.status_code, 422)
 
     def test_analysis_charts_without_prices(self):
         with mock.patch.object(holdings_analysis.yf, "download", return_value=pd.DataFrame()):
@@ -200,9 +232,12 @@ class UploadTests(unittest.TestCase):
         base = f"/api/books/{response.json()['id']}/versions/1"
         self.assertFalse(self.client.get(f"{base}/meta").json()["has_holdings"])
         self.assertIsNone(self.client.get(f"{base}/summary").json()["unrealized_gains"])
-        for chart in ["holdings-pnl", "holdings-correlation", "holdings-evolution"]:
+        for chart in ["portfolio-value", "holdings-correlation", "holding-price?isin=X", "holdings-compare?ticker=X"]:
             with self.subTest(chart=chart):
                 self.assertEqual(self.client.get(f"{base}/charts/{chart}").status_code, 409)
+        for path in ["investments", "investments/returns"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(f"{base}/{path}").status_code, 409)
 
     def test_each_workbook_makes_its_own_book(self):
         first = upload(self.client, workbook_bytes(simple_sheets())).json()["id"]

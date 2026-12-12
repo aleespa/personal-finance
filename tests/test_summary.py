@@ -4,8 +4,8 @@ from pathlib import Path
 import pandas as pd
 
 from personal_finance.books.sheets import workbook_to_sheets
-from personal_finance.data import create_accounts, create_holdings
-from personal_finance.summary import active_tickers, compute_summary
+from personal_finance.data import create_accounts
+from personal_finance.summary import compute_summary
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
 
@@ -15,7 +15,6 @@ class TestSummary(unittest.TestCase):
         sheets = workbook_to_sheets(Path("data/demo_data.xlsx"))
         cls.accounts = create_accounts(sheets)
         cls.accounts.calculate_balances()
-        cls.holdings = create_holdings(sheets)
 
     def test_compute_summary(self):
         summary = compute_summary(self.accounts)
@@ -40,14 +39,6 @@ class TestSummary(unittest.TestCase):
         )[0]
         expected = mb["total"].iloc[-1] - mb["total"].iloc[past]
         self.assertAlmostEqual(compute_summary(self.accounts)["delta_1y"], expected)
-
-    def test_active_tickers(self):
-        tickers, names = active_tickers(self.holdings)
-        self.assertGreater(len(tickers), 0)
-        self.assertTrue(set(tickers) <= set(names))
-
-    def test_active_tickers_without_holdings(self):
-        self.assertEqual(active_tickers(None), ([], {}))
 
 
 if __name__ == "__main__":

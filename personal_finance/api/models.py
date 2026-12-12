@@ -183,3 +183,78 @@ class BankRow(BaseModel):
 
 class BanksTable(BaseModel):
     rows: list[BankRow]
+
+
+class PositionAccount(BaseModel):
+    account: str
+    shares: float
+    cost_basis: float
+    market_value: Optional[float]
+
+
+class PositionTrade(BaseModel):
+    date: date
+    account: str
+    type: Literal["Buy", "Sell"]
+    shares: float
+    price: float
+    amount: float
+
+
+class Position(BaseModel):
+    isin: str
+    name: str
+    ticker: Optional[str]
+    status: Literal["current", "closed"]
+    shares: float
+    avg_cost: Optional[float]
+    price: Optional[float]
+    price_date: Optional[date]
+    # "market": a fetched close (possibly carried forward from price_date); "trade": no
+    # market price, so the last trade's price stands in.
+    price_source: Optional[Literal["market", "trade"]]
+    cost_basis: float
+    market_value: Optional[float]
+    unrealized: Optional[float]
+    unrealized_pct: Optional[float]
+    weight: Optional[float]  # share of the current holdings' market value
+    realized: float  # gain or loss on every sale
+    realized_year: float  # on sales in the as-of year
+    sales_year: int
+    dividends: float
+    dividends_12m: float
+    first_bought: date
+    last_trade: date
+    accounts: list[PositionAccount]  # where the shares are held now
+    trades: list[PositionTrade]  # newest first
+
+
+class InvestmentTotals(BaseModel):
+    market_value: float
+    cost_basis: float
+    unrealized: float
+    unrealized_pct: Optional[float]
+    realized_year: float
+    sales_year: int
+    dividends_12m: float
+    dividend_payers_12m: int
+    current: int
+    closed: int
+    prices_through: Optional[date]
+
+
+class Investments(BaseModel):
+    as_of: date
+    totals: InvestmentTotals
+    positions: list[Position]  # current by market value, then closed by last trade
+
+
+class TickerReturn(BaseModel):
+    return_1y: float
+    volatility_1y: Optional[float]
+    spark: list[float]  # weekly closes over the last year, in the ticker's currency
+
+
+class InvestmentReturns(BaseModel):
+    returns: dict[str, TickerReturn]  # by ticker; a ticker without prices is missing
+

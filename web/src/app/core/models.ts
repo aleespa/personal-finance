@@ -364,3 +364,83 @@ export interface BankEdit {
   name?: string;
   color?: string;
 }
+
+/** Where an Investment account holds a position now. */
+export interface PositionAccount {
+  account: string;
+  shares: number;
+  cost_basis: number;
+  market_value: number | null;
+}
+
+export interface PositionTrade {
+  date: string;
+  account: string;
+  type: 'Buy' | 'Sell';
+  shares: number;
+  price: number;
+  amount: number;
+}
+
+/** One asset across every Investment account (`GET .../investments`). */
+export interface Position {
+  isin: string;
+  name: string;
+  ticker: string | null;
+  status: 'current' | 'closed';
+  shares: number;
+  avg_cost: number | null;
+  price: number | null;
+  price_date: string | null;
+  /** 'trade': no market price was found, so the last trade's price stands in. */
+  price_source: 'market' | 'trade' | null;
+  cost_basis: number;
+  market_value: number | null;
+  unrealized: number | null;
+  unrealized_pct: number | null;
+  weight: number | null;
+  realized: number;
+  realized_year: number;
+  sales_year: number;
+  dividends: number;
+  dividends_12m: number;
+  first_bought: string;
+  last_trade: string;
+  accounts: PositionAccount[];
+  /** Newest first. */
+  trades: PositionTrade[];
+}
+
+export interface InvestmentTotals {
+  market_value: number;
+  cost_basis: number;
+  unrealized: number;
+  unrealized_pct: number | null;
+  realized_year: number;
+  sales_year: number;
+  dividends_12m: number;
+  dividend_payers_12m: number;
+  current: number;
+  closed: number;
+  prices_through: string | null;
+}
+
+export interface Investments {
+  as_of: string;
+  totals: InvestmentTotals;
+  /** Current holdings by market value, then closed ones by last trade. */
+  positions: Position[];
+}
+
+export interface TickerReturn {
+  return_1y: number;
+  volatility_1y: number | null;
+  /** Weekly closes over the last year, in the ticker's own currency. */
+  spark: number[];
+}
+
+export interface InvestmentReturns {
+  returns: Record<string, TickerReturn>;
+}
+
+export type ComparePeriod = '1m' | '6m' | 'ytd' | '1y' | 'since';

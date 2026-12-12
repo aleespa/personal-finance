@@ -290,7 +290,7 @@ class ImportApiTests(unittest.TestCase):
                          tickers=json.dumps({"XS0000000001": "DEMO.L"}))
         self.assertEqual(r.status_code, 201, r.text)
         v = self.version_url(book)
-        for path in ("summary", "accounts", "balances", "charts/holdings-pnl"):
+        for path in ("summary", "accounts", "balances", "charts/portfolio-value", "investments"):
             self.assertEqual(self.client.get(f"{v}/{path}").status_code, 200, path)
         # 2 bought at 10.50, 1 sold: one share (10.50 cost) is still held.
         self.assertEqual(self.client.get(f"{v}/summary").json()["unrealized_gains"], 0.5)

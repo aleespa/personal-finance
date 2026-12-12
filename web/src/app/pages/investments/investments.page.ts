@@ -1,55 +1,72 @@
 import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import { MatCardModule } from '@angular/material/card';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
-import { PlotlyFigure } from '../../core/models';
 import { BookService } from '../../core/book.service';
+import { InvestmentReturns, Investments, PlotlyFigure } from '../../core/models';
 import { ChartCardComponent } from '../../shared/chart-card.component';
+import { errorMessage } from '../../shared/errors';
+import { formatGbpPence, formatIsoDate, formatSignedGbpPence } from '../../shared/format';
+import { CompareCardComponent } from './compare-card.component';
+import { HoldingDetailsComponent } from './holding-details.component';
+import { HoldingsTableComponent } from './holdings-table.component';
+
+const signedPercent = new Intl.NumberFormat('en-GB', {
+  style: 'percent',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+});
 
 @Component({
   selector: 'app-investments-page',
-  imports: [ChartCardComponent],
-  template: `
-    <div class="charts">
-      <app-chart-card
-        class="wide"
-        title="Unrealized gain/loss by holding"
-        [figureResource]="pnl"
-        [height]="520"
-        [rangeSlider]="true"
-      />
-      <app-chart-card
-        title="Volatility and correlation (last year)"
-        [figureResource]="correlation"
-        [height]="460"
-      />
-      <app-chart-card
-        title="Price evolution, indexed to 100 (last year)"
-        [figureResource]="evolution"
-        [height]="460"
-      />
-    </div>
-  `,
-  styles: `
-    .charts {
-      display: grid;
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-      gap: 16px;
-    }
-    .wide { grid-column: 1 / -1; }
-    @media (max-width: 960px) {
-      .charts { grid-template-columns: minmax(0, 1fr); }
-    }
-  `,
+  imports: [
+    ChartCardComponent,
+    CompareCardComponent,
+    HoldingDetailsComponent,
+    HoldingsTableComponent,
+    MatCardModule,
+    MatProgressSpinnerModule,
+  ],
+  templateUrl: './investments.page.html',
+  styleUrl: './investments.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InvestmentsPage {
-  private readonly workbook = inject(BookService);
+  private readonly books = inject(BookService);
 
-  protected readonly pnl = httpResource<PlotlyFigure>(() => this.workbook.request('charts/holdings-pnl'));
+  protected readonly investments = httpResource<Investments>(() =>
+    this.books.request('investments'),
+  );
+  protected readonly error = computed(() => errorMessage(this.investments.error()));
+  protected readonly positions = computed(() => this.investments.value()?.positions ?? []);
+
+  /** Market data for the table's 1Y columns; slower, so it loads on its own. */
+  protected readonly returns = httpResource<InvestmentReturns>(() =>
+    this.investments.hasValue() ? this.books.request('investments/returns') : undefined,
+  );
+  protected readonly returnsUnavailable = computed(() => !!this.returns.error());
+
+  /** The holding in the details panel: kept while it exists, else the largest. */
+  protected readonly selected = linkedSignal<string[], string | null>({
+    source: () => this.positions().map((p) => p.isin),
+    computation: (isins, previous) =>
+      previous?.value && isins.includes(previous.value) ? previous.value : (isins[0] ?? null),
+  });
+  protected readonly selectedTicker = computed(
+    () => this.positions().find((p) => p.isin === this.selected())?.ticker ?? null,
+  );
+
+  protected readonly portfolio = httpResource<PlotlyFigure>(() =>
+    this.books.request('charts/portfolio-value'),
+  );
   protected readonly correlation = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/holdings-correlation'),
+    this.books.request('charts/holdings-correlation'),
   );
-  protected readonly evolution = httpResource<PlotlyFigure>(() =>
-    this.workbook.request('charts/holdings-evolution'),
-  );
+
+  protected readonly gbp = formatGbpPence;
+  protected readonly signedGbp = formatSignedGbpPence;
+  protected readonly date = formatIsoDate;
+  protected readonly signedPercent = (value: number) => signedPercent.format(value);
 }

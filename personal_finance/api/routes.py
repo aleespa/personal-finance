@@ -28,16 +28,11 @@ from personal_finance.figures.account_line import plot_line_chart_account_plotly
 from personal_finance.figures.balance_pie_chart import plot_account_balance_pie
 from personal_finance.figures.bank_colors import bank_groups, shade_meta
 from personal_finance.figures.colors import OTHER
-from personal_finance.figures.holdings_analysis import (
-    plot_covariance_heatmap,
-    plot_tickers_evolution,
-)
-from personal_finance.figures.holdings_pnl import plot_holdings_pnl
 from personal_finance.figures.monthly_bars import plot_monthly_cumulative, plot_monthly_diff_plotly
 from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by_bank
 from personal_finance.books.repository import BookNotFound, VersionNotFound
 from personal_finance.books.version import LoadedVersion
-from personal_finance.summary import active_tickers, compute_summary
+from personal_finance.summary import compute_summary
 
 # Endpoints are plain `def` so the blocking pandas and price-fetching work runs
 # in FastAPI's thread pool instead of on the event loop.
@@ -283,36 +278,3 @@ def balances_by_bank_chart(workbook: Version, view: Literal["bank", "account"] =
             colors=workbook.bank_colors,
         )
     )
-
-
-@router.get("/books/{book_id}/versions/{seq}/charts/holdings-pnl")
-def holdings_pnl_chart(workbook: Version) -> Response:
-    if workbook.investments is None:
-        raise HTTPException(409, "This version has no holdings.")
-    return figure_response(plot_holdings_pnl(workbook.investments, None, None))
-
-
-@router.get("/books/{book_id}/versions/{seq}/charts/holdings-correlation")
-def holdings_correlation_chart(workbook: Version) -> Response:
-    tickers, _ = _tickers_or_409(workbook)
-    return _price_figure(plot_covariance_heatmap(tickers, end=workbook.end_date))
-
-
-@router.get("/books/{book_id}/versions/{seq}/charts/holdings-evolution")
-def holdings_evolution_chart(workbook: Version) -> Response:
-    tickers, names = _tickers_or_409(workbook)
-    return _price_figure(plot_tickers_evolution(tickers, names, end=workbook.end_date))
-
-
-def _tickers_or_409(workbook: LoadedVersion) -> tuple[list[str], dict[str, str]]:
-    # 409 rather than 404: the UI treats 404 as "Book gone, back to the Books list".
-    tickers, names = active_tickers(workbook.holdings)
-    if not tickers:
-        raise HTTPException(409, "No current holdings to analyse.")
-    return tickers, names
-
-
-def _price_figure(fig: Optional[go.Figure]) -> Response:
-    if fig is None:
-        raise HTTPException(503, "Could not load prices.")
-    return figure_response(fig)

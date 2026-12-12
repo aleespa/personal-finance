@@ -1,0 +1,151 @@
+:host {
+  display: block;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+
+  h2 {
+    margin: 0;
+    font: var(--mat-sys-title-large);
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+.flag {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+
+  &.stale {
+    color: var(--pf-warning-text);
+  }
+
+  &.trade {
+    color: var(--mat-sys-error);
+  }
+}
+
+table {
+  min-width: 1240px;
+}
+
+td,
+th {
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right;
+}
+
+.name {
+  font: var(--mat-sys-title-small);
+  white-space: normal;
+  min-width: 200px;
+}
+
+.sub {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.up,
+.up .sub {
+  color: var(--pf-gain-text);
+}
+
+.down,
+.down .sub {
+  color: var(--pf-loss-text);
+}
+
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.weight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  .bar {
+    width: 56px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--mat-sys-surface-container-highest);
+    overflow: hidden;
+
+    div {
+      height: 100%;
+      background: var(--mat-sys-primary);
+    }
+  }
+}
+
+.return {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+tr.mat-mdc-row {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container);
+  }
+
+  &.selected {
+    background: var(--mat-sys-secondary-container);
+    box-shadow: inset 3px 0 0 var(--mat-sys-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+}
+
+tr.mat-mdc-footer-row td {
+  font: var(--mat-sys-title-small);
+  border-top: 2px solid var(--mat-sys-outline-variant);
+}
+
+.empty {
+  padding: 24px 16px;
+  color: var(--mat-sys-on-surface-variant);
+}

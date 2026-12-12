@@ -16,7 +16,6 @@ from personal_finance.data import (
     normalize_column_names,
     read_workbook,
 )
-from personal_finance.summary import active_tickers
 from tests.book_fixtures import investment_sheets, simple_sheets
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
@@ -133,8 +132,8 @@ class TestBookSheets(unittest.TestCase):
         rebuilt = create_holdings(workbook_to_sheets(sheets))
         self.assertTrue(rebuilt["yf_name"].isna().any())
         self.assertNotIn("", rebuilt["yf_name"].tolist())
-        # The bond fund has no ticker, so only the world fund is listed ("" would be too).
-        self.assertEqual(["DEMO1.L"], active_tickers(rebuilt)[0])
+        # The bond fund has no ticker, so only the world fund has one ("" would count too).
+        self.assertEqual(["DEMO1.L"], rebuilt["yf_name"].dropna().unique().tolist())
 
     def test_closed_investment_account_holds_nothing_after_closing(self):
         from dataclasses import replace

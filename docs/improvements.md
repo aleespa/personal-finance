@@ -35,7 +35,8 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
   - *Why:* gains and losses stacked in one pile make the stacked top meaningless.
   - *Proposal:* one line per holding plus a bold total line, or diverging stacks
     (gains up, losses down) like the balances chart.
-  - *Decision / notes:* Done, lines + total. `figures/holdings_pnl.py` (was
+  - *Decision / notes:* Superseded: the Investments revamp replaced this chart with
+    portfolio value vs cost and a per-holding price chart. Was: done, lines + total. `figures/holdings_pnl.py` (was
     `holdings_stacked.py`) draws one line per holding and a bold total in the
     text colour, with a zero baseline and one hover listing every line per
     date. A line is blank while the holding isn't held. Holdings take palette
@@ -56,11 +57,13 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     merging.
   - *Decision / notes:*
 
-- [ ] **5. Split the volatility/correlation heatmap** (S)
+- [x] **5. Split the volatility/correlation heatmap** (S)
   - *Why:* annualized volatility (diagonal) and correlation (off-diagonal) share
     one colour scale but are different units.
   - *Proposal:* correlation-only heatmap plus a small volatility bar chart.
-  - *Decision / notes:*
+  - *Decision / notes:* Done with the Investments revamp: the heatmap shows
+    correlation only, by holding name, ordered so similar holdings sit together;
+    volatility is a column of the holdings table.
 
 - [ ] **6. Show debts in the balance breakdown** (S)
   - *Why:* the treemap only shows positive balances, so credit cards and loans
@@ -80,7 +83,9 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     visible.
   - *Proposal:* track realized P&L per sale and a money-weighted or time-weighted
     return.
-  - *Decision / notes:*
+  - *Decision / notes:* Realized gains are done (`positions.py`: per sale, at the
+    account's average cost; shown per holding and for the year). Still open: a
+    money- or time-weighted return for the portfolio.
 
 - [ ] **9. Retry prices that failed before** (S)
   - *Why:* `price_cache.csv` keeps NaN markers for dates that couldn't be fetched

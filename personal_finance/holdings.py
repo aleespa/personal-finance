@@ -1,5 +1,7 @@
 import logging
 import os
+import threading
+from dataclasses import dataclass
 from dotenv import load_dotenv
 from datetime import datetime
 
@@ -11,6 +13,10 @@ import yfinance as yf
 from personal_finance.paths import PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
+
+# yf.download keeps its results in module-level state, so two downloads at once (several
+# requests of a page in the thread pool) mix up their columns. Every yf.download holds this.
+YF_DOWNLOAD_LOCK = threading.Lock()
 
 def _calculate_invested(group: pd.DataFrame) -> pd.Series:
     group = group.sort_values("date")
@@ -53,7 +59,8 @@ def _fetch_from_yf(yf_name: str, start_date: datetime, end_date: datetime) -> pd
             series = series / 100
         elif currency and currency != "GBP":
             fx_ticker = f"{currency}GBP=X"
-            fx_data = yf.download(fx_ticker, start=start_date, end=end_date + pd.Timedelta(days=1), progress=False)
+            with YF_DOWNLOAD_LOCK:
+                fx_data = yf.download(fx_ticker, start=start_date, end=end_date + pd.Timedelta(days=1), progress=False)
             if not fx_data.empty:
                 fx_series = fx_data["Adj Close"] if "Adj Close" in fx_data.columns else fx_data["Close"]
                 if isinstance(fx_series, pd.DataFrame):
@@ -102,7 +109,8 @@ def _fetch_from_eodhd(isin: str, start_date: datetime, end_date: datetime) -> pd
             series = series / 100
         elif currency and currency != "GBP":
             fx_ticker = f"{currency}GBP=X"
-            fx_data = yf.download(fx_ticker, start=start_date, end=end_date + pd.Timedelta(days=1), progress=False)
+            with YF_DOWNLOAD_LOCK:
+                fx_data = yf.download(fx_ticker, start=start_date, end=end_date + pd.Timedelta(days=1), progress=False)
             if not fx_data.empty:
                 fx_series = fx_data["Adj Close"] if "Adj Close" in fx_data.columns else fx_data["Close"]
                 if isinstance(fx_series, pd.DataFrame):
@@ -150,20 +158,22 @@ def _get_contiguous_ranges(dates: pd.DatetimeIndex, max_gap_days: int = 7):
     return ranges
 
 
-def get_historical_holdings(
-    table: pd.DataFrame,
-    end_date: datetime = None
-) -> pd.DataFrame:
-    if end_date is None:
-        end_date = datetime.now()
+@dataclass
+class PriceHistory:
+    """Daily GBP prices per ISIN, as the valuation uses them."""
+    # From the first trade to the end date, one column per ISIN. Gaps are filled forward
+    # from the last market price, then (before any market price) with the trade price.
+    prices: pd.DataFrame
+    # ISIN -> the last day with a market price on or before the end date; None when every
+    # price is a trade price.
+    market_through: dict[str, pd.Timestamp | None]
 
-    table = table.assign(Date=pd.to_datetime(table["date"]))
-    table["date"] = pd.to_datetime(table["date"]).dt.normalize()
-    start_date = table["date"].min()
-    date_range = pd.date_range(start_date, end_date, freq="D")
-    
-    table["isin"] = table["isin"].astype(str)
-    isin_names = table.groupby("isin")["full_name"].first().to_dict()
+
+def price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
+    """Prices for the ISINs in ``table`` (trades: date, isin, yf_name, shares, price), from
+    ``price_cache.csv``, then yfinance, then EODHD, for the days they are held."""
+    table = table.assign(date=pd.to_datetime(table["date"]).dt.normalize(), isin=table["isin"].astype(str))
+    date_range = pd.date_range(table["date"].min(), end_date, freq="D")
 
     cache_path = PROJECT_ROOT / "price_cache.csv"
     if os.path.exists(cache_path):
@@ -173,6 +183,7 @@ def get_historical_holdings(
         
     cache_df["date"] = pd.to_datetime(cache_df["date"])
     price_data_dict = {}
+    market_through = {}
     new_data_list = []
     
     for isin, group in table.groupby("isin"):
@@ -229,6 +240,9 @@ def get_historical_holdings(
                     "close": np.nan
                 })
                 new_data_list.append(unfetched_data)
+
+        known = merged_series.sort_index().loc[: pd.Timestamp(end_date)].dropna()
+        market_through[isin] = known.index[-1] if len(known) else None
                 
         # Forward fill over the full possible range. This perfectly carries cache NaNs 
         # as well as bridging any gaps where there was no holding.
@@ -250,6 +264,25 @@ def get_historical_holdings(
         updated_cache = pd.concat([cache_df, new_data_df], ignore_index=True)
         updated_cache.drop_duplicates(subset=["date", "isin"], keep="last", inplace=True)
         updated_cache.sort_values(["isin", "date"]).to_csv(cache_path, index=False)
+
+    return PriceHistory(price_data, market_through)
+
+
+def get_historical_holdings(
+    table: pd.DataFrame,
+    end_date: datetime = None
+) -> pd.DataFrame:
+    if end_date is None:
+        end_date = datetime.now()
+
+    table = table.assign(Date=pd.to_datetime(table["date"]))
+    table["date"] = pd.to_datetime(table["date"]).dt.normalize()
+    start_date = table["date"].min()
+    date_range = pd.date_range(start_date, end_date, freq="D")
+    
+    table["isin"] = table["isin"].astype(str)
+    isin_names = table.groupby("isin")["full_name"].first().to_dict()
+    price_data = price_history(table, end_date).prices
 
     # Calculate historical shares per ISIN
     holdings = (

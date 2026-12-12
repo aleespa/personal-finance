@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from personal_finance.api.books_routes import router as books_router
 from personal_finance.api.edit_routes import router as edit_router
 from personal_finance.api.import_routes import router as import_router
+from personal_finance.api.investment_routes import router as investment_router
 from personal_finance.api.routes import router
 from personal_finance.api.versions import VersionCache
 from personal_finance.books.backup import BackupInvalid
@@ -68,6 +69,7 @@ def create_app(
     app.include_router(books_router, prefix="/api")
     app.include_router(edit_router, prefix="/api")
     app.include_router(import_router, prefix="/api")
+    app.include_router(investment_router, prefix="/api")
     app.include_router(router, prefix="/api")
     _mount_frontend(app, frontend_dir)
     return app

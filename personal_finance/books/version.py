@@ -10,7 +10,8 @@ from personal_finance.books.content import AccountRecord, BankRecord, BlockRecor
 from personal_finance.books.coverage import account_blocks
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.data import create_accounts, create_holdings
-from personal_finance.holdings import combine_investments
+from personal_finance.holdings import PriceHistory, combine_investments, price_history
+from personal_finance.positions import dividends_from_entries
 from personal_finance.figures.monthly_bars import prepare_monthly_diff
 
 
@@ -36,6 +37,11 @@ class LoadedVersion:
     # The Investment accounts' valuation frames summed (holdings.combine_investments); None
     # without trades.
     investments: pd.DataFrame | None = None
+    # The prices the valuation used, for every traded ISIN (holdings.price_history); None
+    # without trades.
+    prices: PriceHistory | None = None
+    # Dividend entries that name an ISIN: date, isin, amount (positions.dividends_from_entries).
+    dividends: pd.DataFrame | None = None
 
 
 def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
@@ -66,4 +72,6 @@ def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) ->
         {b.name: b.color for b in content.banks},
         list(content.accounts),
         combine_investments([a.investments for a in accounts.values() if a.investments is not None]),
+        None if holdings is None or holdings.empty else price_history(holdings, pd.Timestamp(end_date)),
+        dividends_from_entries(content.entries),
     )
