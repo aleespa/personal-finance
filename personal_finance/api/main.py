@@ -1,4 +1,5 @@
 import argparse
+import os
 import socket
 import sys
 import threading
@@ -19,7 +20,8 @@ from personal_finance.api.edit_routes import router as edit_router
 from personal_finance.api.import_routes import router as import_router
 from personal_finance.api.investment_routes import router as investment_router
 from personal_finance.api.routes import router
-from personal_finance.api.security import LOCAL_HOSTS, SameOriginWrites, require_access
+from personal_finance.api.process import hide_from_children
+from personal_finance.api.security import SameOriginWrites, allowed_hosts, require_access
 from personal_finance.api.versions import VersionCache
 from personal_finance.auth.cli import add_users_command, run_users_command
 from personal_finance.auth.repository import UserRepository
@@ -39,14 +41,16 @@ FRONTEND_DIR = PROJECT_ROOT / "web" / "dist" / "web" / "browser"
 def create_app(
     frontend_dir: Optional[Path] = FRONTEND_DIR, database_url: Optional[str] = None
 ) -> FastAPI:
-    app = FastAPI(title="Personal Finance")
+    # The API docs need no login, so a server turns them off.
+    docs = {} if os.environ.get("PF_API_DOCS", "on") != "off" else {"openapi_url": None}
+    app = FastAPI(title="Personal Finance", **docs)
     # make_engine doesn't connect until the first query.
     app.state.books = BookRepository(make_engine(database_url or _default_database_url()))
     app.state.versions = VersionCache(app.state.books)
     app.state.users = UserRepository(app.state.books.engine)
     app.state.throttle = LoginThrottle()
     app.add_middleware(SameOriginWrites)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS, www_redirect=False)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts(), www_redirect=False)
 
     @app.exception_handler(TooManyAttempts)
     def too_many_attempts(request, exc):
@@ -123,12 +127,16 @@ def _mount_frontend(app: FastAPI, frontend_dir: Optional[Path]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the personal finance web UI.")
+    parser.add_argument(
+        "--host", default="127.0.0.1",
+        help="address to listen on (default: this computer only; 0.0.0.0 is for containers)",
+    )
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     add_users_command(parser.add_subparsers(dest="command", metavar="users"))
     args = parser.parse_args()
 
-    host = "127.0.0.1"
+    hide_from_children()
     url = database_url()
     try:
         migrate.upgrade(url)
@@ -146,9 +154,9 @@ def main() -> None:
         print("There are no accounts yet. Create yours with: uv run personal-finance users add <name>")
     if not args.no_browser:
         threading.Thread(
-            target=_open_when_ready, args=(host, args.port), daemon=True
+            target=_open_when_ready, args=(args.host, args.port), daemon=True
         ).start()
-    uvicorn.run(app, host=host, port=args.port)
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 def _open_when_ready(host: str, port: int, timeout: float = 15.0) -> None:

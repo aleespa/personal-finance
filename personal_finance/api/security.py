@@ -1,4 +1,5 @@
 """Who may call the API: same-origin writes, the signed-in user and the owner of a Book."""
+import os
 from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -13,6 +14,19 @@ from personal_finance.books.repository import BookNotFound
 # Names this server answers to. Any other Host is a web page trying to reach it
 # through a domain that resolves to this machine (DNS rebinding).
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+
+
+def allowed_hosts() -> list[str]:
+    """The local names plus those in PF_ALLOWED_HOSTS (comma separated), for a server."""
+    extra = [h.strip().lower() for h in os.environ.get("PF_ALLOWED_HOSTS", "").split(",") if h.strip()]
+    for host in extra:
+        if any(c in host for c in "*/: "):
+            raise RuntimeError(
+                f"PF_ALLOWED_HOSTS takes plain names such as books.example.net, not {host!r}."
+            )
+    return LOCAL_HOSTS + extra
+
+
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # The database decides when a session ends; the cookie just has to outlive it.
 _COOKIE_SECONDS = 400 * 24 * 3600

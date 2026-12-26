@@ -91,7 +91,9 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
   - *Why:* `price_cache.csv` keeps NaN markers for dates that couldn't be fetched
     and never retries them.
   - *Proposal:* retry markers older than a few days, or a "Refresh prices" button.
-  - *Decision / notes:*
+  - *Decision / notes:* A download that returns nothing no longer leaves markers, so it
+    is tried again. Still open: markers written before that, and a day whose price
+    wasn't published yet when the rest of its range was fetched.
 
 ## UX
 

@@ -2,7 +2,7 @@
 
 A local web app for visualizing personal finance data. You keep one or more Books: each holds your accounts, their balance history and your investments, and is stored in a local Postgres database. You create a Book from an Excel workbook or start with an empty one, and keep it up to date by hand or by importing bank and broker files with small Python scripts (importers) stored in the Book. Each account records which periods it has complete data for (coverage), so missing stretches are visible rather than silently assumed. Each change is an update and each update is a version, so you can look at the past or undo the latest update. Uploading a newer workbook as an update is not available yet. The app builds a daily balance history across all accounts and renders interactive Plotly charts.
 
-It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads and writes Postgres and serves an Angular UI (`web/`).
+It runs on your own computer, or on a private server that only you can reach ([docs/server.md](docs/server.md)): a FastAPI server (`personal_finance/api/`) reads and writes Postgres and serves an Angular UI (`web/`).
 
 ## Features
 
@@ -51,6 +51,8 @@ The database schema is migrated automatically each time the app starts.
 Rebuild the UI (`npm run build` in `web/`) after pulling frontend changes. The build output in `web/dist/` is not committed.
 
 With fnm on Windows, run the npm commands through the pinned version, e.g. `fnm exec --using=24 -- npm.cmd ci`.
+
+To install it on a server instead, with everything in Docker and nightly database dumps, see [docs/server.md](docs/server.md).
 
 ### Optional: EODHD API key
 
@@ -172,6 +174,6 @@ The API's interactive docs are at `http://127.0.0.1:8000/docs` while the server 
 
 ## Notes
 
-* Fetched prices are cached in `price_cache.csv` in the project root. Delete it, or rows from it, to force a refetch.
+* Fetched prices are cached in `price_cache.csv` in the project root. Delete it, or rows from it, to force a refetch. Set `PF_DATA_DIR` to keep it in another folder.
 * Set the `PF_DEBUG` environment variable to write a debug dump of computed holdings to `holdings.csv` in the project root.
 * MXN balances are not converted to GBP. Totals add all accounts as-is.

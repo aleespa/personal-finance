@@ -7,3 +7,4 @@ __pycache__/
 .personal-terms
 price_cache.csv
 holdings.csv
+/backups/
