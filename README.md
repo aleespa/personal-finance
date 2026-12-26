@@ -6,6 +6,7 @@ It runs on your machine only: a FastAPI server (`personal_finance/api/`) reads a
 
 ## Features
 
+* Sign-in with a username and password; each user sees only their own Books
 * Books stored in Postgres with versioned history: browse past versions (read-only), undo the latest update, rename and delete Books
 * Seed a Book from an Excel workbook with accounts, balance histories and investment accounts, or start an empty Book
 * Edit a Book by hand: add, edit, close, reorder and delete accounts; add, change and delete balance entries and buy/sell trades; set Yahoo Finance tickers
@@ -39,7 +40,11 @@ uv sync
 cd web
 npm ci
 npm run build
+cd ..
+uv run personal-finance users add <name>   # your account; asks for a password
 ```
+
+The first account you add takes over any Books already in the database.
 
 The database schema is migrated automatically each time the app starts.
 
@@ -59,6 +64,8 @@ If neither source has a price, the transaction price is used.
 
 ## Using the App
 
+* **Signing in:** the app always asks you to sign in, and keeps you signed in until you've been away for 30 days. The account menu in the toolbar changes your password and signs you out, here or everywhere. Each Book belongs to the user who created it, and nobody else can open it.
+* **Accounts:** managed from the command line with `uv run personal-finance users`: `add <name>`, `set-password <name>` (also for a forgotten password; it ends that user's sessions), `disable <name>`, `enable <name>`, `list` and `importers <name> on|off`. Importer scripts run with the server's own access, so only allow people you trust with everyone's data; the first user is allowed, others aren't until you say so.
 * **Books page:** create a Book with `New Book from workbook` or `New empty Book`, then open it. A Book with no entries yet opens on History, with the reason (and an `Add your first account` button for an empty Book); the dashboard appears once an account has its first entry.
 * **Side menu:** `Dashboard` pages (Overview, Banks, Accounts, Investments), `Coverage`, `History`, and a `Manage` group (`Accounts`, `Tickers`, `Importers` and `Import`, on the latest version only).
 * **Manage accounts:** add an account (id, bank, type, currency, optional account number), edit it, close it (set a closed date) or delete it. Deleting an account that has entries asks you to confirm deleting them too. Move accounts up or down to reorder them; the order is used across the dashboard. An account with no entries is kept in the list but doesn't appear in the charts until it has one.

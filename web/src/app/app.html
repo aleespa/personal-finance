@@ -1,5 +1,5 @@
 <mat-toolbar class="toolbar">
-  @if (narrow()) {
+  @if (narrow() && auth.user()) {
     <button
       matIconButton
       type="button"
@@ -90,132 +90,163 @@
   >
     <mat-icon>{{ theme.mode() === 'dark' ? 'light_mode' : 'dark_mode' }}</mat-icon>
   </button>
+  @if (auth.user(); as user) {
+    <button
+      matIconButton
+      type="button"
+      class="account"
+      [matMenuTriggerFor]="accountMenu"
+      matTooltip="Your account"
+      [attr.aria-label]="'Your account, ' + user.username"
+    >
+      <mat-icon>account_circle</mat-icon>
+    </button>
+    <mat-menu #accountMenu="matMenu">
+      <p class="account-name">Signed in as {{ user.username }}</p>
+      <button mat-menu-item type="button" (click)="changePassword(user.username)">
+        <mat-icon>password</mat-icon>
+        Change password
+      </button>
+      <button mat-menu-item type="button" (click)="auth.signOut()">
+        <mat-icon>logout</mat-icon>
+        Sign out
+      </button>
+      <button mat-menu-item type="button" (click)="auth.signOut(true)">
+        <mat-icon>devices_off</mat-icon>
+        Sign out everywhere
+      </button>
+    </mat-menu>
+  }
 </mat-toolbar>
 
 <mat-sidenav-container class="shell">
-  <mat-sidenav class="sidenav" [mode]="narrow() ? 'over' : 'side'" [(opened)]="navOpen">
-    <mat-nav-list aria-label="Navigation">
-      <a
-        mat-list-item
-        routerLink="/books"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [routerLinkActiveOptions]="{ exact: true }"
-        (click)="closeIfOver()"
-      >
-        <mat-icon matListItemIcon>library_books</mat-icon>
-        <span matListItemTitle>Books</span>
-      </a>
-
-      @if (books.book(); as book) {
-        <mat-divider />
-        <h2 class="book-name">{{ book.name }}</h2>
-
-        <button
+  @if (auth.user()) {
+    <mat-sidenav class="sidenav" [mode]="narrow() ? 'over' : 'side'" [(opened)]="navOpen">
+      <mat-nav-list aria-label="Navigation">
+        <a
           mat-list-item
-          type="button"
-          class="group"
-          [attr.aria-expanded]="dashboardOpen()"
-          aria-controls="nav-dashboard"
-          (click)="dashboardOpen.set(!dashboardOpen())"
+          routerLink="/books"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: true }"
+          (click)="closeIfOver()"
         >
-          <mat-icon matListItemIcon>dashboard</mat-icon>
-          <span matListItemTitle>Dashboard</span>
-          <mat-icon
-            matListItemMeta
-            class="group-arrow"
-            [class.open]="dashboardOpen()"
-            aria-hidden="true"
-            >expand_more</mat-icon
-          >
-        </button>
-        <div id="nav-dashboard" role="group" aria-label="Dashboard">
-          @if (dashboardOpen()) {
-            @for (page of dashboardPages; track page.path) {
-              @if (!page.holdingsOnly || books.meta()?.has_holdings) {
-                <a
-                  mat-list-item
-                  class="child"
-                  [routerLink]="['/books', book.id, page.path]"
-                  queryParamsHandling="preserve"
-                  routerLinkActive="active"
-                  ariaCurrentWhenActive="page"
-                  (click)="closeIfOver()"
-                >
-                  {{ page.label }}
-                </a>
-              }
-            }
-          }
-        </div>
+          <mat-icon matListItemIcon>library_books</mat-icon>
+          <span matListItemTitle>Books</span>
+        </a>
 
-        @if (canManage()) {
+        @if (books.book(); as book) {
+          <mat-divider />
+          <h2 class="book-name">{{ book.name }}</h2>
+
           <button
             mat-list-item
             type="button"
             class="group"
-            [attr.aria-expanded]="manageOpen()"
-            aria-controls="nav-manage"
-            (click)="manageOpen.set(!manageOpen())"
+            [attr.aria-expanded]="dashboardOpen()"
+            aria-controls="nav-dashboard"
+            (click)="dashboardOpen.set(!dashboardOpen())"
           >
-            <mat-icon matListItemIcon>tune</mat-icon>
-            <span matListItemTitle>Manage</span>
+            <mat-icon matListItemIcon>dashboard</mat-icon>
+            <span matListItemTitle>Dashboard</span>
             <mat-icon
               matListItemMeta
               class="group-arrow"
-              [class.open]="manageOpen()"
+              [class.open]="dashboardOpen()"
               aria-hidden="true"
               >expand_more</mat-icon
             >
           </button>
-          <div id="nav-manage" role="group" aria-label="Manage">
-            @if (manageOpen()) {
-              <a
-                mat-list-item
-                class="child"
-                [routerLink]="['/books', book.id, 'manage', 'accounts']"
-                routerLinkActive="active"
-                ariaCurrentWhenActive="page"
-                (click)="closeIfOver()"
-              >
-                Accounts
-              </a>
-              <a
-                mat-list-item
-                class="child"
-                [routerLink]="['/books', book.id, 'manage', 'tickers']"
-                routerLinkActive="active"
-                ariaCurrentWhenActive="page"
-                (click)="closeIfOver()"
-              >
-                Tickers
-              </a>
-              <a
-                mat-list-item
-                class="child"
-                [routerLink]="['/books', book.id, 'manage', 'importers']"
-                routerLinkActive="active"
-                ariaCurrentWhenActive="page"
-                (click)="closeIfOver()"
-              >
-                Importers
-              </a>
-              <a
-                mat-list-item
-                class="child"
-                [routerLink]="['/books', book.id, 'manage', 'import']"
-                routerLinkActive="active"
-                ariaCurrentWhenActive="page"
-                (click)="closeIfOver()"
-              >
-                Import
-              </a>
+          <div id="nav-dashboard" role="group" aria-label="Dashboard">
+            @if (dashboardOpen()) {
+              @for (page of dashboardPages; track page.path) {
+                @if (!page.holdingsOnly || books.meta()?.has_holdings) {
+                  <a
+                    mat-list-item
+                    class="child"
+                    [routerLink]="['/books', book.id, page.path]"
+                    queryParamsHandling="preserve"
+                    routerLinkActive="active"
+                    ariaCurrentWhenActive="page"
+                    (click)="closeIfOver()"
+                  >
+                    {{ page.label }}
+                  </a>
+                }
+              }
             }
           </div>
+
+          @if (canManage()) {
+            <button
+              mat-list-item
+              type="button"
+              class="group"
+              [attr.aria-expanded]="manageOpen()"
+              aria-controls="nav-manage"
+              (click)="manageOpen.set(!manageOpen())"
+            >
+              <mat-icon matListItemIcon>tune</mat-icon>
+              <span matListItemTitle>Manage</span>
+              <mat-icon
+                matListItemMeta
+                class="group-arrow"
+                [class.open]="manageOpen()"
+                aria-hidden="true"
+                >expand_more</mat-icon
+              >
+            </button>
+            <div id="nav-manage" role="group" aria-label="Manage">
+              @if (manageOpen()) {
+                <a
+                  mat-list-item
+                  class="child"
+                  [routerLink]="['/books', book.id, 'manage', 'accounts']"
+                  routerLinkActive="active"
+                  ariaCurrentWhenActive="page"
+                  (click)="closeIfOver()"
+                >
+                  Accounts
+                </a>
+                <a
+                  mat-list-item
+                  class="child"
+                  [routerLink]="['/books', book.id, 'manage', 'tickers']"
+                  routerLinkActive="active"
+                  ariaCurrentWhenActive="page"
+                  (click)="closeIfOver()"
+                >
+                  Tickers
+                </a>
+                @if (auth.user()?.can_run_importers) {
+                  <a
+                    mat-list-item
+                    class="child"
+                    [routerLink]="['/books', book.id, 'manage', 'importers']"
+                    routerLinkActive="active"
+                    ariaCurrentWhenActive="page"
+                    (click)="closeIfOver()"
+                  >
+                    Importers
+                  </a>
+                  <a
+                    mat-list-item
+                    class="child"
+                    [routerLink]="['/books', book.id, 'manage', 'import']"
+                    routerLinkActive="active"
+                    ariaCurrentWhenActive="page"
+                    (click)="closeIfOver()"
+                  >
+                    Import
+                  </a>
+                }
+              }
+            </div>
+          }
         }
-      }
-    </mat-nav-list>
-  </mat-sidenav>
+      </mat-nav-list>
+    </mat-sidenav>
+  }
 
   <mat-sidenav-content>
     @if (books.meta(); as meta) {

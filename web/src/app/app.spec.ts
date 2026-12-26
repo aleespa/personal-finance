@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 
 import { App } from './app';
+import { AuthService } from './core/auth.service';
 import { leaveBookGuard } from './core/book.guard';
 import { BookService } from './core/book.service';
 import { BookInfo, VersionMeta } from './core/models';
@@ -47,6 +48,7 @@ describe('App', () => {
         { provide: BreakpointObserver, useValue: { observe: () => narrow } },
       ],
     });
+    TestBed.inject(AuthService).user.set({ username: 'robin', can_run_importers: true });
   });
 
   async function render() {
@@ -95,6 +97,22 @@ describe('App', () => {
     const element = await render();
     expect(element.querySelector('.brand')?.textContent).toContain('Personal Finance');
     expect(labels(element)).toEqual(['Books']);
+  });
+
+  it('shows no menu or account button until someone is signed in', async () => {
+    TestBed.inject(AuthService).user.set(null);
+    const element = await render();
+    expect(element.querySelector('mat-sidenav')).toBeNull();
+    expect(element.querySelector('.account')).toBeNull();
+  });
+
+  it('hides the importer pages from users who may not run importers', async () => {
+    TestBed.inject(AuthService).user.set({ username: 'sam', can_run_importers: false });
+    load(META);
+    const element = await render();
+    groupButton(element, 'Manage')!.click();
+    await settle();
+    expect(labels(element).slice(-2)).toEqual(['Accounts', 'Tickers']);
   });
 
   it('shows the Book tree with groups collapsed until opened', async () => {

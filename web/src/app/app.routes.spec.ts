@@ -1,5 +1,6 @@
 import { routes } from './app.routes';
 import { BanksPage } from './pages/banks/banks.page';
+import { authGuard } from './core/auth.guard';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 
 describe('routes', () => {
@@ -18,6 +19,11 @@ describe('routes', () => {
     );
     expect(guards['manage/accounts/:uid/entries']).toEqual([unsavedChangesGuard]);
     expect(guards['manage/tickers']).toEqual([unsavedChangesGuard]);
+  });
+
+  it('needs a signed-in user on every page but login', () => {
+    const open = routes.filter((r) => !r.canActivate?.includes(authGuard)).map((r) => r.path);
+    expect(open).toEqual(['login', '**']);
   });
 
   it('has a Banks page and sends old Transactions links to Accounts', async () => {

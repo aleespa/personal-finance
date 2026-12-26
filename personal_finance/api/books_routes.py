@@ -10,6 +10,7 @@ from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFil
 from python_calamine import CalamineError
 
 from personal_finance.api.models import BookCreate, BookInfo, UpdateInfo
+from personal_finance.api.security import CurrentUser
 from personal_finance.books.backup import backup_file_name, read_backup, write_backup
 from personal_finance.books.repository import (
     BookRepository,
@@ -56,18 +57,18 @@ def _repo(request: Request) -> BookRepository:
 
 
 @router.get("/books")
-def list_books(request: Request) -> list[BookInfo]:
-    return [_book_info(b) for b in _repo(request).list_books()]
+def list_books(request: Request, user: CurrentUser) -> list[BookInfo]:
+    return [_book_info(b) for b in _repo(request).list_books(user.id)]
 
 
 @router.post("/books", status_code=201)
-def create_book(request: Request, body: BookCreate) -> BookInfo:
-    return _book_info(_repo(request).create_book(body.name))
+def create_book(request: Request, user: CurrentUser, body: BookCreate) -> BookInfo:
+    return _book_info(_repo(request).create_book(body.name, user.id))
 
 
 @router.post("/books/from-workbook", status_code=201)
 def create_book_from_workbook(
-    request: Request, file: UploadFile, name: Annotated[Optional[str], Form()] = None
+    request: Request, user: CurrentUser, file: UploadFile, name: Annotated[Optional[str], Form()] = None
 ) -> BookInfo:
     data = file.file.read()
     try:
@@ -87,7 +88,7 @@ def create_book_from_workbook(
     filename = file.filename or "workbook.xlsx"
     book_name = (name or "").strip() or PurePath(filename).stem or "Book"
     repo = _repo(request)
-    book = repo.create_book(book_name)
+    book = repo.create_book(book_name, user.id)
     try:
         update = repo.apply_update(
             book.id, "seed", seed.summary, seed.content, as_of=today, file=(filename, data)
@@ -105,10 +106,10 @@ def create_book_from_workbook(
 
 
 @router.post("/books/restore", status_code=201)
-def restore_book(request: Request, file: UploadFile) -> BookInfo:
+def restore_book(request: Request, user: CurrentUser, file: UploadFile) -> BookInfo:
     # BackupInvalid is turned into a 422 by an exception handler in main.py.
     data = read_backup(file.file.read(), revision_history())
-    return _book_info(_repo(request).restore(data))
+    return _book_info(_repo(request).restore(data, user.id))
 
 
 @router.get("/books/{book_id}/backup")

@@ -16,12 +16,32 @@ import {
   TickersList,
   TryResult,
   UpdateInfo,
+  User,
   VersionMeta,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+
+  me(): Observable<User> {
+    return this.http.get<User>('/api/auth/me');
+  }
+
+  login(username: string, password: string): Observable<User> {
+    return this.http.post<User>('/api/auth/login', { username, password });
+  }
+
+  logout(everywhere: boolean): Observable<void> {
+    return this.http.post<void>(everywhere ? '/api/auth/logout-everywhere' : '/api/auth/logout', null);
+  }
+
+  changePassword(current: string, next: string): Observable<void> {
+    return this.http.post<void>('/api/auth/password', {
+      current_password: current,
+      new_password: next,
+    });
+  }
 
   listBooks(): Observable<BookInfo[]> {
     return this.http.get<BookInfo[]>('/api/books');

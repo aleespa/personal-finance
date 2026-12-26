@@ -4,13 +4,13 @@ from datetime import date
 from uuid import uuid4
 
 import pandas as pd
-from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.bank_stats import bank_rows
 from personal_finance.books.content import AccountRecord, BankRecord
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
+from tests.auth_client import signed_in_client
 from tests.book_fixtures import investment_sheets
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -124,7 +124,7 @@ class BanksEndpointTests(unittest.TestCase):
         reset_database().dispose()
         app = create_app(frontend_dir=None, database_url=test_database_url())
         self.addCleanup(app.state.books.engine.dispose)
-        client = TestClient(app)
+        client = signed_in_client(app)
         with open("data/demo_data.xlsx", "rb") as f:
             book = client.post("/api/books/from-workbook", files={"file": ("demo.xlsx", f.read())}).json()["id"]
         r = client.get(f"/api/books/{book}/versions/1/banks")

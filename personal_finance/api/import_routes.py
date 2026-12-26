@@ -5,13 +5,14 @@ from typing import Annotated, Optional
 from uuid import UUID
 
 import pandas as pd
-from fastapi import APIRouter, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, Form, Request, UploadFile
 from pydantic import BaseModel
 
 from personal_finance.api.books_routes import _repo
 from personal_finance.api.edit_models import TradeOut
 from personal_finance.api.edit_routes import _save
 from personal_finance.api.models import UpdateInfo
+from personal_finance.api.security import require_importers
 from personal_finance.books.content import EntryRecord
 from personal_finance.books.edit_importers import (
     ImporterInput, _find, add_importer, delete_importer, edit_importer,
@@ -23,6 +24,7 @@ from personal_finance.books.repository import BookRows, StaleUpdate
 from personal_finance.imports.run import ScriptFailed, run_script
 
 router = APIRouter()
+_RUNS_SCRIPTS = [Depends(require_importers)]
 TRY_ROWS = 50
 PREVIEW_ROWS = 200
 
@@ -131,12 +133,12 @@ def _input(body: ImporterBody) -> ImporterInput:
     return ImporterInput(body.name, body.source, body.account_uid, body.routes)
 
 
-@router.post("/books/{book_id}/importers", status_code=201)
+@router.post("/books/{book_id}/importers", status_code=201, dependencies=_RUNS_SCRIPTS)
 def create_importer(request: Request, book_id: UUID, body: ImporterBody) -> UpdateInfo:
     return _save(request, book_id, body.base_update, lambda rows: add_importer(rows, _input(body)))
 
 
-@router.patch("/books/{book_id}/importers/{importer_uid}", status_code=201)
+@router.patch("/books/{book_id}/importers/{importer_uid}", status_code=201, dependencies=_RUNS_SCRIPTS)
 def update_importer(request: Request, book_id: UUID, importer_uid: UUID, body: ImporterBody) -> UpdateInfo:
     return _save(
         request, book_id, body.base_update, lambda rows: edit_importer(rows, importer_uid, _input(body)),
@@ -148,7 +150,7 @@ def remove_importer(request: Request, book_id: UUID, importer_uid: UUID, base_up
     return _save(request, book_id, base_update, lambda rows: delete_importer(rows, importer_uid))
 
 
-@router.post("/books/{book_id}/importers/try")
+@router.post("/books/{book_id}/importers/try", dependencies=_RUNS_SCRIPTS)
 def try_importer(
     request: Request, book_id: UUID, source: Annotated[str, Form()], file: UploadFile,
     routes: Annotated[Optional[str], Form()] = None,
@@ -235,7 +237,7 @@ def _plan(
     return plan_import(rows, importer, parsed, file_name, start, end, opening, tickers)
 
 
-@router.post("/books/{book_id}/imports/preview")
+@router.post("/books/{book_id}/imports/preview", dependencies=_RUNS_SCRIPTS)
 def preview_import(
     request: Request, book_id: UUID, file: UploadFile, importer_uid: Annotated[UUID, Form()],
     base_update: Annotated[Optional[int], Form()] = None, start: Annotated[Optional[str], Form()] = None,
@@ -263,7 +265,7 @@ def preview_import(
     )
 
 
-@router.post("/books/{book_id}/imports", status_code=201)
+@router.post("/books/{book_id}/imports", status_code=201, dependencies=_RUNS_SCRIPTS)
 def confirm_import(
     request: Request, book_id: UUID, file: UploadFile, importer_uid: Annotated[UUID, Form()],
     base_update: Annotated[Optional[int], Form()] = None, start: Annotated[Optional[str], Form()] = None,

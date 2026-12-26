@@ -4,8 +4,6 @@ from unittest import mock
 import uuid
 from datetime import date
 
-from fastapi.testclient import TestClient
-
 from personal_finance.api.main import create_app
 from personal_finance.books.content import AccountRecord, BlockRecord, BookContent
 from personal_finance.books.repository import BookRepository, Closures
@@ -13,6 +11,7 @@ from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.version import build_version
 from personal_finance.data import read_workbook
 from personal_finance.figures.colors import OTHER
+from tests.auth_client import signed_in_client
 from tests.book_fixtures import bank_and_investment_sheets, simple_sheets
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -28,7 +27,7 @@ class CoverageApiTests(unittest.TestCase):
     def setUpClass(cls):
         reset_database().dispose()
         cls.app = create_app(frontend_dir=None, database_url=test_database_url())
-        cls.client = TestClient(cls.app)
+        cls.client = signed_in_client(cls.app)
         cls.addClassCleanup(cls.app.state.books.engine.dispose)
         book = cls.client.post("/api/books", json={"name": "Cov"}).json()["id"]
         repo = cls.app.state.books
@@ -154,7 +153,7 @@ class BooksApiTests(unittest.TestCase):
     def setUpClass(cls):
         reset_database().dispose()
         cls.app = create_app(frontend_dir=None, database_url=test_database_url())
-        cls.client = TestClient(cls.app)
+        cls.client = signed_in_client(cls.app)
         cls.addClassCleanup(cls.app.state.books.engine.dispose)
 
     def post_workbook(self, sheets, name=None, filename="book.xlsx"):
@@ -295,7 +294,7 @@ class BooksApiTests(unittest.TestCase):
     def test_failed_seed_leaves_no_book(self):
         before = len(self.client.get("/api/books").json())
         with mock.patch.object(BookRepository, "apply_update", side_effect=RuntimeError("boom")):
-            response = TestClient(self.app, raise_server_exceptions=False).post(
+            response = signed_in_client(self.app, raise_server_exceptions=False).post(
                 "/api/books/from-workbook",
                 files={"file": ("book.xlsx", workbook_bytes(simple_sheets()))},
             )

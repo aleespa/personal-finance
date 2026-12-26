@@ -7,6 +7,7 @@ import { of } from 'rxjs';
 
 import { App } from './app';
 import { routes } from './app.routes';
+import { AuthService } from './core/auth.service';
 import { bookGoneInterceptor } from './core/book-gone.interceptor';
 import { BookService } from './core/book.service';
 import { BookInfo, UpdateInfo, VersionMeta } from './core/models';
@@ -69,6 +70,7 @@ describe('Books flow (real routes)', () => {
     vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
       afterClosed: () => of(true),
     } as never);
+    TestBed.inject(AuthService).user.set({ username: 'robin', can_run_importers: true });
     fixture = TestBed.createComponent(App);
     fixture.detectChanges();
   });

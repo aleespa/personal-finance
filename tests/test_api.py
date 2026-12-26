@@ -6,10 +6,10 @@ from uuid import UUID
 
 import numpy as np
 import pandas as pd
-from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.figures import holdings_analysis
+from tests.auth_client import signed_in_client
 from tests.book_fixtures import simple_sheets
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -25,7 +25,7 @@ def workbook_bytes(sheets: dict[str, pd.DataFrame]) -> bytes:
     return buffer.getvalue()
 
 
-def upload(client: TestClient, content: bytes, name: str = "book.xlsx"):
+def upload(client, content: bytes, name: str = "book.xlsx"):
     return client.post("/api/books/from-workbook", files={"file": (name, content)})
 
 
@@ -44,7 +44,7 @@ class DemoWorkbookTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         reset_database().dispose()
-        cls.client = TestClient(create_app(frontend_dir=None, database_url=test_database_url()))
+        cls.client = signed_in_client(create_app(frontend_dir=None, database_url=test_database_url()))
         response = upload(cls.client, DEMO.read_bytes())
         assert response.status_code == 201, response.text
         cls.addClassCleanup(cls.client.app.state.books.engine.dispose)
@@ -211,7 +211,7 @@ class UploadTests(unittest.TestCase):
         reset_database().dispose()
 
     def setUp(self):
-        self.client = TestClient(create_app(frontend_dir=None, database_url=test_database_url()))
+        self.client = signed_in_client(create_app(frontend_dir=None, database_url=test_database_url()))
         self.addCleanup(self.client.app.state.books.engine.dispose)
 
     def test_validation_error(self):

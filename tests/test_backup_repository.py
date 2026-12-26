@@ -41,6 +41,10 @@ class BackupRepositoryTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.engine.dispose()
 
+    def book_count(self):
+        with self.engine.connect() as conn:
+            return conn.execute(sa.select(sa.func.count()).select_from(tables.books)).scalar_one()
+
     def importer(self, account_uid):
         return ImporterRecord(uuid4(), "Card", "def parse(file):\n    pass\n", account_uid, None)
 
@@ -123,10 +127,10 @@ class BackupRepositoryTests(unittest.TestCase):
     def test_restore_rolls_back(self):
         data = self.repo.export_rows(self.rich_book().id)
         data.tables["entries"][0]["account_uid"] = None
-        before = len(self.repo.list_books())
+        before = self.book_count()
         with self.assertRaises(sa.exc.IntegrityError):
             self.repo.restore(data)
-        self.assertEqual(len(self.repo.list_books()), before)
+        self.assertEqual(self.book_count(), before)
 
     def test_restore_empty_book(self):
         empty = self.repo.create_book("Empty")

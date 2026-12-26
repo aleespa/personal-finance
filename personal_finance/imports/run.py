@@ -1,5 +1,6 @@
 """Run an importer script in a separate process and read its result back."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,9 @@ from pathlib import Path
 import pandas as pd
 
 TIMEOUT_SECONDS = 30
+# What Python needs to start. The rest stays out of scripts' sight, above all DATABASE_URL.
+# This prevents accidents; it is no protection from a malicious script, which can read files.
+_ENVIRONMENT = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "TZ", "LD_LIBRARY_PATH")
 
 
 class ScriptFailed(Exception):
@@ -32,6 +36,7 @@ def run_script(
                 timeout=timeout,
                 capture_output=True,
                 cwd=folder,
+                env={k: os.environ[k] for k in _ENVIRONMENT if k in os.environ},
             )
         except subprocess.TimeoutExpired:
             raise ScriptFailed(f"The importer took longer than {timeout:g} seconds.") from None

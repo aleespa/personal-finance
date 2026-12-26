@@ -121,21 +121,29 @@ class BookRepository:
 
     # Books
 
-    def create_book(self, name: str) -> BookRow:
+    def create_book(self, name: str, owner_id: UUID | None = None) -> BookRow:
         book_id = uuid4()
         with self.engine.begin() as conn:
             conn.execute(
                 sa.insert(tables.books),
-                {"id": book_id, "name": name, "created_at": datetime.now(timezone.utc)},
+                {"id": book_id, "name": name, "created_at": datetime.now(timezone.utc), "owner_id": owner_id},
             )
             return self._book(conn, book_id)
 
-    def list_books(self) -> list[BookRow]:
+    def list_books(self, owner_id: UUID) -> list[BookRow]:
         with self.engine.connect() as conn:
             rows = conn.execute(
-                sa.select(*_BOOK_COLUMNS).order_by(tables.books.c.created_at.desc())
+                sa.select(*_BOOK_COLUMNS).where(tables.books.c.owner_id == owner_id)
+                .order_by(tables.books.c.created_at.desc())
             ).all()
         return [BookRow(*row) for row in rows]
+
+    def is_owner(self, book_id: UUID, user_id: UUID) -> bool:
+        with self.engine.connect() as conn:
+            return conn.execute(
+                sa.select(tables.books.c.id)
+                .where(tables.books.c.id == book_id, tables.books.c.owner_id == user_id)
+            ).first() is not None
 
     def get_book(self, book_id: UUID) -> BookRow:
         with self.engine.connect() as conn:
@@ -329,12 +337,12 @@ class BookRepository:
                 tables=data, files=files,
             )
 
-    def restore(self, data: BackupData) -> BookRow:
+    def restore(self, data: BackupData, owner_id: UUID | None = None) -> BookRow:
         """Insert a backup as a new Book, with new row ids, in one transaction."""
         book_id = uuid4()
         with self.engine.begin() as conn:
             conn.execute(sa.insert(tables.books).values(
-                id=book_id, name=data.book["name"], created_at=data.book["created_at"],
+                id=book_id, name=data.book["name"], created_at=data.book["created_at"], owner_id=owner_id,
             ))
 
             def insert(table, rows) -> list[int]:

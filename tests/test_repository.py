@@ -6,6 +6,7 @@ from uuid import uuid4
 import sqlalchemy as sa
 
 from personal_finance.books.content import BlockRecord, BookContent, EntryRecord, ImporterRecord, TradeDetails
+from personal_finance.auth.repository import UserRepository
 from personal_finance.books.repository import (
     BookNotFound,
     BookRepository,
@@ -18,6 +19,7 @@ from personal_finance.books.repository import (
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.db import tables
 from tests.book_fixtures import investment_sheets, simple_sheets
+from tests.auth_client import user_named
 from tests.db_support import reset_database
 
 EMPTY = BookContent(accounts=[], entries=[], tickers={})
@@ -264,9 +266,19 @@ class TestBookRepository(unittest.TestCase):
         row = self.repo.get_book(book.id)
         self.assertEqual((row.latest_update, row.updates), (2, 2))
         self.assertEqual([u.seq for u in self.repo.list_updates(book.id)], [3, 2, 1])
-        newer = self.repo.create_book("Newer")
-        ids = [b.id for b in self.repo.list_books()]
-        self.assertLess(ids.index(newer.id), ids.index(book.id))
+        
+    def test_books_are_listed_per_owner_newest_first(self):
+        users = UserRepository(self.engine)
+        user_named(users, "zero")  # the first user takes the unowned Books
+        one, two = user_named(users, "one").id, user_named(users, "two").id
+        old, new = self.repo.create_book("Old", one), self.repo.create_book("New", one)
+        other = self.repo.create_book("Other", two)
+        unowned = self.repo.create_book("Unowned")
+        self.assertEqual([b.id for b in self.repo.list_books(one)], [new.id, old.id])
+        self.assertEqual([b.id for b in self.repo.list_books(two)], [other.id])
+        self.assertTrue(self.repo.is_owner(old.id, one))
+        for book in (other, unowned):
+            self.assertFalse(self.repo.is_owner(book.id, one))
 
     def test_rename(self):
         book = self.repo.create_book("Old")

@@ -1,5 +1,6 @@
 import { Route, Routes } from '@angular/router';
 
+import { authGuard } from './core/auth.guard';
 import {
   dropVersionGuard,
   guardAsResolver,
@@ -25,20 +26,27 @@ const manage: Route = {
 
 export const routes: Routes = [
   {
+    path: 'login',
+    canActivate: [leaveBookGuard],
+    title: 'Sign in - Personal Finance',
+    loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage),
+  },
+  {
     path: 'books',
     pathMatch: 'full',
-    canActivate: [leaveBookGuard],
+    canActivate: [authGuard, leaveBookGuard],
     title: 'Books - Personal Finance',
     loadComponent: () => import('./pages/books/books.page').then((m) => m.BooksPage),
   },
   {
     path: 'books/new',
-    canActivate: [leaveBookGuard],
+    canActivate: [authGuard, leaveBookGuard],
     title: 'New Book - Personal Finance',
     loadComponent: () => import('./pages/new-book/new-book.page').then((m) => m.NewBookPage),
   },
   {
     path: 'books/:bookId',
+    canActivate: [authGuard],
     runGuardsAndResolvers: 'paramsOrQueryParamsChange',
     resolve: { book: bookResolver },
     children: [
