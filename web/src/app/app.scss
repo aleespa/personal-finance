@@ -38,6 +38,13 @@
   font-size: 14px;
 }
 
+.account-name {
+  margin: 0;
+  padding: 8px 16px;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .banner {
   display: flex;
   align-items: center;

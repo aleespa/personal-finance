@@ -9,6 +9,11 @@ export interface AccountInfo {
   status: 'Active' | 'Closed';
 }
 
+export interface User {
+  username: string;
+  can_run_importers: boolean;
+}
+
 export interface BookInfo {
   id: string;
   name: string;

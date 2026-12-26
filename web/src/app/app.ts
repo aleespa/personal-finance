@@ -10,9 +10,11 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -27,8 +29,10 @@ import {
 } from '@angular/router';
 import { filter, map } from 'rxjs';
 
+import { AuthService } from './core/auth.service';
 import { BookService } from './core/book.service';
 import { ThemeService } from './core/theme.service';
+import { ChangePasswordDialog } from './shared/change-password.dialog';
 import { errorMessage } from './shared/errors';
 
 @Component({
@@ -39,6 +43,7 @@ import { errorMessage } from './shared/errors';
     MatDividerModule,
     MatIconModule,
     MatListModule,
+    MatMenuModule,
     MatSelectModule,
     MatSidenavModule,
     MatToolbarModule,
@@ -52,7 +57,9 @@ import { errorMessage } from './shared/errors';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
+  protected readonly auth = inject(AuthService);
   protected readonly books = inject(BookService);
+  private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   protected readonly theme = inject(ThemeService);
@@ -113,6 +120,19 @@ export class App {
           this.snackBar.open(errorMessage(error) ?? 'Could not load the latest version.', 'Close'),
       });
     }
+  }
+
+  protected changePassword(username: string): void {
+    this.dialog
+      .open<ChangePasswordDialog, string, true>(ChangePasswordDialog, { data: username })
+      .afterClosed()
+      .subscribe((changed) => {
+        if (changed) {
+          this.snackBar.open('Password changed. Your other sessions were signed out.', 'OK', {
+            duration: 6000,
+          });
+        }
+      });
   }
 
   /** Choosing a page closes the overlay menu. */
