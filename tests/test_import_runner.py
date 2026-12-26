@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -144,6 +145,14 @@ class TestRunner(unittest.TestCase):
                 run_script("def parse(file):\n    raise ValueError('x')\n", "a.csv", b"")
         self.assertEqual(len(seen), 1)
         self.assertFalse(Path(seen[0]).exists())
+
+    def test_script_does_not_inherit_the_environment(self):
+        source = (
+            "import os\nimport pandas as pd\nfrom pf_import import dates\ndef parse(file):\n"
+            "    return pd.DataFrame({'Date': [pd.Timestamp('2026-01-01')], 'Seen': [os.environ.get('DATABASE_URL', 'no')]})\n"
+        )
+        with mock.patch.dict(os.environ, {"DATABASE_URL": "secret"}):
+            self.assertEqual(run_script(source, "a.csv", b"")["Seen"][0], "no")
 
 
 if __name__ == "__main__":

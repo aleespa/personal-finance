@@ -240,7 +240,7 @@ class BackupFormatTests(unittest.TestCase):
     def test_backed_up_columns_are_pinned_to_head(self):
         # A new migration fails this test: check whether it changes a backed-up table, add an
         # UPGRADES step in backup.py if it does, then update the revision and columns here.
-        self.assertEqual(revision_history(), ["0001", "0002"])
+        self.assertEqual(revision_history(), ["0001", "0002", "0003"])
         self.assertEqual({t: sorted(columns(t)) for t in TABLES}, {
             "updates": ["as_of", "created_at", "file_name", "id", "importer_row", "kind", "seq", "summary",
                         "undone_at"],
@@ -258,7 +258,7 @@ class BackupFormatTests(unittest.TestCase):
         })
 
     def test_head_revision(self):
-        self.assertEqual(head_revision(), "0002")
+        self.assertEqual(head_revision(), "0003")
 
     def test_restores_0001_backup_without_holdings_bank(self):
         data = sample()

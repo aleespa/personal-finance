@@ -4,7 +4,6 @@ from datetime import date
 from uuid import uuid4
 
 import pandas as pd
-from fastapi.testclient import TestClient
 
 from personal_finance.api.main import create_app
 from personal_finance.books.banks import finalize_banks
@@ -15,6 +14,7 @@ from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.schemas import WorkbookValidationError
 from personal_finance.figures.colors import CATEGORICAL
+from tests.auth_client import signed_in_client
 from tests.book_fixtures import simple_sheets
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
@@ -147,7 +147,7 @@ class AccountBankApiTests(unittest.TestCase):
     def setUpClass(cls):
         reset_database().dispose()
         cls.app = create_app(frontend_dir=None, database_url=test_database_url())
-        cls.client = TestClient(cls.app)
+        cls.client = signed_in_client(cls.app)
         cls.addClassCleanup(cls.app.state.books.engine.dispose)
 
     def book(self):

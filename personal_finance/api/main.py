@@ -9,15 +9,21 @@ from typing import Optional
 
 import sqlalchemy as sa
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from personal_finance.api.auth_routes import login_router, router as auth_router
 from personal_finance.api.books_routes import router as books_router
 from personal_finance.api.edit_routes import router as edit_router
 from personal_finance.api.import_routes import router as import_router
 from personal_finance.api.investment_routes import router as investment_router
 from personal_finance.api.routes import router
+from personal_finance.api.security import LOCAL_HOSTS, SameOriginWrites, require_access
 from personal_finance.api.versions import VersionCache
+from personal_finance.auth.cli import add_users_command, run_users_command
+from personal_finance.auth.repository import UserRepository
+from personal_finance.auth.throttle import LoginThrottle, TooManyAttempts
 from personal_finance.books.backup import BackupInvalid
 from personal_finance.books.editing import EditInvalid, NeedsConfirmation
 from personal_finance.books.repository import (
@@ -37,6 +43,16 @@ def create_app(
     # make_engine doesn't connect until the first query.
     app.state.books = BookRepository(make_engine(database_url or _default_database_url()))
     app.state.versions = VersionCache(app.state.books)
+    app.state.users = UserRepository(app.state.books.engine)
+    app.state.throttle = LoginThrottle()
+    app.add_middleware(SameOriginWrites)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS, www_redirect=False)
+
+    @app.exception_handler(TooManyAttempts)
+    def too_many_attempts(request, exc):
+        return JSONResponse(
+            {"detail": str(exc)}, status_code=429, headers={"Retry-After": str(exc.retry_after)}
+        )
 
     @app.exception_handler(BookNotFound)
     def book_not_found(request, exc):
@@ -66,11 +82,12 @@ def create_app(
     def needs_confirmation(request, exc):
         return JSONResponse({"detail": exc.message}, status_code=409)
 
-    app.include_router(books_router, prefix="/api")
-    app.include_router(edit_router, prefix="/api")
-    app.include_router(import_router, prefix="/api")
-    app.include_router(investment_router, prefix="/api")
-    app.include_router(router, prefix="/api")
+    # Every route but login goes in here, so a new one is protected by default.
+    protected = APIRouter(dependencies=[Depends(require_access)])
+    for part in (auth_router, books_router, edit_router, import_router, investment_router, router):
+        protected.include_router(part)
+    app.include_router(login_router, prefix="/api")
+    app.include_router(protected, prefix="/api")
     _mount_frontend(app, frontend_dir)
     return app
 
@@ -108,6 +125,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run the personal finance web UI.")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    add_users_command(parser.add_subparsers(dest="command", metavar="users"))
     args = parser.parse_args()
 
     host = "127.0.0.1"
@@ -121,11 +139,16 @@ def main() -> None:
             file=sys.stderr,
         )
         sys.exit(1)
+    if args.command == "users":
+        sys.exit(run_users_command(args, url))
+    app = create_app()
+    if not app.state.users.any_users():
+        print("There are no accounts yet. Create yours with: uv run personal-finance users add <name>")
     if not args.no_browser:
         threading.Thread(
             target=_open_when_ready, args=(host, args.port), daemon=True
         ).start()
-    uvicorn.run(create_app(), host=host, port=args.port)
+    uvicorn.run(app, host=host, port=args.port)
 
 
 def _open_when_ready(host: str, port: int, timeout: float = 15.0) -> None:

@@ -1,9 +1,8 @@
 import unittest
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
-
 from personal_finance.api.main import create_app
+from tests.auth_client import signed_in_client
 from tests.db_support import reset_database, test_database_url
 from tests.offline_prices import setUpModule, tearDownModule  # noqa: F401
 
@@ -17,7 +16,7 @@ class EditBankApiTests(unittest.TestCase):
     def setUpClass(cls):
         reset_database().dispose()
         cls.app = create_app(frontend_dir=None, database_url=test_database_url())
-        cls.client = TestClient(cls.app)
+        cls.client = signed_in_client(cls.app)
         cls.addClassCleanup(cls.app.state.books.engine.dispose)
 
     def book(self):
