@@ -1,0 +1,11 @@
+# Only what the Dockerfile copies: no .env, data, backups or local builds in the image.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!personal_finance
+!web
+**/__pycache__
+web/node_modules
+web/dist
+web/.angular

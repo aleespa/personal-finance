@@ -10,13 +10,18 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-from personal_finance.paths import PROJECT_ROOT
+from personal_finance.paths import data_dir
 
 logger = logging.getLogger(__name__)
 
 # yf.download keeps its results in module-level state, so two downloads at once (several
 # requests of a page in the thread pool) mix up their columns. Every yf.download holds this.
 YF_DOWNLOAD_LOCK = threading.Lock()
+
+# Reading, extending and rewriting price_cache.csv is one step: versions built at the same
+# time would otherwise lose each other's prices or read a half-written file.
+_CACHE_LOCK = threading.Lock()
+_EODHD_TIMEOUT = 30
 
 def _calculate_invested(group: pd.DataFrame) -> pd.Series:
     group = group.sort_values("date")
@@ -83,7 +88,7 @@ def _fetch_from_eodhd(isin: str, start_date: datetime, end_date: datetime) -> pd
         
     try:
         search_url = f"https://eodhd.com/api/search/{isin}?api_token={api_key}&fmt=json"
-        search_resp = requests.get(search_url)
+        search_resp = requests.get(search_url, timeout=_EODHD_TIMEOUT)
         search_resp.raise_for_status()
         search_data = search_resp.json()
         if not search_data:
@@ -93,7 +98,7 @@ def _fetch_from_eodhd(isin: str, start_date: datetime, end_date: datetime) -> pd
         currency = search_data[0].get("Currency", "GBP")
         
         eod_url = f"https://eodhd.com/api/eod/{eod_ticker}?from={start_date.strftime('%Y-%m-%d')}&to={end_date.strftime('%Y-%m-%d')}&api_token={api_key}&fmt=json"
-        eod_resp = requests.get(eod_url)
+        eod_resp = requests.get(eod_url, timeout=_EODHD_TIMEOUT)
         eod_resp.raise_for_status()
         eod_data = eod_resp.json()
         
@@ -121,7 +126,9 @@ def _fetch_from_eodhd(isin: str, start_date: datetime, end_date: datetime) -> pd
                 
         return series
     except Exception as e:
-        logger.warning(f"EODHD fetch failed for ISIN {isin}: {e}")
+        # Not the message: it holds the URL, and that holds the API key.
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        logger.warning(f"EODHD fetch failed for ISIN {isin}: {type(e).__name__}{f' {status}' if status else ''}")
         return pd.Series(dtype=float)
 
 
@@ -172,10 +179,15 @@ class PriceHistory:
 def price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
     """Prices for the ISINs in ``table`` (trades: date, isin, yf_name, shares, price), from
     ``price_cache.csv``, then yfinance, then EODHD, for the days they are held."""
+    with _CACHE_LOCK:
+        return _price_history(table, end_date)
+
+
+def _price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
     table = table.assign(date=pd.to_datetime(table["date"]).dt.normalize(), isin=table["isin"].astype(str))
     date_range = pd.date_range(table["date"].min(), end_date, freq="D")
 
-    cache_path = PROJECT_ROOT / "price_cache.csv"
+    cache_path = data_dir() / "price_cache.csv"
     if os.path.exists(cache_path):
         cache_df = pd.read_csv(cache_path, parse_dates=["date"])
     else:
@@ -208,6 +220,7 @@ def price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
             primary_yf_name = yf_names[0] if len(yf_names) > 0 else None
             
             all_fetched = pd.Series(dtype=float)
+            failed_dates = pd.DatetimeIndex([])
             
             for block_start, block_end in _get_contiguous_ranges(missing_dates, max_gap_days=7):
                 fetched_prices = pd.Series(dtype=float)
@@ -219,6 +232,9 @@ def price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
                     
                 if fetched_prices.empty:
                     logger.warning(f"Could not fetch prices from YF or EODHD for ISIN {isin} between {block_start.date()} and {block_end.date()}.")
+                    failed_dates = failed_dates.union(
+                        missing_dates[(missing_dates >= block_start) & (missing_dates <= block_end)]
+                    )
                 else:
                     all_fetched = pd.concat([all_fetched, fetched_prices])
 
@@ -232,7 +248,9 @@ def price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
                 new_data["isin"] = isin
                 new_data_list.append(new_data)
 
-            unfetched_dates = missing_dates.difference(all_fetched.index) if not all_fetched.empty else missing_dates
+            # A day the source answered without a price (a weekend) is never asked for again. When
+            # nothing came back, the source may just be down or blocking us, so ask next time.
+            unfetched_dates = missing_dates.difference(all_fetched.index).difference(failed_dates)
             if not unfetched_dates.empty:
                 unfetched_data = pd.DataFrame({
                     "date": unfetched_dates,
@@ -263,7 +281,10 @@ def price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
         new_data_df = pd.concat(new_data_list, ignore_index=True)
         updated_cache = pd.concat([cache_df, new_data_df], ignore_index=True)
         updated_cache.drop_duplicates(subset=["date", "isin"], keep="last", inplace=True)
-        updated_cache.sort_values(["isin", "date"]).to_csv(cache_path, index=False)
+        # Replaced in one go, so stopping the server can't leave half a file.
+        partial = cache_path.with_suffix(".tmp")
+        updated_cache.sort_values(["isin", "date"]).to_csv(partial, index=False)
+        os.replace(partial, cache_path)
 
     return PriceHistory(price_data, market_through)
 
@@ -330,7 +351,7 @@ def get_historical_holdings(
         .reset_index()
     )
     if os.environ.get("PF_DEBUG"):
-        output.to_csv(PROJECT_ROOT / "holdings.csv")
+        output.to_csv(data_dir() / "holdings.csv")
 
     return output
 

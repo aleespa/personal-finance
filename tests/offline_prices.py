@@ -26,7 +26,7 @@ def start() -> None:
     logger.setLevel(logging.ERROR)  # the cost-basis fallback warning is expected here
     _stack.callback(logger.setLevel, previous)
     tmp = _stack.enter_context(tempfile.TemporaryDirectory())
-    _stack.enter_context(mock.patch("personal_finance.holdings.PROJECT_ROOT", Path(tmp)))
+    _stack.enter_context(mock.patch("personal_finance.holdings.data_dir", return_value=Path(tmp)))
     for name in ("_fetch_from_yf", "_fetch_from_eodhd"):
         _stack.enter_context(
             mock.patch(f"personal_finance.holdings.{name}", return_value=pd.Series(dtype=float))
