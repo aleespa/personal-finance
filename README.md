@@ -84,6 +84,8 @@ If neither source has a price, the transaction price is used.
 
 The dashboard expects an `.xlsx` workbook. Column headers are case- and spacing-insensitive (`Account id` and `account_id` both work). See `data/demo_data.xlsx` for a complete example.
 
+The demo data is made up. To make that plain, each account's latest balance is the first digits of a mathematical constant: π (£31,415.92), e (£2,718.28), √2 (-£141.42), √3 (£1,732.05), √5 (£2,236.06), the golden ratio (£161.80), ln 2 (£693.14) and 2π (62,831.85 pesos). The emptied savings account peaked at √6 (£2,449.48).
+
 The workbook is checked when you create a Book from it. If a sheet has problems, the dashboard lists all of them at once, with the column, the offending value and the Excel row number. Fully empty rows are ignored.
 
 ### 1. `Accounts` sheet

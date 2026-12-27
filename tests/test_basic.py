@@ -1,3 +1,4 @@
+import math
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -65,6 +66,30 @@ class TestPersonalFinanceData(unittest.TestCase):
         self.assertTrue(isinstance(merged.index, pd.DatetimeIndex))
         self.assertGreater(len(merged), 10) # Should have multiple days of data
 
+
+    def test_latest_balances_are_mathematical_constants(self):
+        """The demo figures are recognisably made up: digits of constants, cut to pence."""
+        accounts = create_accounts(workbook_to_sheets(self.data_path))
+        accounts.calculate_balances()
+        latest = accounts.native_balances.iloc[-1]
+        golden_ratio = (1 + math.sqrt(5)) / 2
+        expected = {
+            "Northbank Current": math.pi * 10_000,
+            "Westgate Current": math.e * 1_000,
+            "Pocket Current": math.sqrt(5) * 1_000,
+            "Pocket Savings": golden_ratio * 100,
+            "Harbor Saver": 0.0,  # emptied; peaked at the square root of 6
+            "Card": -math.sqrt(2) * 100,
+            "Demo Investments": math.sqrt(3) * 1_000,
+            "Example Broker ISA": math.log(2) * 1_000,
+            "Peso Savings": 2 * math.pi * 10_000,
+        }
+        self.assertEqual(set(accounts.get_ids()), set(expected))
+        for name, value in expected.items():
+            with self.subTest(account=name):
+                self.assertAlmostEqual(latest[name], math.trunc(value * 100) / 100, places=4)
+        self.assertAlmostEqual(
+            accounts.native_balances["Harbor Saver"].max(), math.trunc(math.sqrt(6) * 100_000) / 100)
 
 
 class OfflinePricesTests(unittest.TestCase):

@@ -59,8 +59,8 @@ class DemoWorkbookTests(unittest.TestCase):
     def test_foreign_account(self):
         rows = {r["id"]: r for r in self.client.get(f"{self.base}/accounts").json()["accounts"]}
         pesos = rows["Peso Savings"]
-        self.assertEqual((pesos["balance"], pesos["balance_currency"]), (74054.37, "MXN"))
-        self.assertAlmostEqual(pesos["balance_gbp"], 74054.37 * offline_prices.RATE)
+        self.assertEqual((pesos["balance"], pesos["balance_currency"]), (62831.85, "MXN"))
+        self.assertAlmostEqual(pesos["balance_gbp"], 62831.85 * offline_prices.RATE)
         total = self.client.get(f"{self.base}/summary").json()["total_balance"]
         self.assertAlmostEqual(total, sum(r["balance_gbp"] for r in rows.values()))
         self.assertEqual(len(self.meta["exchange_rates"]["rates"]), 1)
