@@ -24,6 +24,7 @@ import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
+import { ExchangeRatesComponent } from '../../shared/exchange-rates.component';
 import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
 
 @Component({
@@ -31,6 +32,7 @@ import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
   imports: [
     ChartCardComponent,
     DateTextCheck,
+    ExchangeRatesComponent,
     MatCardModule,
     MatCheckboxModule,
     MatDatepickerModule,

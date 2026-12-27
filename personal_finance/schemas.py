@@ -8,7 +8,7 @@ import pandas as pd
 import pandera.pandas as pa
 
 ACCOUNT_TYPES = ["Current", "Savings", "Credit Card", "Loan", "Investment"]
-CURRENCIES = ["GBP", "MXN"]
+CURRENCIES = ["GBP", "MXN", "USD", "EUR"]  # each needs a symbol in fx.SYMBOLS
 STATUSES = ["Active", "Closed"]
 INVESTMENT_TYPES = ["Buy", "Sell", "Deposit", "Withdrawal", "Dividend", "Interest", "Fee"]
 

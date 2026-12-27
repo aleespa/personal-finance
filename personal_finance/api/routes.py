@@ -19,6 +19,7 @@ from personal_finance.api.models import (
     CoverageGap,
     CoverageTable,
     EntriesTable,
+    ExchangeRates,
     Summary,
     VersionMeta,
 )
@@ -32,6 +33,7 @@ from personal_finance.figures.monthly_bars import plot_monthly_cumulative, plot_
 from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by_bank
 from personal_finance.books.repository import BookNotFound, VersionNotFound
 from personal_finance.books.version import LoadedVersion
+from personal_finance.fx import describe
 from personal_finance.summary import compute_summary
 
 # Endpoints are plain `def` so the blocking pandas and price-fetching work runs
@@ -78,6 +80,7 @@ def version_meta(workbook: Version) -> VersionMeta:
         years=sorted(workbook.year_data, reverse=True),
         months=[m.date() for m in sorted(months, reverse=True)],
         has_holdings=workbook.investments is not None,
+        exchange_rates=ExchangeRates(**describe(workbook.accounts)),
     )
 
 

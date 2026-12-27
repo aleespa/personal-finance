@@ -1,4 +1,5 @@
 import io
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -9,6 +10,7 @@ import pandas as pd
 
 from personal_finance.api.main import create_app
 from personal_finance.figures import holdings_analysis
+from tests import offline_prices
 from tests.auth_client import signed_in_client
 from tests.book_fixtures import simple_sheets
 from tests.db_support import reset_database, test_database_url
@@ -53,6 +55,37 @@ class DemoWorkbookTests(unittest.TestCase):
 
     def setUp(self):
         holdings_analysis._PRICE_CACHE.clear()
+
+    def test_foreign_account(self):
+        rows = {r["id"]: r for r in self.client.get(f"{self.base}/accounts").json()["accounts"]}
+        pesos = rows["Peso Savings"]
+        self.assertEqual((pesos["balance"], pesos["balance_currency"]), (74054.37, "MXN"))
+        self.assertAlmostEqual(pesos["balance_gbp"], 74054.37 * offline_prices.RATE)
+        total = self.client.get(f"{self.base}/summary").json()["total_balance"]
+        self.assertAlmostEqual(total, sum(r["balance_gbp"] for r in rows.values()))
+        self.assertEqual(len(self.meta["exchange_rates"]["rates"]), 1)
+        self.assertEqual(self.meta["exchange_rates"]["warnings"], [])
+        entries = self.client.get(f"{self.base}/entries", params={"account": "Peso Savings"}).json()
+        self.assertEqual(entries["currency"], "MXN")
+
+    def test_foreign_account_without_a_rate(self):
+        self.client.app.state.versions.forget(UUID(self.meta["book_id"]))
+        self.addCleanup(self.client.app.state.versions.forget, UUID(self.meta["book_id"]))
+        with tempfile.TemporaryDirectory() as folder, \
+             mock.patch("personal_finance.fx.data_dir", return_value=Path(folder)), \
+             mock.patch("personal_finance.fx._fetch", return_value=pd.Series(dtype=float)):
+            meta = self.client.get(f"{self.base}/meta").json()
+        self.assertIn("Not in the totals: Peso Savings", meta["exchange_rates"]["warnings"][0])
+        rows = {r["id"]: r for r in self.client.get(f"{self.base}/accounts").json()["accounts"]}
+        self.assertIsNone(rows["Peso Savings"]["balance_gbp"])
+        balances = self.client.get(f"{self.base}/balances", params={"accounts": ["Peso Savings"]}).json()
+        self.assertIsNone(balances["rows"][0]["Peso Savings"])
+        banks = {r["name"]: r for r in self.client.get(f"{self.base}/banks").json()["rows"]}
+        self.assertIsNone(banks["Banco Ejemplo"]["account_list"][0]["balance"])
+        for path in ("summary", "charts/account-line", "charts/account-line?account=Peso Savings",
+                     "charts/balance-treemap", "charts/balances-by-bank", "charts/balances-by-bank?view=account",
+                     "charts/monthly-cumulative"):
+            self.assertEqual(self.client.get(f"{self.base}/{path}").status_code, 200, path)
 
     def test_upload_metadata(self):
         self.assertTrue(self.meta["has_holdings"])

@@ -18,6 +18,7 @@ const META: VersionMeta = {
   years: [2025],
   months: ['2025-03-31'],
   has_holdings: true,
+  exchange_rates: { rates: [], warnings: [] },
 };
 const BASE = '/api/books/abc/versions/2';
 

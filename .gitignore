@@ -6,5 +6,6 @@ __pycache__/
 .env
 .personal-terms
 price_cache.csv
+fx_rates.csv
 holdings.csv
 /backups/

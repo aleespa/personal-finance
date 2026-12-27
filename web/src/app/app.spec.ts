@@ -28,6 +28,7 @@ const META: VersionMeta = {
   years: [2025],
   months: ['2025-03-31'],
   has_holdings: false,
+  exchange_rates: { rates: [], warnings: [] },
 };
 
 describe('App', () => {

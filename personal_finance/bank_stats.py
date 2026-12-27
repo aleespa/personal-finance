@@ -14,7 +14,7 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
     Values are as of the version's last day; ``delta_1y`` is the change since the day nearest a
     year earlier (as in the headline figure), and None when no account of the bank had a balance
     by then. ``account_list`` holds the bank's accounts in Manage-accounts order (``balance``
-    None for an account without entries) and ``share`` the bank's part of the sum of the
+    in pounds; None for an account without entries, or without an exchange rate) and ``share`` the bank's part of the sum of the
     positive bank balances (None unless its own balance is positive).
     """
     accounts = version.accounts
@@ -39,8 +39,8 @@ def bank_rows(version: LoadedVersion) -> list[dict]:
             {
                 "id": a.account_id,
                 "balance": (
-                    float(0 if pd.isna(b := latest_balances[a.account_id]) else b)
-                    if a.account_id in accounts else None
+                    float(latest_balances[a.account_id])
+                    if a.account_id in accounts and pd.notna(latest_balances[a.account_id]) else None
                 ),
                 "closed": a.status == "Closed",
             }

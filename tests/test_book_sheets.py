@@ -49,7 +49,7 @@ def two_brokers_sheets():
 class TestBookSheets(unittest.TestCase):
     def test_workbook_to_sheets(self):
         sheets = workbook_to_sheets(DEMO)
-        self.assertEqual(8, len(sheets["Accounts"]["Account id"]))
+        self.assertEqual(9, len(sheets["Accounts"]["Account id"]))
         holdings = sheets["Holdings"]
         self.assertEqual(3, len(holdings))
         self.assertEqual({"DEMO1.L", "DEMO2.L"}, set(holdings["YF name"]))
@@ -61,7 +61,7 @@ class TestBookSheets(unittest.TestCase):
         version = build_version(
             content_from_workbook(read_workbook(DEMO)).content, date.today(), uuid4(), 1
         )
-        merged = version.accounts.merged_balances
+        balances = version.accounts.native_balances
         self.assertEqual(ids, list(version.accounts))
         for account_id in ids:
             with self.subTest(account=account_id):
@@ -72,7 +72,7 @@ class TestBookSheets(unittest.TestCase):
                 invested = 0.0 if frame is None else float(
                     frame.set_index("date")["balance"].loc[:last["date"]].iloc[-1]
                 )
-                self.assertAlmostEqual(merged.loc[last["date"], account_id], last["balance"] + invested, places=6)
+                self.assertAlmostEqual(balances.loc[last["date"], account_id], last["balance"] + invested, places=6)
 
         # Average-cost basis of each account's trades left on the books, worked out by hand.
         def cost_basis(trades):
@@ -87,14 +87,14 @@ class TestBookSheets(unittest.TestCase):
 
         both = cost_basis(pd.concat([workbook["Demo Investments"], workbook["Example Broker ISA"]]))
         self.assertAlmostEqual(both, 981.107368 * 3.9751 + 300.0, places=6)
-        self.assertNotIn("Holdings", merged.columns)
+        self.assertNotIn("Holdings", balances.columns)
         for name in ("Demo Investments", "Example Broker ISA"):
             with self.subTest(investment=name):
                 sheet = workbook[name].dropna(how="all")
                 sheet = sheet.assign(date=pd.to_datetime(sheet["date"], dayfirst=True))
                 cash = sheet.sort_values(["date", "transaction_number"]).iloc[-1]["balance"]
                 # The account's balance is its cash plus the cost basis of its own shares.
-                self.assertAlmostEqual(merged[name].iloc[-1], cash + cost_basis(sheet), places=6)
+                self.assertAlmostEqual(balances[name].iloc[-1], cash + cost_basis(sheet), places=6)
 
     def test_combined_investments_sum_the_accounts(self):
         version = build_version(

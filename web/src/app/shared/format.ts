@@ -1,37 +1,45 @@
-const gbp = new Intl.NumberFormat('en-GB', {
-  style: 'currency',
-  currency: 'GBP',
-  maximumFractionDigits: 0,
-});
+/** Formats amounts in one currency: whole units or with decimals, optionally with a + sign. */
+export interface MoneyFormat {
+  whole(value: number): string;
+  signedWhole(value: number): string;
+  exact(value: number): string;
+  signedExact(value: number): string;
+}
 
-const signedGbp = new Intl.NumberFormat('en-GB', {
-  style: 'currency',
-  currency: 'GBP',
-  maximumFractionDigits: 0,
-  signDisplay: 'exceptZero',
-});
+const formats = new Map<string, MoneyFormat>();
 
-const gbpPence = new Intl.NumberFormat('en-GB', {
-  style: 'currency',
-  currency: 'GBP',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+/** The formats for a currency code, e.g. "MX$1,200" for MXN; made once per currency. */
+export function moneyFormat(currency: string): MoneyFormat {
+  let format = formats.get(currency);
+  if (!format) {
+    const make = (digits: number, signed: boolean) => {
+      const number = new Intl.NumberFormat('en-GB', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+        signDisplay: signed ? 'exceptZero' : 'auto',
+      });
+      return (value: number) => number.format(value);
+    };
+    format = {
+      whole: make(0, false),
+      signedWhole: make(0, true),
+      exact: make(2, false),
+      signedExact: make(2, true),
+    };
+    formats.set(currency, format);
+  }
+  return format;
+}
 
-const signedGbpPence = new Intl.NumberFormat('en-GB', {
-  style: 'currency',
-  currency: 'GBP',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-  signDisplay: 'exceptZero',
-});
-
+const gbp = moneyFormat('GBP');
 const integer = new Intl.NumberFormat('en-GB');
 
-export const formatGbp = (value: number): string => gbp.format(value);
-export const formatSignedGbp = (value: number): string => signedGbp.format(value);
-export const formatGbpPence = (value: number): string => gbpPence.format(value);
-export const formatSignedGbpPence = (value: number): string => signedGbpPence.format(value);
+export const formatGbp = gbp.whole;
+export const formatSignedGbp = gbp.signedWhole;
+export const formatGbpPence = gbp.exact;
+export const formatSignedGbpPence = gbp.signedExact;
 export const formatInteger = (value: number): string => integer.format(value);
 
 const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });

@@ -47,6 +47,12 @@ class UpdateInfo(BaseModel):
     can_undo: bool
 
 
+class ExchangeRates(BaseModel):
+    """How the version's foreign-currency accounts were converted to pounds."""
+    rates: list[str]  # e.g. "MX$1 = £0.0421 on 24 Dec 2026"
+    warnings: list[str]
+
+
 class VersionMeta(BaseModel):
     book_id: UUID
     update: int
@@ -57,6 +63,7 @@ class VersionMeta(BaseModel):
     years: list[int]
     months: list[date]
     has_holdings: bool
+    exchange_rates: ExchangeRates
 
 
 class Summary(BaseModel):
@@ -90,7 +97,9 @@ class AccountStats(BaseModel):
     currency: str
     status: str
     account_number: Optional[str]  # last four digits only
-    balance: float
+    balance: float  # in balance_currency, as every amount of the account
+    balance_currency: str
+    balance_gbp: Optional[float]  # None: no exchange rate for the currency
     share_of_assets: Optional[float]  # of all positive balances; None for debts
     change_1m: float
     change_12m: float
@@ -124,6 +133,7 @@ class EntryColumn(BaseModel):
 
 
 class EntriesTable(BaseModel):
+    currency: str
     columns: list[EntryColumn]
     rows: list[dict[str, float | str | None]]
 
@@ -161,7 +171,7 @@ class CoverageTable(BaseModel):
 
 class BankAccount(BaseModel):
     id: str
-    balance: Optional[float]  # None: the account has no entries yet
+    balance: Optional[float]  # in pounds; None: no entries yet, or no exchange rate
     closed: bool
 
 

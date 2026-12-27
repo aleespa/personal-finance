@@ -3,7 +3,8 @@
 Import ``setUpModule`` and ``tearDownModule`` into a test module (unittest
 runs them around the module) and every price lookup in it returns nothing, so
 holdings fall back to their cost basis. The price cache is redirected to a
-temporary directory, leaving the repository's ``price_cache.csv`` alone.
+temporary directory, leaving the repository's ``price_cache.csv`` alone. Exchange
+rates are a constant ``RATE``, cached in the same temporary directory.
 """
 import logging
 import tempfile
@@ -17,6 +18,13 @@ _stack: ExitStack | None = None
 _LOGGER = "personal_finance.holdings"
 
 
+RATE = 0.05  # pounds per unit of every foreign currency
+
+
+def _constant_rate(currency, start, end) -> pd.Series:
+    return pd.Series(RATE, index=pd.date_range(start, end, freq="D"))
+
+
 def start() -> None:
     global _stack
     stop()
@@ -27,6 +35,8 @@ def start() -> None:
     _stack.callback(logger.setLevel, previous)
     tmp = _stack.enter_context(tempfile.TemporaryDirectory())
     _stack.enter_context(mock.patch("personal_finance.holdings.data_dir", return_value=Path(tmp)))
+    _stack.enter_context(mock.patch("personal_finance.fx.data_dir", return_value=Path(tmp)))
+    _stack.enter_context(mock.patch("personal_finance.fx._fetch", side_effect=_constant_rate))
     for name in ("_fetch_from_yf", "_fetch_from_eodhd"):
         _stack.enter_context(
             mock.patch(f"personal_finance.holdings.{name}", return_value=pd.Series(dtype=float))

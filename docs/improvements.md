@@ -50,12 +50,14 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     cost/market toggle.
   - *Decision / notes:*
 
-- [ ] **4. Convert MXN balances to GBP** (M)
+- [x] **4. Convert MXN balances to GBP** (M)
   - *Why:* MXN accounts are summed as pounds. `holdings.py` already fetches
     `<CCY>GBP=X` rates.
   - *Proposal:* convert non-GBP account balances with daily FX rates before
     merging.
-  - *Decision / notes:*
+  - *Decision / notes:* Done ([design](superpowers/specs/2026-12-27-currencies-design.md)): each day's
+    balances are converted at that day's Yahoo rate, and USD and EUR were added. Still open: investment
+    accounts in another currency that hold trades.
 
 - [x] **5. Split the volatility/correlation heatmap** (S)
   - *Why:* annualized volatility (diagonal) and correlation (off-diagonal) share

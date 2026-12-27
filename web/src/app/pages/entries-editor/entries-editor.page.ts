@@ -37,9 +37,8 @@ import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter'
 import { errorMessage } from '../../shared/errors';
 import {
   formatDmy,
-  formatGbpPence,
   formatIsoDate,
-  formatSignedGbpPence,
+  moneyFormat,
 } from '../../shared/format';
 import { gridTheme } from '../../shared/grid-theme';
 
@@ -379,7 +378,14 @@ export class EntriesEditorPage {
       p.data?.errors[(p.colDef as ColDef | undefined)?.colId ?? '']?.join(' '),
   };
 
+  /** The account's currency; trades are counted in pounds, so an account with trades shows pounds. */
+  private readonly currency = computed(() => {
+    const data = this.data();
+    return !data || data.entries.some((e) => e.trade) ? 'GBP' : data.account.currency;
+  });
+
   protected readonly columns = computed<ColDef<ViewRow>[]>(() => {
+    const format = moneyFormat(this.currency());
     const editable = (field: Field, extra: ColDef<ViewRow>): ColDef<ViewRow> => ({
       colId: field,
       headerName: LABELS[field],
@@ -398,7 +404,7 @@ export class EntriesEditorPage {
         type: 'rightAligned',
         cellClass: 'amount',
         cellEditor: 'agNumberCellEditor',
-        valueFormatter: (p) => (typeof p.value === 'number' ? formatGbpPence(p.value) : dash),
+        valueFormatter: (p) => (typeof p.value === 'number' ? format.exact(p.value) : dash),
       });
     const text = (field: Field, minWidth = 110): ColDef<ViewRow> =>
       editable(field, { cellEditor: 'agTextCellEditor', minWidth });
@@ -415,7 +421,7 @@ export class EntriesEditorPage {
         colId: 'change',
         headerName: LABELS['change'],
         valueGetter: (p) => p.data?.change ?? null,
-        valueFormatter: (p) => (typeof p.value === 'number' ? formatSignedGbpPence(p.value) : ''),
+        valueFormatter: (p) => (typeof p.value === 'number' ? format.signedExact(p.value) : ''),
         type: 'rightAligned',
         cellClass: 'amount',
         cellClassRules: {

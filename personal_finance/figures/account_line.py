@@ -4,6 +4,7 @@ import pandas as pd
 from personal_finance.books.coverage import Gap
 from personal_finance.figures.colors import INK, NEGATIVE, POSITIVE
 from personal_finance.figures.coverage import shade_uncovered
+from personal_finance.fx import BASE, symbol
 
 
 def plot_line_chart_account_plotly(
@@ -27,7 +28,11 @@ def plot_line_chart_account_plotly(
     -------
     plotly.graph_objects.Figure
     """
-    balances = accounts.merged_balances
+    # One account is in its own currency, the total in pounds.
+    if account_id == "total":
+        balances, sign = accounts.merged_balances, symbol(BASE)
+    else:
+        balances, sign = accounts.native_balances, symbol(accounts[account_id].balance_currency)
     if window > 1:
         balances = balances.rolling(window=window, min_periods=1).mean()
     y = balances[account_id].fillna(0)
@@ -44,7 +49,7 @@ def plot_line_chart_account_plotly(
                 mode='lines',
                 line=dict(color=color),
                 showlegend=False,
-                hovertemplate="%{x|%d %b %Y}: £%{y:,.0f}<extra></extra>",
+                hovertemplate=f"%{{x|%d %b %Y}}: {sign}%{{y:,.0f}}<extra></extra>",
             )
         )
 
@@ -64,7 +69,7 @@ def plot_line_chart_account_plotly(
                 y=[visible[high], visible[low]],
                 mode='markers+text',
                 marker=dict(color=INK, size=8),
-                text=[f"Highest £{visible[high]:,.0f}", f"Lowest £{visible[low]:,.0f}"],
+                text=[f"Highest {sign}{visible[high]:,.0f}", f"Lowest {sign}{visible[low]:,.0f}"],
                 textposition=["top center", "bottom center"],
                 showlegend=False,
                 hovertemplate="%{text} · %{x|%d %b %Y}<extra></extra>",
@@ -75,10 +80,10 @@ def plot_line_chart_account_plotly(
 
     fig.update_layout(
         xaxis_title="Date",
-        yaxis_title="Balance (£)",
+        yaxis_title=f"Balance ({sign.strip()})",
         hovermode="closest",
     )
-    fig.update_yaxes(tickprefix="£", zeroline=True)
+    fig.update_yaxes(tickprefix=sign, zeroline=True)
     fig.update_xaxes(showgrid=True, range=[start_date, end_date])
 
     return fig

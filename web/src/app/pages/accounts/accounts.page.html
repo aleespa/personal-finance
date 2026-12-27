@@ -33,14 +33,19 @@
     <div class="kpis" aria-label="Account summary">
       <mat-card appearance="outlined" class="kpi">
         <span class="label">Balance</span>
-        <span class="value">{{ gbp(a.balance) }}</span>
+        <span class="value">{{ money().whole(a.balance) }}</span>
+        @if (a.balance_currency !== 'GBP') {
+          <span class="detail-text">
+            {{ a.balance_gbp === null ? 'No exchange rate' : gbp(a.balance_gbp) + ' in pounds' }}
+          </span>
+        }
         <span class="delta" [class.up]="a.change_12m >= 0.5" [class.down]="a.change_12m <= -0.5">
           @if (a.change_12m >= 0.5) {
             <mat-icon>arrow_upward</mat-icon>
           } @else if (a.change_12m <= -0.5) {
             <mat-icon>arrow_downward</mat-icon>
           }
-          {{ signedGbp(a.change_12m) }} over 12 months
+          {{ money().signedWhole(a.change_12m) }} over 12 months
         </span>
       </mat-card>
 
@@ -113,5 +118,6 @@
 
 <mat-card appearance="outlined" class="table-card balances-card">
   <h2 class="balances-title">Balances</h2>
+  <app-exchange-rates />
   <app-balances-grid />
 </mat-card>

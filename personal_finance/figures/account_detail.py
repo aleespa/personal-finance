@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 
 from personal_finance.account_stats import recorded_entries
 from personal_finance.figures.colors import INK, NEGATIVE, POSITIVE, SEQUENTIAL
+from personal_finance.fx import symbol
 
 MONTHS = [calendar.month_abbr[m] for m in range(1, 13)]
 
@@ -45,21 +46,22 @@ def plot_account_flows(accounts, account_id: str) -> go.Figure:
     between two of your accounts is an outflow in one and an inflow in the other.
     """
     flows = monthly_flows(accounts, account_id)
+    sign = symbol(accounts[account_id].balance_currency)
     x = flows.index.to_timestamp() + pd.Timedelta(days=14)  # centre bars mid-month
 
     fig = go.Figure()
     fig.add_trace(go.Bar(
         x=x, y=flows["inflow"], name="In", marker_color=POSITIVE,
-        hovertemplate="In · %{x|%b %Y}: £%{y:,.0f}<extra></extra>",
+        hovertemplate=f"In · %{{x|%b %Y}}: {sign}%{{y:,.0f}}<extra></extra>",
     ))
     fig.add_trace(go.Bar(
         x=x, y=flows["outflow"], name="Out", marker_color=NEGATIVE,
-        hovertemplate="Out · %{x|%b %Y}: £%{y:,.0f}<extra></extra>",
+        hovertemplate=f"Out · %{{x|%b %Y}}: {sign}%{{y:,.0f}}<extra></extra>",
     ))
     fig.add_trace(go.Scatter(
         x=x, y=flows["net"], name="Net", mode="markers",
         marker=dict(color=INK, size=8, symbol="diamond"),
-        hovertemplate="Net · %{x|%b %Y}: £%{y:+,.0f}<extra></extra>",
+        hovertemplate=f"Net · %{{x|%b %Y}}: {sign}%{{y:+,.0f}}<extra></extra>",
     ))
 
     xaxis = dict(title="Month", tickformat="%b\n%Y")
@@ -70,7 +72,7 @@ def plot_account_flows(accounts, account_id: str) -> go.Figure:
     fig.update_layout(
         barmode="relative",
         xaxis=xaxis,
-        yaxis=dict(title="Change (£)", tickprefix="£", zeroline=True),
+        yaxis=dict(title=f"Change ({sign.strip()})", tickprefix=sign, zeroline=True),
         hovermode="closest",
     )
     return fig

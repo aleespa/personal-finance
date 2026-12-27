@@ -4,6 +4,7 @@ from typing import Optional, Literal
 
 import pandas as pd
 
+from personal_finance.fx import BASE, FxRates, daily_rates
 from personal_finance.schemas import BALANCES_SCHEMA, validate_sheet
 
 
@@ -13,7 +14,7 @@ class Account:
     bank: Optional[str]
     account_number: Optional[str]
     type: Literal["Current", "Savings", "Credit Card", "Loan", "Investment"]
-    currency: Literal["MXN", "GBP"]
+    currency: str  # one of schemas.CURRENCIES
     status: Literal["Active", "Closed"]
     transactions: pd.DataFrame
     closed_date: Optional[pd.Timestamp] = None
@@ -25,6 +26,12 @@ class Account:
 
     def __post_init__(self):
         self.transactions = validate_sheet(self.transactions, BALANCES_SCHEMA, self.account_id)
+
+    @property
+    def balance_currency(self) -> str:
+        """The currency the account's balances are in. Trades are valued in pounds, so an
+        account with trades counts as pounds whatever its currency says."""
+        return BASE if self.investments is not None else self.currency
 
     def calculate_balance(self, start_date: str, end_date: str):
         self.transactions['date'] = pd.to_datetime(self.transactions.date, dayfirst=False).dt.date
@@ -57,7 +64,12 @@ class Account:
 class AccountList(UserDict):
     def __init__(self, accounts: dict[str, Account] = None):
         super().__init__(accounts or {})
+        # Daily balances in pounds, one column per account plus "total". An account whose
+        # currency has no exchange rate is blank and not in the total.
         self.merged_balances: Optional[pd.DataFrame] = None
+        # The same days and accounts, each in its own currency (``Account.balance_currency``).
+        self.native_balances: Optional[pd.DataFrame] = None
+        self.rates: Optional[FxRates] = None  # the exchange rates merged_balances used
 
     def get_ids(self) -> list[str]:
         return list(self.data.keys())
@@ -99,9 +111,24 @@ class AccountList(UserDict):
             .fillna(0)
             .ffill()
         )
+        self.native_balances = merged_balances
+        merged_balances = self._in_pounds(merged_balances)
         merged_balances['total'] = merged_balances.sum(axis=1)
 
         self.merged_balances = merged_balances
+
+    def _in_pounds(self, native: pd.DataFrame) -> pd.DataFrame:
+        """Each day's balances at that day's exchange rate."""
+        foreign = {
+            a.account_id: a.balance_currency for a in self.data.values()
+            if a.balance_currency != BASE and a.account_id in native
+        }
+        self.rates = daily_rates(set(foreign.values()), native.index.min(), native.index.max())
+        pounds = native.copy()
+        for account_id, currency in foreign.items():
+            rate = self.rates.get(currency)
+            pounds[account_id] = float("nan") if rate is None else native[account_id] * rate
+        return pounds
 
     def __getitem__(self, key):
         if isinstance(key, int):

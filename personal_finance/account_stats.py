@@ -3,8 +3,9 @@
 Balances in the account sheets are snapshots taken after each transaction, so
 "increase" and "decrease" are differences between consecutive entries (a
 transfer between two of your accounts shows on both). Changes and averages use
-the daily balance series (``merged_balances``), which carries the last entry
-forward; ``calculate_balances`` must have run first.
+the daily balance series (``native_balances``), which carries the last entry
+forward; ``calculate_balances`` must have run first. Amounts are in the account's own
+currency; only ``balance_gbp`` and ``share_of_assets`` are converted to pounds.
 """
 from datetime import date
 from typing import Optional
@@ -36,10 +37,11 @@ def account_stats(
 
     rows = []
     for acc in accounts.values():
-        daily = mb[acc.account_id]
+        daily = accounts.native_balances[acc.account_id]
+        pounds = float(latest[acc.account_id])
         entries = recorded_entries(acc.transactions)
         values = _with_investments(entries, acc.investments) if acc.investments is not None else entries
-        rows.append(_stats(acc, entries, values, daily, end, end_day, assets, coverage.get(acc.account_id, [])))
+        rows.append(_stats(acc, entries, values, daily, pounds, end, end_day, assets, coverage.get(acc.account_id, [])))
     return rows
 
 
@@ -78,8 +80,8 @@ def _with_investments(entries: pd.DataFrame, investments: pd.DataFrame) -> pd.Da
 
 
 def _stats(
-    acc, entries: pd.DataFrame, values: pd.DataFrame, daily: pd.Series, end, end_day: date,
-    assets: float, blocks: list[BlockRecord],
+    acc, entries: pd.DataFrame, values: pd.DataFrame, daily: pd.Series,
+    pounds: float, end, end_day: date, assets: float, blocks: list[BlockRecord],
 ) -> dict:
     """`entries` are the recorded entries; `values` the balances the lowest/highest and largest
     increase/decrease are read from (the entries, or an Investment account's daily values)."""
@@ -119,7 +121,10 @@ def _stats(
         "status": acc.status,
         "account_number": _last4(acc.account_number),
         "balance": balance,
-        "share_of_assets": balance / assets if balance > 0 and assets > 0 else None,
+        "balance_currency": acc.balance_currency,
+        # None when there is no exchange rate for the currency.
+        "balance_gbp": None if pd.isna(pounds) else pounds,
+        "share_of_assets": pounds / assets if pounds > 0 and assets > 0 else None,
         "change_1m": balance - value_at(end - pd.DateOffset(months=1)),
         "change_12m": balance - value_at(end - pd.DateOffset(years=1)),
         "change_ytd": balance - value_at(pd.Timestamp(year=end.year - 1, month=12, day=31)),
@@ -209,6 +214,7 @@ def account_entries(accounts: AccountList, account_id: str) -> dict:
     return {
         "columns": [{"field": f, "header": h, "kind": k} for f, h, k in columns],
         "rows": rows,
+        "currency": accounts[account_id].balance_currency,
     }
 
 

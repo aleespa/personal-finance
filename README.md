@@ -94,7 +94,7 @@ The workbook is checked when you create a Book from it. If a sheet has problems,
 | Pocket Savings    | Pocket    | 98765432 | Savings | GBP | 01/01/2023 | 31/03/2024 | 31/03/2024  |
 
 * `Type` must be one of: `Current`, `Savings`, `Credit Card`, `Loan`, `Investment`
-* `Currency` must be `GBP` or `MXN`
+* `Currency` must be `GBP`, `MXN`, `USD` or `EUR`. Enter the account's balances in that currency; totals are converted to pounds with Yahoo Finance's rate for each day. An Investment account with trades is always counted in pounds, so use `GBP` for it.
 * `Account id` must be unique. `Account number` is optional.
 * `Covered from` and `Covered to` are required: the period the account's sheet covers completely. Every balance entry must fall inside it, `Covered from` can't be after `Covered to`, and a `Closed date` can't be after `Covered to`.
 * `Closed date` is optional. Leave it blank for open accounts. After that date the account's balance counts as zero, and no balance entries may come after it.
@@ -174,6 +174,7 @@ The API's interactive docs are at `http://127.0.0.1:8000/docs` while the server 
 
 ## Notes
 
+* Exchange rates are cached in `fx_rates.csv` in the same way. An account whose currency has no rate yet is left out of the totals, with a warning, until one can be downloaded.
 * Fetched prices are cached in `price_cache.csv` in the project root. Delete it, or rows from it, to force a refetch. Set `PF_DATA_DIR` to keep it in another folder.
 * Set the `PF_DEBUG` environment variable to write a debug dump of computed holdings to `holdings.csv` in the project root.
 * MXN balances are not converted to GBP. Totals add all accounts as-is.

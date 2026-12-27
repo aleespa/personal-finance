@@ -4,19 +4,12 @@ import type { CellClassRules, ColDef } from 'ag-grid-community';
 
 import { EntriesTable, EntryColumn } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
-import { formatGbpPence, formatIsoDate } from '../../shared/format';
+import { formatIsoDate, moneyFormat } from '../../shared/format';
 import { gridTheme } from '../../shared/grid-theme';
 
 type Row = EntriesTable['rows'][number];
 
 const dash = '—';
-const signedPence = new Intl.NumberFormat('en-GB', {
-  style: 'currency',
-  currency: 'GBP',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-  signDisplay: 'exceptZero',
-});
 const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
 
 const gainLoss: CellClassRules<Row> = {
@@ -24,8 +17,8 @@ const gainLoss: CellClassRules<Row> = {
   loss: (p) => typeof p.value === 'number' && p.value < 0,
 };
 
-/** A column formatted by the kind the server gives it. */
-export function entryColumn(column: EntryColumn): ColDef<Row> {
+/** A column formatted by the kind the server gives it; money in the account's currency. */
+export function entryColumn(column: EntryColumn, currency = 'GBP'): ColDef<Row> {
   const base: ColDef<Row> = {
     colId: column.field,
     headerName: column.header,
@@ -45,9 +38,9 @@ export function entryColumn(column: EntryColumn): ColDef<Row> {
     case 'date':
       return { ...base, valueFormatter: (p) => (typeof p.value === 'string' ? formatIsoDate(p.value) : dash) };
     case 'money':
-      return numeric(formatGbpPence);
+      return numeric(moneyFormat(currency).exact);
     case 'signed_money':
-      return { ...numeric((v) => signedPence.format(v)), cellClassRules: gainLoss };
+      return { ...numeric(moneyFormat(currency).signedExact), cellClassRules: gainLoss };
     case 'number':
       return numeric((v) => number.format(v));
     default:
@@ -81,6 +74,6 @@ export class EntriesTableComponent {
   readonly table = input.required<EntriesTable>();
 
   protected readonly theme = gridTheme(inject(ThemeService));
-  protected readonly columns = computed(() => this.table().columns.map(entryColumn));
+  protected readonly columns = computed(() => this.table().columns.map((c) => entryColumn(c, this.table().currency)));
   protected readonly defaultColDef: ColDef<Row> = { sortable: true, resizable: true };
 }

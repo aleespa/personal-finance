@@ -21,6 +21,7 @@ const META: VersionMeta = {
   years: [2025],
   months: ['2025-03-31'],
   has_holdings: true,
+  exchange_rates: { rates: [], warnings: [] },
 };
 const UID = '11111111-1111-1111-1111-111111111111';
 const TABLE: BanksTable = {

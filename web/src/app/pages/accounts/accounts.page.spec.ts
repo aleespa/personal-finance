@@ -7,7 +7,7 @@ import type { ICellRendererParams } from 'ag-grid-community';
 
 import { AccountStats, AccountsTable, VersionMeta } from '../../core/models';
 import { BookService } from '../../core/book.service';
-import { AccountsTableComponent, flagCell, gapsText } from './accounts-table.component';
+import { AccountsTableComponent, accountColumns, flagCell, gapsText } from './accounts-table.component';
 import { entryColumn } from './entries-table.component';
 import { AccountsPage } from './accounts.page';
 
@@ -21,6 +21,7 @@ const META: VersionMeta = {
   years: [2025],
   months: ['2025-03-31'],
   has_holdings: false,
+  exchange_rates: { rates: [], warnings: [] },
 };
 
 function account(id: string, overrides: Partial<AccountStats> = {}): AccountStats {
@@ -32,6 +33,8 @@ function account(id: string, overrides: Partial<AccountStats> = {}): AccountStat
     status: 'Active',
     account_number: '1234',
     balance: 100,
+    balance_currency: 'GBP',
+    balance_gbp: overrides.balance ?? 100,
     share_of_assets: 0.5,
     change_1m: 0,
     change_12m: 10,
@@ -81,6 +84,30 @@ describe('AccountsPage', () => {
     fixture.detectChanges();
     return fixture;
   }
+
+  it('shows a foreign account in its currency, with its value in pounds', async () => {
+    const fixture = await render({
+      accounts: [
+        account('Pounds', { balance: 500 }),
+        account('Pesos', {
+          currency: 'MXN', balance_currency: 'MXN', balance: 20000, balance_gbp: 840, change_12m: 1500,
+        }),
+      ],
+    });
+    // The largest in pounds is shown first.
+    const kpis = (fixture.nativeElement as HTMLElement).querySelector('.kpis')?.textContent;
+    expect(kpis).toContain('MX$20,000');
+    expect(kpis).toContain('£840 in pounds');
+    expect(kpis).toContain('+MX$1,500 over 12 months');
+  });
+
+  it('adds the pounds column only when an account is in another currency', () => {
+    const headers = (foreign: boolean) =>
+      accountColumns(foreign).flatMap((c) => ('children' in c ? c.children.map((k) => k.headerName) : [c.headerName]));
+    expect(headers(true)).toContain('In pounds');
+    expect(headers(false)).not.toContain('In pounds');
+    expect(headers(false)).toContain('Current');
+  });
 
   /** The account each detail request asks for, by path. */
   function detailRequests() {
