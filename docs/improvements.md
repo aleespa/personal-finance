@@ -149,16 +149,16 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
   - *Proposal:* install Node 24 system-wide, or enable fnm's shell integration.
   - *Decision / notes:*
 
-- [ ] **19. Smaller Transactions chunk** (S)
+- [x] **19. Smaller Transactions chunk** (S)
   - *Why:* registering all AG Grid community modules makes the chunk 1.3 MB.
   - *Proposal:* register only the modules the grid uses.
-  - *Decision / notes:*
+  - *Decision / notes:* Done in `shared/grid-theme.ts`: 1.18 MB to 0.87 MB.
 
-- [ ] **20. Clean-ups** (S)
+- [x] **20. Clean-ups** (S)
   - *Why:* `holdings.py` creates an unused `Date` column (`table.assign(Date=...)`);
     `main.py` is a scratch script; pandera emits a `FutureWarning` in the tests.
   - *Proposal:* remove or fix each.
-  - *Decision / notes:*
+  - *Decision / notes:* Done: the column and `main.py` are gone, and so are the warnings, except pandas' about a date column with mixed time zones, which an importer test makes on purpose.
 
 ## Accounts tab
 

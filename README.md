@@ -177,4 +177,3 @@ The API's interactive docs are at `http://127.0.0.1:8000/docs` while the server 
 * Exchange rates are cached in `fx_rates.csv` in the same way. An account whose currency has no rate yet is left out of the totals, with a warning, until one can be downloaded.
 * Fetched prices are cached in `price_cache.csv` in the project root. Delete it, or rows from it, to force a refetch. Set `PF_DATA_DIR` to keep it in another folder.
 * Set the `PF_DEBUG` environment variable to write a debug dump of computed holdings to `holdings.csv` in the project root.
-* MXN balances are not converted to GBP. Totals add all accounts as-is.
