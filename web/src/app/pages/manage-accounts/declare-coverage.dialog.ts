@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import {
@@ -17,7 +16,7 @@ import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
-import { errorMessage } from '../../shared/errors';
+import { confirmationNeeded, errorMessage, fieldErrors, isStale } from '../../shared/errors';
 
 export interface DeclareCoverageData {
   bookId: string;
@@ -175,18 +174,18 @@ export class DeclareCoverageDialog {
         next: () => this.dialogRef.close(true),
         error: (error: unknown) => {
           this.saving.set(false);
-          const http = error instanceof HttpErrorResponse ? error : null;
-          const detail = (http?.error as { detail?: unknown } | null)?.detail;
-          if (http?.status === 422 && Array.isArray(detail)) {
-            this.errors.set(detail as FieldError[]);
-          } else if (http?.status === 409 && detail === STALE_MESSAGE) {
+          const problems = fieldErrors(error);
+          const question = confirm ? null : confirmationNeeded(error);
+          if (problems) {
+            this.errors.set(problems);
+          } else if (isStale(error)) {
             this.stale.set(STALE_MESSAGE);
-          } else if (http?.status === 409 && !confirm && typeof detail === 'string') {
+          } else if (question !== null) {
             this.dialog
               .open(ConfirmDialog, {
                 data: {
                   title: `Replace coverage for ${this.data.accountId}?`,
-                  message: detail,
+                  message: question,
                   confirmLabel: 'Replace',
                 },
               })

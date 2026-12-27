@@ -1,5 +1,4 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -24,15 +23,15 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
-import { FieldError, ImportPreview, ImportersList, STALE_MESSAGE } from '../../core/models';
+import { ImportPreview, ImportersList } from '../../core/models';
 import { routeParam } from '../../core/route-param';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
-import { errorMessage } from '../../shared/errors';
+import { errorMessage, fieldErrors, isStale } from '../../shared/errors';
 
 const DEBOUNCE_MS = 400;
-export const ROW_LIMIT = 200;
+const ROW_LIMIT = 200;
 
 const CASH_COLUMNS = ['date', 'description', 'amount', 'balance'];
 const TRADE_COLUMNS = [
@@ -437,19 +436,15 @@ export class ImportPage {
   }
 
   private fail(error: unknown, fallback: string): void {
-    if (error instanceof HttpErrorResponse) {
-      const detail = (error.error as { detail?: unknown } | null)?.detail;
-      if (error.status === 422 && Array.isArray(detail)) {
-        this.problems.set(
-          (detail as FieldError[]).flatMap((p) => p.msg.split('\n').filter((l) => l.trim())),
-        );
-        return;
-      }
-      if (error.status === 409 && detail === STALE_MESSAGE) {
-        this.stale.set(true);
-        this.error.set('This Book changed since the preview.');
-        return;
-      }
+    const problems = fieldErrors(error);
+    if (problems) {
+      this.problems.set(problems.flatMap((p) => p.msg.split('\n').filter((l) => l.trim())));
+      return;
+    }
+    if (isStale(error)) {
+      this.stale.set(true);
+      this.error.set('This Book changed since the preview.');
+      return;
     }
     this.error.set(errorMessage(error) ?? fallback);
   }

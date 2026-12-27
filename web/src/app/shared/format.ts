@@ -1,3 +1,5 @@
+import { parseIsoDate } from './dates';
+
 /** Formats amounts in one currency: whole units or with decimals, optionally with a + sign. */
 export interface MoneyFormat {
   whole(value: number): string;
@@ -47,10 +49,19 @@ const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'sho
 
 export const formatPercent = (value: number): string => percent.format(value);
 
+const signedPercent = new Intl.NumberFormat('en-GB', {
+  style: 'percent',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+});
+
+/** Always one decimal, with a sign: '+4.0%'. */
+export const formatSignedPercent = (value: number): string => signedPercent.format(value);
+
 /** '2025-08-08' -> '8 Aug 2025'. Parsed as a local date so it doesn't shift by time zone. */
 export function formatIsoDate(value: string): string {
-  const [year, month, day] = value.split('-').map(Number);
-  return shortDate.format(new Date(year, month - 1, day));
+  return shortDate.format(parseIsoDate(value));
 }
 
 /** '2025-08-08' -> '08/08/2025'. */

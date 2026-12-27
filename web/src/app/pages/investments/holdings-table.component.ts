@@ -7,7 +7,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { Position, PositionTrade, TickerReturn } from '../../core/models';
-import { formatGbpPence, formatIsoDate, formatSignedGbpPence } from '../../shared/format';
+import { formatGbpPence, formatIsoDate, formatSignedGbpPence, formatSignedPercent } from '../../shared/format';
 import { sparklineGeometry } from '../../shared/sparkline';
 import { sortRows } from '../../shared/table-sort';
 import { PriceFlag, positionsCsv, priceFlag, priceFlagText } from './investments';
@@ -19,12 +19,6 @@ const percent = new Intl.NumberFormat('en-GB', {
   style: 'percent',
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
-});
-const signedPercent = new Intl.NumberFormat('en-GB', {
-  style: 'percent',
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-  signDisplay: 'exceptZero',
 });
 const monthYear = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' });
 
@@ -169,7 +163,7 @@ export class HoldingsTableComponent {
   protected readonly signedGbp = formatSignedGbpPence;
   protected readonly shares = (value: number) => shares.format(value);
   protected readonly percent = (value: number) => percent.format(value);
-  protected readonly signedPercent = (value: number) => signedPercent.format(value);
+  protected readonly signedPercent = formatSignedPercent;
   protected readonly date = formatIsoDate;
   protected readonly month = (value: string) => {
     const [year, month] = value.split('-').map(Number);

@@ -67,5 +67,3 @@ export class DateTextCheck implements ErrorStateMatcher {
     }
   }
 }
-
-export const DATE_TEXT_ERROR = 'Enter a date as dd/mm/yyyy.';

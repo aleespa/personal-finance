@@ -17,6 +17,7 @@ import { themedColor } from '../../shared/chart-theme';
 import { errorMessage } from '../../shared/errors';
 import { ExchangeRatesComponent } from '../../shared/exchange-rates.component';
 import { formatGbp, formatSignedGbp } from '../../shared/format';
+import { valueOf } from '../../shared/resource';
 import { BankColorDialog, BankColorDialogData } from './bank-color.dialog';
 
 /**
@@ -63,7 +64,7 @@ export class BankCardsComponent {
   /** Largest balance first; "No bank" and banks without entries last. */
   private readonly sorted = computed(() => {
     const last = (row: BankRow) => !row.editable || row.account_list.every((a) => a.balance === null);
-    return [...(this.table.value()?.rows ?? [])].sort(
+    return [...(valueOf(this.table)?.rows ?? [])].sort(
       (a, b) => Number(last(a)) - Number(last(b)) || b.balance - a.balance,
     );
   });

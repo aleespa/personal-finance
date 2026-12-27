@@ -1,5 +1,5 @@
 <section class="kpis" aria-label="Summary">
-  @if (summary.value(); as s) {
+  @if (summary.hasValue() && summary.value(); as s) {
     <mat-card appearance="outlined" class="kpi hero">
       <span class="label">Total balance</span>
       <span class="value">{{ gbp(s.total_balance) }}</span>

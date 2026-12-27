@@ -1,13 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DOCUMENT,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -21,20 +12,14 @@ import type { CellFocusedEvent, ColDef, RowClassRules } from 'ag-grid-community'
 
 import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
-import {
-  AccountEntries,
-  EntryIn,
-  EntryOut,
-  FieldError,
-  STALE_MESSAGE,
-  TradeIn,
-} from '../../core/models';
+import { AccountEntries, EntryIn, EntryOut, TradeIn } from '../../core/models';
 import { routeParam } from '../../core/route-param';
 import { ThemeService } from '../../core/theme.service';
+import { warnBeforeUnload } from '../../core/unsaved-changes.guard';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { parseIsoDate, toIsoDate, toNaiveIso } from '../../shared/dates';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
-import { errorMessage } from '../../shared/errors';
+import { errorMessage, fieldErrors, isStale } from '../../shared/errors';
 import {
   formatDmy,
   formatIsoDate,
@@ -374,7 +359,7 @@ export class EntriesEditorPage {
     cellClassRules: {
       'cell-error': (p) => (p.data?.errors[p.colDef.colId ?? '']?.length ?? 0) > 0,
     },
-    tooltipValueGetter: (p) =>
+    tooltip: (p) =>
       p.data?.errors[(p.colDef as ColDef | undefined)?.colId ?? '']?.join(' '),
   };
 
@@ -457,16 +442,7 @@ export class EntriesEditorPage {
 
   constructor() {
     this.reload();
-    // Closing or reloading the tab with edits asks the browser to confirm.
-    const window = inject(DOCUMENT).defaultView;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (this.hasUnsavedChanges()) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    };
-    window?.addEventListener('beforeunload', onBeforeUnload);
-    inject(DestroyRef).onDestroy(() => window?.removeEventListener('beforeunload', onBeforeUnload));
+    warnBeforeUnload(() => this.hasUnsavedChanges());
   }
 
   /** Loads the latest entries, dropping any edits. */
@@ -730,22 +706,18 @@ export class EntriesEditorPage {
   }
 
   private fail(error: unknown, sent: Row[]): void {
-    if (!(error instanceof HttpErrorResponse)) {
-      this.formErrors.set([errorMessage(error) ?? 'Could not save.']);
-      return;
-    }
-    const detail = (error.error as { detail?: unknown } | null)?.detail;
-    if (error.status === 409 && detail === STALE_MESSAGE) {
+    if (isStale(error)) {
       this.stale.set(true);
     }
-    if (error.status !== 422 || !Array.isArray(detail)) {
+    const problems = fieldErrors(error);
+    if (!problems) {
       this.formErrors.set([errorMessage(error) ?? 'Could not save.']);
       return;
     }
     const byRow = new Map<string, Record<string, string[]>>();
     const form: string[] = [];
     const coverage: Record<string, string[]> = {};
-    for (const { loc, msg } of detail as FieldError[]) {
+    for (const { loc, msg } of problems) {
       if (loc[1] === 'covered_to' || loc[1] === 'covered_from') {
         (coverage[loc[1]] ??= []).push(msg);
         continue;

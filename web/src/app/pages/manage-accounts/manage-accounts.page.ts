@@ -1,6 +1,5 @@
 import { CdkDragDrop, CdkDragStart, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { DecimalPipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
@@ -17,7 +16,7 @@ import { BookService } from '../../core/book.service';
 import { routeParam } from '../../core/route-param';
 import { AccountIn, AccountListItem, AccountsList, STALE_MESSAGE } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
-import { errorMessage } from '../../shared/errors';
+import { confirmationNeeded, errorMessage, isStale } from '../../shared/errors';
 import { formatDmy } from '../../shared/format';
 import { DeclareCoverageData, DeclareCoverageDialog } from './declare-coverage.dialog';
 import {
@@ -152,7 +151,7 @@ export class ManageAccountsPage {
   }
 
   private fail(error: unknown, fallback: string): void {
-    if (error instanceof HttpErrorResponse && error.status === 409 && isStale(error)) {
+    if (isStale(error)) {
       this.error.set(STALE_MESSAGE);
       this.stale.set(true);
     } else {
@@ -273,12 +272,7 @@ export class ManageAccountsPage {
     this.api.deleteAccount(this.bookId, account.uid, this.base, withEntries).subscribe({
       next: () => this.saved(),
       error: (error: unknown) => {
-        if (
-          error instanceof HttpErrorResponse &&
-          error.status === 409 &&
-          !withEntries &&
-          !isStale(error)
-        ) {
+        if (!withEntries && confirmationNeeded(error) !== null) {
           this.confirm(
             `Delete ${account.account_id}?`,
             `${account.account_id} has ${account.entries} entries.`,
@@ -291,8 +285,4 @@ export class ManageAccountsPage {
       },
     });
   }
-}
-
-function isStale(error: HttpErrorResponse): boolean {
-  return (error.error as { detail?: unknown } | null)?.detail === STALE_MESSAGE;
 }
