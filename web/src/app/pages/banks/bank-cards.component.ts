@@ -15,6 +15,7 @@ import { BankRow, BanksTable } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { themedColor } from '../../shared/chart-theme';
 import { errorMessage } from '../../shared/errors';
+import { ExchangeRatesComponent } from '../../shared/exchange-rates.component';
 import { formatGbp, formatSignedGbp } from '../../shared/format';
 import { BankColorDialog, BankColorDialogData } from './bank-color.dialog';
 
@@ -25,6 +26,7 @@ import { BankColorDialog, BankColorDialogData } from './bank-color.dialog';
 @Component({
   selector: 'app-bank-cards',
   imports: [
+    ExchangeRatesComponent,
     MatButtonModule,
     MatCardModule,
     MatIconModule,

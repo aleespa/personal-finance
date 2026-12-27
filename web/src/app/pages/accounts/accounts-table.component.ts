@@ -14,7 +14,7 @@ import type {
 
 import { AccountStats, DatedValue } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
-import { formatGbp, formatIsoDate, formatPercent, formatSignedGbp } from '../../shared/format';
+import { formatGbp, formatIsoDate, formatPercent, moneyFormat } from '../../shared/format';
 import { gridTheme } from '../../shared/grid-theme';
 import { sparklineElement } from '../../shared/sparkline';
 
@@ -25,8 +25,10 @@ const HEADER_HEIGHT = 48;
 const MAX_HEIGHT = 520;
 
 const dash = '—';
-const money = (p: Params) => (typeof p.value === 'number' ? formatGbp(p.value) : dash);
-const signedMoney = (p: Params) => (typeof p.value === 'number' ? formatSignedGbp(p.value) : dash);
+/** Amounts are in the row's own currency. */
+const rowFormat = (row: AccountStats | undefined) => moneyFormat(row?.balance_currency ?? 'GBP');
+const money = (p: Params) => (typeof p.value === 'number' ? rowFormat(p.data).whole(p.value) : dash);
+const signedMoney = (p: Params) => (typeof p.value === 'number' ? rowFormat(p.data).signedWhole(p.value) : dash);
 const isoDate = (p: Params) => (typeof p.value === 'string' ? formatIsoDate(p.value) : dash);
 const text = (p: Params) => (p.value === null || p.value === undefined || p.value === '' ? dash : String(p.value));
 
@@ -44,7 +46,7 @@ function dated(field: 'lowest' | 'highest' | 'largest_increase' | 'largest_decre
     valueFormatter: (p) => {
       const point: DatedValue | null | undefined = p.data?.[field];
       if (!point) return dash;
-      const value = signed ? formatSignedGbp(point.value) : formatGbp(point.value);
+      const value = signed ? rowFormat(p.data).signedWhole(point.value) : rowFormat(p.data).whole(point.value);
       return `${value} on ${formatIsoDate(point.date)}`;
     },
     type: 'rightAligned',
@@ -80,6 +82,17 @@ export function flagCell(p: ICellRendererParams<AccountStats>): HTMLElement | st
   return cell;
 }
 
+/** The table's columns; "In pounds" only when an account is in another currency. */
+export function accountColumns(foreign: boolean): (ColDef<AccountStats> | ColGroupDef<AccountStats>)[] {
+  return foreign
+    ? COLUMNS
+    : COLUMNS.map((c) =>
+        'children' in c
+          ? { ...c, children: c.children.filter((k) => !('field' in k && k.field === 'balance_gbp')) }
+          : c,
+      );
+}
+
 const COLUMNS: (ColDef<AccountStats> | ColGroupDef<AccountStats>)[] = [
   { headerName: 'Account', field: 'id', pinned: 'left', minWidth: 170, cellClass: 'account' },
   {
@@ -100,7 +113,26 @@ const COLUMNS: (ColDef<AccountStats> | ColGroupDef<AccountStats>)[] = [
   {
     headerName: 'Balance',
     children: [
-      { headerName: 'Current', field: 'balance', valueFormatter: money, type: 'rightAligned', cellClass: 'amount', sort: 'desc', minWidth: 120 },
+      {
+        headerName: 'Current',
+        field: 'balance',
+        valueFormatter: money,
+        // By value in pounds, so accounts in different currencies rank together.
+        comparator: (_a, _b, x, y) => (x.data?.balance_gbp ?? -Number.MAX_VALUE) - (y.data?.balance_gbp ?? -Number.MAX_VALUE),
+        type: 'rightAligned',
+        cellClass: 'amount',
+        sort: 'desc',
+        minWidth: 120,
+      },
+      {
+        headerName: 'In pounds',
+        field: 'balance_gbp',
+        headerTooltip: 'The current balance at the latest exchange rate',
+        valueFormatter: (p) => (typeof p.value === 'number' ? formatGbp(p.value) : dash),
+        type: 'rightAligned',
+        cellClass: 'amount',
+        minWidth: 120,
+      },
       {
         headerName: 'Share',
         field: 'share_of_assets',
@@ -194,7 +226,7 @@ const COLUMNS: (ColDef<AccountStats> | ColGroupDef<AccountStats>)[] = [
       [style.height.px]="height()"
       [theme]="theme()"
       [rowData]="rows()"
-      [columnDefs]="columns"
+      [columnDefs]="columns()"
       [defaultColDef]="defaultColDef"
       [rowSelection]="rowSelection"
       [getRowId]="getRowId"
@@ -226,7 +258,8 @@ export class AccountsTableComponent {
   readonly selectedChange = output<string>();
 
   protected readonly theme = gridTheme(inject(ThemeService));
-  protected readonly columns = COLUMNS;
+  private readonly foreign = computed(() => this.rows().some((r) => r.balance_currency !== 'GBP'));
+  protected readonly columns = computed(() => accountColumns(this.foreign()));
   protected readonly rowHeight = ROW_HEIGHT;
   protected readonly defaultColDef: ColDef<AccountStats> = { sortable: true, resizable: true };
   protected readonly rowSelection: RowSelectionOptions<AccountStats> = {

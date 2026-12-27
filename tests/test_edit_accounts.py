@@ -41,7 +41,7 @@ class TestEditAccounts(unittest.TestCase):
                     add_account(self.rows, AccountInput(bad_id, None, None, "Savings", "GBP", False, None))
                 self.assertIn(("body", "account_id"), [loc for loc, _ in ctx.exception.problems])
         with self.assertRaises(EditInvalid) as ctx:
-            add_account(self.rows, AccountInput("X", None, None, "Pension", "EUR", False, None))
+            add_account(self.rows, AccountInput("X", None, None, "Pension", "XXX", False, None))
         self.assertEqual({loc for loc, _ in ctx.exception.problems}, {("body", "type"), ("body", "currency")})
 
     def test_unknown_account(self):

@@ -34,6 +34,13 @@ export interface UpdateInfo {
   can_undo: boolean;
 }
 
+/** How the version's foreign-currency accounts were converted to pounds. */
+export interface ExchangeRates {
+  /** One line per currency, e.g. "MX$1 = £0.0421 on 24 Dec 2026". */
+  rates: string[];
+  warnings: string[];
+}
+
 export interface VersionMeta {
   book_id: string;
   update: number;
@@ -44,6 +51,7 @@ export interface VersionMeta {
   years: number[];
   months: string[];
   has_holdings: boolean;
+  exchange_rates: ExchangeRates;
 }
 
 export interface Summary {
@@ -86,7 +94,11 @@ export interface AccountStats {
   status: 'Active' | 'Closed';
   /** Last four digits only. */
   account_number: string | null;
+  /** In `balance_currency`, as every amount of the account. */
   balance: number;
+  balance_currency: string;
+  /** The balance in pounds; null when there is no exchange rate for the currency. */
+  balance_gbp: number | null;
   /** Share of all positive balances; null for debts. */
   share_of_assets: number | null;
   change_1m: number;
@@ -157,6 +169,7 @@ export interface EntryColumn {
 
 /** An account's entries, newest first. */
 export interface EntriesTable {
+  currency: string;
   columns: EntryColumn[];
   rows: Record<string, number | string | null>[];
 }
@@ -262,7 +275,7 @@ export interface FieldError {
 
 /** Mirror personal_finance/schemas.py. */
 export const ACCOUNT_TYPES = ['Current', 'Savings', 'Credit Card', 'Loan', 'Investment'] as const;
-export const CURRENCIES = ['GBP', 'MXN'] as const;
+export const CURRENCIES = ['GBP', 'MXN', 'USD', 'EUR'] as const;
 
 /** The 409 text for a write based on an outdated update. Must match the StaleUpdate handler text in api/main.py. */
 export const STALE_MESSAGE =

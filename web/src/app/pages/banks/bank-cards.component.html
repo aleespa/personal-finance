@@ -3,6 +3,8 @@
   <p class="page-subtitle">Largest balance first, with each bank's accounts.</p>
 </header>
 
+<app-exchange-rates />
+
 @if (table.value()) {
   <div class="grid active">
     @for (row of active(); track row.name) {

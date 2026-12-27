@@ -10,13 +10,10 @@ import pandas as pd
 import requests
 import yfinance as yf
 
+from personal_finance.fx import YF_DOWNLOAD_LOCK, to_pounds  # noqa: F401 (the lock is imported from here)
 from personal_finance.paths import data_dir
 
 logger = logging.getLogger(__name__)
-
-# yf.download keeps its results in module-level state, so two downloads at once (several
-# requests of a page in the thread pool) mix up their columns. Every yf.download holds this.
-YF_DOWNLOAD_LOCK = threading.Lock()
 
 # Reading, extending and rewriting price_cache.csv is one step: versions built at the same
 # time would otherwise lose each other's prices or read a half-written file.
@@ -59,22 +56,7 @@ def _fetch_from_yf(yf_name: str, start_date: datetime, end_date: datetime) -> pd
         data.index = data.index.tz_localize(None).normalize()
         series = data["Close"]
         
-        currency = t.fast_info.get("currency", "GBP")
-        if currency == "GBp":
-            series = series / 100
-        elif currency and currency != "GBP":
-            fx_ticker = f"{currency}GBP=X"
-            with YF_DOWNLOAD_LOCK:
-                fx_data = yf.download(fx_ticker, start=start_date, end=end_date + pd.Timedelta(days=1), progress=False)
-            if not fx_data.empty:
-                fx_series = fx_data["Adj Close"] if "Adj Close" in fx_data.columns else fx_data["Close"]
-                if isinstance(fx_series, pd.DataFrame):
-                    fx_series = fx_series.iloc[:, 0]
-                fx_series.index = fx_series.index.tz_localize(None).normalize()
-                fx_series = fx_series.reindex(series.index).ffill().bfill()
-                series = series * fx_series
-                
-        return series
+        return to_pounds(series, t.fast_info.get("currency", "GBP"))
     except Exception as e:
         logger.warning(f"YF fetch failed for {yf_name}: {e}")
         return pd.Series(dtype=float)
@@ -110,21 +92,7 @@ def _fetch_from_eodhd(isin: str, start_date: datetime, end_date: datetime) -> pd
         df.set_index("date", inplace=True)
         series = df["adjusted_close"] if "adjusted_close" in df.columns else df["close"]
         
-        if currency == "GBX":
-            series = series / 100
-        elif currency and currency != "GBP":
-            fx_ticker = f"{currency}GBP=X"
-            with YF_DOWNLOAD_LOCK:
-                fx_data = yf.download(fx_ticker, start=start_date, end=end_date + pd.Timedelta(days=1), progress=False)
-            if not fx_data.empty:
-                fx_series = fx_data["Adj Close"] if "Adj Close" in fx_data.columns else fx_data["Close"]
-                if isinstance(fx_series, pd.DataFrame):
-                    fx_series = fx_series.iloc[:, 0]
-                fx_series.index = fx_series.index.tz_localize(None).normalize()
-                fx_series = fx_series.reindex(series.index).ffill().bfill()
-                series = series * fx_series
-                
-        return series
+        return to_pounds(series, currency)
     except Exception as e:
         # Not the message: it holds the URL, and that holds the API key.
         status = getattr(getattr(e, "response", None), "status_code", None)

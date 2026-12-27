@@ -15,7 +15,8 @@ import { ChartCardComponent } from '../../shared/chart-card.component';
 import { CoverageLegendComponent } from '../../shared/coverage-legend.component';
 import { CoverageTimelineComponent } from '../../shared/coverage-timeline.component';
 import { errorMessage } from '../../shared/errors';
-import { formatGbp, formatIsoDate, formatSignedGbp } from '../../shared/format';
+import { ExchangeRatesComponent } from '../../shared/exchange-rates.component';
+import { formatGbp, formatIsoDate, moneyFormat } from '../../shared/format';
 import { BalancesGridComponent } from './balances-grid.component';
 import { AccountsTableComponent } from './accounts-table.component';
 import { EntriesTableComponent } from './entries-table.component';
@@ -29,6 +30,7 @@ import { EntriesTableComponent } from './entries-table.component';
     CoverageLegendComponent,
     CoverageTimelineComponent,
     EntriesTableComponent,
+    ExchangeRatesComponent,
     MatButtonModule,
     MatButtonToggleModule,
     MatCardModule,
@@ -63,7 +65,8 @@ export class AccountsPage {
       if (previous?.value && rows?.some((r) => r.id === previous.value)) {
         return previous.value;
       }
-      return rows?.reduce<AccountStats | undefined>((best, r) => (!best || r.balance > best.balance ? r : best), undefined)?.id;
+      const pounds = (r: AccountStats) => r.balance_gbp ?? -Infinity;
+      return rows?.reduce<AccountStats | undefined>((best, r) => (!best || pounds(r) > pounds(best) ? r : best), undefined)?.id;
     },
   });
   protected readonly selected = computed(() =>
@@ -103,7 +106,8 @@ export class AccountsPage {
   protected readonly entriesError = computed(() => errorMessage(this.entries.error()));
 
   protected readonly gbp = formatGbp;
-  protected readonly signedGbp = formatSignedGbp;
+  /** The shown account's own currency. */
+  protected readonly money = computed(() => moneyFormat(this.selected()?.balance_currency ?? 'GBP'));
   protected readonly date = formatIsoDate;
   protected readonly flagText = {
     gaps: 'Has gaps',

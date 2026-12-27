@@ -34,6 +34,7 @@ function meta(update: number): VersionMeta {
     years: [2025],
     months: [`2025-0${update}-28`],
     has_holdings: false,
+    exchange_rates: { rates: [], warnings: [] },
   };
 }
 
