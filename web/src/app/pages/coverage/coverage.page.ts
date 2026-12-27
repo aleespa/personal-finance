@@ -1,4 +1,4 @@
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -18,7 +18,7 @@ import { MatTableModule } from '@angular/material/table';
 
 import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
-import { CoverageTable, STALE_MESSAGE } from '../../core/models';
+import { CoverageTable } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { CoverageLegendComponent } from '../../shared/coverage-legend.component';
 import { cascade } from '../../shared/coverage-timeline';
@@ -26,8 +26,9 @@ import {
   CoverageSelection,
   CoverageTimelineComponent,
 } from '../../shared/coverage-timeline.component';
-import { errorMessage } from '../../shared/errors';
+import { confirmationNeeded, errorMessage } from '../../shared/errors';
 import { formatDmy } from '../../shared/format';
+import { valueOf } from '../../shared/resource';
 
 @Component({
   selector: 'app-coverage-page',
@@ -44,7 +45,7 @@ import { formatDmy } from '../../shared/format';
     <header class="page-header">
       <h1>Coverage</h1>
     </header>
-    @if (table.value(); as t) {
+    @if (table.hasValue() && table.value(); as t) {
       <mat-card appearance="outlined" class="timeline-card">
         <app-coverage-timeline
           [accounts]="t.accounts"
@@ -199,7 +200,7 @@ export class CoveragePage {
   /** What removing the selected block takes: it and the account's later blocks. */
   protected readonly selection = computed(() => {
     const s = this.selected();
-    const account = s && this.table.value()?.accounts.find((a) => a.uid === s.accountUid);
+    const account = s && valueOf(this.table)?.accounts.find((a) => a.uid === s.accountUid);
     if (!s || !account || !account.blocks.some((b) => b.start === s.start)) {
       return null;
     }
@@ -250,17 +251,9 @@ export class CoveragePage {
         },
         error: (error: unknown) => {
           this.saving.set(false);
-          const detail = error instanceof HttpErrorResponse ? error.error?.detail : undefined;
-          if (
-            !confirm &&
-            error instanceof HttpErrorResponse &&
-            error.status === 409 &&
-            typeof detail === 'string' &&
-            detail !== STALE_MESSAGE
-          ) {
-            this.confirmRemoval(detail);
-          } else if (Array.isArray(detail)) {
-            this.removeError.set(detail.map((d: { msg: string }) => d.msg).join(' '));
+          const question = confirm ? null : confirmationNeeded(error);
+          if (question !== null) {
+            this.confirmRemoval(question);
           } else {
             this.removeError.set(errorMessage(error) ?? 'Could not remove coverage.');
           }

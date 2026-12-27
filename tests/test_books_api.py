@@ -245,6 +245,8 @@ class BooksApiTests(unittest.TestCase):
             (meta.json()["book_id"], meta.json()["update"], meta.json()["as_of"]),
             (book, 1, date.today().isoformat()),
         )
+        block = self.client.get(f"/api/books/{book}/versions/1/coverage").json()["accounts"][0]["blocks"][0]
+        self.assertEqual((block["update"], block["vintage"]), (1, date.today().isoformat()))
 
     def test_version_that_cannot_be_built_is_409(self):
         book = self.client.post("/api/books", json={"name": "Broken"}).json()

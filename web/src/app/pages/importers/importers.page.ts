@@ -1,13 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DOCUMENT,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { TextFieldModule } from '@angular/cdk/text-field';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -29,12 +20,12 @@ import {
   Importer,
   ImporterBody,
   ImportersList,
-  STALE_MESSAGE,
   TryResult,
 } from '../../core/models';
 import { routeParam } from '../../core/route-param';
+import { warnBeforeUnload } from '../../core/unsaved-changes.guard';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
-import { errorMessage } from '../../shared/errors';
+import { errorMessage, fieldErrors, isStale } from '../../shared/errors';
 import { sortRows } from '../../shared/table-sort';
 
 export const IMPORTER_TEMPLATE = `import pandas as pd
@@ -132,16 +123,7 @@ export class ImportersPage {
       next: (list) => this.accounts.set(list.accounts),
       error: () => this.error.set('Could not load accounts.'),
     });
-    // Closing or reloading the tab with edits asks the browser to confirm.
-    const window = inject(DOCUMENT).defaultView;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (this.hasUnsavedChanges()) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    };
-    window?.addEventListener('beforeunload', onBeforeUnload);
-    inject(DestroyRef).onDestroy(() => window?.removeEventListener('beforeunload', onBeforeUnload));
+    warnBeforeUnload(() => this.hasUnsavedChanges());
   }
 
   hasUnsavedChanges(): boolean {
@@ -430,20 +412,12 @@ export class ImportersPage {
   }
 
   private fail(error: unknown, fallback: string): void {
-    if (error instanceof HttpErrorResponse && error.status === 422) {
-      const detail = (error.error as { detail?: unknown } | null)?.detail;
-      if (Array.isArray(detail)) {
-        this.sortProblems(detail as FieldError[]);
-        return;
-      }
+    const problems = fieldErrors(error);
+    if (problems) {
+      this.sortProblems(problems);
+      return;
     }
-    if (
-      error instanceof HttpErrorResponse &&
-      error.status === 409 &&
-      (error.error as { detail?: unknown } | null)?.detail === STALE_MESSAGE
-    ) {
-      this.stale.set(true);
-    }
+    this.stale.set(isStale(error));
     this.error.set(errorMessage(error) ?? fallback);
   }
 

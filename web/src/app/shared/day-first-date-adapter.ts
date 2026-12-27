@@ -8,10 +8,6 @@ import { DateAdapter, NativeDateAdapter, provideNativeDateAdapter } from '@angul
  */
 @Injectable()
 export class DayFirstDateAdapter extends NativeDateAdapter {
-  constructor() {
-    super();
-  }
-
   override parse(value: unknown): Date | null {
     if (typeof value !== 'string') {
       return super.parse(value);

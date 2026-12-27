@@ -1,6 +1,6 @@
 """Coverage blocks: periods of an account with complete data. Pure functions, no database."""
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from uuid import UUID
 
@@ -73,9 +73,9 @@ def place_block(
         close.append(row_id)
         # Remainders keep the coverage's first update, so their vintage doesn't change.
         if b.start < start:
-            add.append(BlockRecord(account_uid, b.start, start - _DAY, origin=b.origin))
+            add.append(replace(b, end=start - _DAY))
         if b.end > end:
-            add.append(BlockRecord(account_uid, end + _DAY, b.end, origin=b.origin))
+            add.append(replace(b, start=end + _DAY))
     return add, close
 
 

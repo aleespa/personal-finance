@@ -26,6 +26,7 @@ import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter'
 import { errorMessage } from '../../shared/errors';
 import { ExchangeRatesComponent } from '../../shared/exchange-rates.component';
 import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
+import { valueOf } from '../../shared/resource';
 
 @Component({
   selector: 'app-overview-page',
@@ -59,7 +60,7 @@ export class OverviewPage {
 
   /** The coverage sentence; null when every account is fully covered. */
   protected readonly coverageLine = computed(() => {
-    const s = this.summary.value();
+    const s = valueOf(this.summary);
     if (!s) {
       return undefined;
     }

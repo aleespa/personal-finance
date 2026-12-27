@@ -12,7 +12,7 @@
   }
 
   @if (bookService.book(); as book) {
-    @if (bookService.updates.value(); as updates) {
+    @if (bookService.updates.hasValue() && bookService.updates.value(); as updates) {
       @if (book.latest_update === null) {
         <p class="empty">This Book has no data yet.</p>
         <a matButton="filled" class="add-first" [routerLink]="['/books', book.id, 'manage', 'accounts']">

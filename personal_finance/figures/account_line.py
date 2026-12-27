@@ -30,12 +30,12 @@ def plot_line_chart_account_plotly(
     """
     # One account is in its own currency, the total in pounds.
     if account_id == "total":
-        balances, sign = accounts.merged_balances, symbol(BASE)
+        y, sign = accounts.merged_balances["total"], symbol(BASE)
     else:
-        balances, sign = accounts.native_balances, symbol(accounts[account_id].balance_currency)
+        y, sign = accounts.native_balances[account_id], symbol(accounts[account_id].balance_currency)
     if window > 1:
-        balances = balances.rolling(window=window, min_periods=1).mean()
-    y = balances[account_id].fillna(0)
+        y = y.rolling(window=window, min_periods=1).mean()
+    y = y.fillna(0)
     x = y.index
 
     fig = go.Figure()

@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -22,7 +21,7 @@ import {
 import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
-import { errorMessage } from '../../shared/errors';
+import { errorMessage, fieldErrors, isStale } from '../../shared/errors';
 
 export interface AccountFormData {
   bookId: string;
@@ -285,11 +284,10 @@ export class AccountFormDialog {
       next: () => this.dialogRef.close(true),
       error: (error: unknown) => {
         this.saving.set(false);
-        const http = error instanceof HttpErrorResponse ? error : null;
-        const detail = (http?.error as { detail?: unknown } | null)?.detail;
-        if (http?.status === 422 && Array.isArray(detail)) {
-          this.errors.set(detail as FieldError[]);
-        } else if (http?.status === 409 && detail === STALE_MESSAGE) {
+        const problems = fieldErrors(error);
+        if (problems) {
+          this.errors.set(problems);
+        } else if (isStale(error)) {
           this.stale.set(STALE_MESSAGE);
         } else {
           this.otherError.set(errorMessage(error));

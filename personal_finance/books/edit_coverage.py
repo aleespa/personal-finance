@@ -5,14 +5,14 @@ from uuid import UUID
 
 from personal_finance.books import coverage
 from personal_finance.books.content import AccountRecord, BlockRecord, BookContent
-from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation
+from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation, find_account
 from personal_finance.books.repository import BookRows, Closures
 
 KIND = "coverage"
 
 
 def declare_coverage(rows: BookRows, account_uid: UUID, start: date, end: date, confirm: bool) -> Change:
-    account = _account(rows, account_uid)
+    _, account = find_account(rows, account_uid)
     if start > end:
         raise EditInvalid([(("body", "end"), "End must be on or after start.")])
     add, close = coverage.place_block(rows, account_uid, start, end)
@@ -20,7 +20,7 @@ def declare_coverage(rows: BookRows, account_uid: UUID, start: date, end: date, 
         i for i, e in rows.entries if e.account_uid == account_uid and start <= e.date.date() <= end
     ]
     if (entry_ids or close) and not confirm:
-        overlapped = [b for i, b in rows.blocks if i in set(close)]
+        overlapped = [b for i, b in rows.blocks if i in close]
         raise NeedsConfirmation(overlap_message(account, start, end, overlapped, len(entry_ids)))
     summary = f"Declared coverage for {account.account_id}: {start:%d %b %Y} to {end:%d %b %Y}"
     if entry_ids:
@@ -35,7 +35,7 @@ def remove_coverage(rows: BookRows, account_uid: UUID, start: date, confirm: boo
     closed date is after the remaining coverage is reopened, since its coverage no longer reaches
     the closure.
     """
-    account = _account(rows, account_uid)
+    account_row, account = find_account(rows, account_uid)
     blocks = [(i, b) for i, b in rows.blocks if b.account_uid == account_uid]
     if not any(b.start == start for _, b in blocks):
         raise EditInvalid([
@@ -73,7 +73,7 @@ def remove_coverage(rows: BookRows, account_uid: UUID, start: date, confirm: boo
     if reopen:
         summary += ", account reopened"
         accounts = [replace(account, closed_date=None, status="Active")]
-        account_ids = [i for i, a in rows.accounts if a.account_uid == account_uid]
+        account_ids = [account_row]
     return Change(
         KIND, summary, BookContent(accounts, [], {}, []),
         Closures(accounts=account_ids, entries=entry_ids, blocks=[i for i, _ in removed]),
@@ -82,13 +82,6 @@ def remove_coverage(rows: BookRows, account_uid: UUID, start: date, confirm: boo
 
 def blocks_text(n: int) -> str:
     return "1 block" if n == 1 else f"{n} blocks"
-
-
-def _account(rows: BookRows, account_uid: UUID) -> AccountRecord:
-    account = next((a for _, a in rows.accounts if a.account_uid == account_uid), None)
-    if account is None:
-        raise EditInvalid([(("path", "account_uid"), "Unknown account.")])
-    return account
 
 
 def entries_text(n: int) -> str:

@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date
 from typing import Callable, Optional
 from uuid import UUID
@@ -17,9 +18,8 @@ from personal_finance.books.edit_accounts import (
 from personal_finance.books import coverage
 from personal_finance.books.edit_coverage import declare_coverage, remove_coverage
 from personal_finance.books.edit_entries import EntryInput, TradeInput, set_entries, set_tickers
-from personal_finance.books.banks import finalize_banks
 from personal_finance.books.edit_banks import edit_bank
-from personal_finance.books.editing import Change, EditInvalid, preview
+from personal_finance.books.editing import Change, EditInvalid, finalize_banks, find_account, preview
 from personal_finance.books.repository import BookRows, StaleUpdate
 from personal_finance.books.version import build_version
 
@@ -46,16 +46,21 @@ def _save(
         ])
     content = preview(rows, change)
     _check_coverage(content)
+    # The day is fixed here, so the version built is the one saved even around midnight.
+    today, version = date.today(), None
     if content.entries:
         try:
-            build_version(content, date.today(), book_id, 0)
+            version = build_version(content, today, book_id, 0)
         except ValueError as error:
             return JSONResponse({"detail": [{"loc": ["body"], "msg": str(error)}]}, status_code=422)
     update = repo.apply_update(
-        book_id, change.kind, change.summary, change.add, change.close, expected_latest=base_update,
+        book_id, change.kind, change.summary, change.add, change.close, as_of=today, expected_latest=base_update,
         file=file, importer_row=importer_row,
     )
-    request.app.state.versions.forget(book_id)
+    versions = request.app.state.versions
+    versions.forget(book_id)
+    if version is not None:
+        versions.put(version, book_id, update)
     return _update_info(update, update.seq)
 
 
@@ -84,17 +89,14 @@ def _account_input(body: AccountBody) -> AccountInput:
 @router.get("/books/{book_id}/accounts")
 def list_accounts(request: Request, book_id: UUID) -> AccountsOut:
     rows = _repo(request).load_rows(book_id)
-    counts: dict[UUID, int] = {}
-    for _, entry in rows.entries:
-        counts[entry.account_uid] = counts.get(entry.account_uid, 0) + 1
-    ordered = sorted(rows.accounts, key=lambda t: (t[1].position, t[0]))
+    counts = Counter(entry.account_uid for _, entry in rows.entries)
     banks = {b.bank_uid: b for _, b in rows.banks}
     items = []
-    for _, a in ordered:
+    for _, a in rows.accounts:
         blocks = coverage.account_blocks((b for _, b in rows.blocks), a.account_uid)
         found = coverage.gaps(blocks)
         items.append(AccountListItem(
-            **AccountOut.of(a, banks).model_dump(), entries=counts.get(a.account_uid, 0),
+            **AccountOut.of(a, banks).model_dump(), entries=counts[a.account_uid],
             covered_through=coverage.covered_through(blocks), gaps=len(found), gap_days=sum(g.days for g in found),
         ))
     return AccountsOut(base_update=rows.seq, accounts=items)
@@ -128,9 +130,7 @@ def remove_account(
 @router.get("/books/{book_id}/accounts/{account_uid}/entries")
 def get_entries(request: Request, book_id: UUID, account_uid: UUID) -> EntriesOut:
     rows = _repo(request).load_rows(book_id)
-    account = next((a for _, a in rows.accounts if a.account_uid == account_uid), None)
-    if account is None:
-        raise EditInvalid([(("path", "account_uid"), "Unknown account.")])
+    _, account = find_account(rows, account_uid)
     entries, previous = [], None
     for row_id, entry in rows.entries:
         if entry.account_uid != account_uid:
@@ -187,14 +187,10 @@ def post_remove_coverage(
 @router.get("/books/{book_id}/banks")
 def get_banks(request: Request, book_id: UUID) -> BanksOut:
     rows = _repo(request).load_rows(book_id)
-    counts: dict[UUID, int] = {}
-    for _, account in rows.accounts:
-        if account.bank_uid is not None:
-            counts[account.bank_uid] = counts.get(account.bank_uid, 0) + 1
+    counts = Counter(account.bank_uid for _, account in rows.accounts)
     banks = sorted((b for _, b in rows.banks), key=lambda b: b.name.casefold())
     return BanksOut(base_update=rows.seq, banks=[
-        BankOut(bank_uid=b.bank_uid, name=b.name, color=b.color,
-                accounts=counts.get(b.bank_uid, 0))
+        BankOut(bank_uid=b.bank_uid, name=b.name, color=b.color, accounts=counts[b.bank_uid])
         for b in banks
     ])
 

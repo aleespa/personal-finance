@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { DOCUMENT, DestroyRef, inject } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { map, of } from 'rxjs';
@@ -21,3 +21,16 @@ export const unsavedChangesGuard: CanDeactivateFn<{ hasUnsavedChanges(): boolean
         })
         .afterClosed()
         .pipe(map((confirmed) => confirmed === true));
+
+/** Has the browser ask before the tab is closed or reloaded with edits. Call in a constructor. */
+export function warnBeforeUnload(hasUnsavedChanges: () => boolean): void {
+  const window = inject(DOCUMENT).defaultView;
+  const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (hasUnsavedChanges()) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  };
+  window?.addEventListener('beforeunload', onBeforeUnload);
+  inject(DestroyRef).onDestroy(() => window?.removeEventListener('beforeunload', onBeforeUnload));
+}

@@ -1,4 +1,4 @@
-"""Prototype of the helpers an importer script gets (the app would provide these).
+"""The helpers an importer script gets with `import pf_import`.
 
 Contract: an importer defines parse(file: ImportFile) -> pd.DataFrame, rows oldest first.
 Bank layout columns: Date (required), Amount and/or Balance (at least one), optional

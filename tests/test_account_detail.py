@@ -10,7 +10,7 @@ from personal_finance.account_stats import account_entries
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.books.sheets import workbook_to_sheets
-from personal_finance.data import create_accounts, create_holdings
+from personal_finance.data import create_accounts
 from personal_finance.figures.account_detail import (
     monthly_flows,
     plot_account_activity,

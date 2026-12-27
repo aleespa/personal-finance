@@ -1,5 +1,5 @@
 """A dashboard version of a Book: the pipeline's output ending on a given date."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from uuid import UUID
 
@@ -10,7 +10,7 @@ from personal_finance.books.content import AccountRecord, BankRecord, BlockRecor
 from personal_finance.books.coverage import account_blocks
 from personal_finance.books.sheets import content_to_sheets
 from personal_finance.data import create_accounts, create_holdings
-from personal_finance.holdings import PriceHistory, combine_investments, price_history
+from personal_finance.holdings import PriceHistory, combine_investments, market_prices, price_history
 from personal_finance.positions import dividends_from_entries
 from personal_finance.figures.monthly_bars import prepare_monthly_diff
 
@@ -25,7 +25,6 @@ class LoadedVersion:
     year_data: dict
     as_of: date | None = None  # the update's date; end_date can be later
     account_uids: dict[str, UUID] = field(default_factory=dict)  # account id -> uid
-    trade_only: frozenset[str] = frozenset()  # accounts whose entries all have trades
     # Account id -> its coverage blocks, for every account in the content (also those
     # left out of the dashboard for lack of entries).
     coverage: dict[str, list[BlockRecord]] = field(default_factory=dict)
@@ -43,6 +42,17 @@ class LoadedVersion:
     # Dividend entries that name an ISIN: date, isin, amount (positions.dividends_from_entries).
     dividends: pd.DataFrame | None = None
 
+    def mark_saved(self, book_id: UUID, seq: int, as_of: date) -> None:
+        """Turn a version built from unsaved content into the one update ``seq`` saved: what
+        the database fills in when the content is read back is filled in here."""
+        self.book_id, self.seq, self.as_of = book_id, seq, as_of
+        self.coverage = {
+            account_id: [
+                replace(b, update=seq, vintage=as_of, origin=seq) if b.origin is None else b for b in blocks
+            ]
+            for account_id, blocks in self.coverage.items()
+        }
+
 
 def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) -> LoadedVersion:
     if not content.accounts:
@@ -53,25 +63,22 @@ def build_version(content: BookContent, as_of: date, book_id: UUID, seq: int) ->
     latest = max((e.date.date() for e in content.entries), default=as_of)
     end_date = max(as_of, latest)
     sheets = content_to_sheets(content)
-    accounts = create_accounts(sheets, end_date=end_date)
     holdings = create_holdings(sheets)
+    last_day = pd.Timestamp(end_date)
+    market = None if holdings is None else market_prices(holdings, last_day)
+    accounts = create_accounts(sheets, end_date=end_date, market=market)
     accounts.calculate_balances(end_date=end_date.isoformat())
     year_data = prepare_monthly_diff(accounts.merged_balances)
     built = [a for a in content.accounts if a.account_uid in with_entries]
-    trade_only = frozenset(
-        a.account_id
-        for a in built
-        if all(e.trade is not None for e in content.entries if e.account_uid == a.account_uid)
-    )
     return LoadedVersion(
         book_id, seq, end_date, accounts, holdings, year_data, as_of,
-        {a.account_id: a.account_uid for a in built}, trade_only,
+        {a.account_id: a.account_uid for a in built},
         {a.account_id: account_blocks(content.blocks, a.account_uid) for a in content.accounts},
         {a.account_id: a.account_uid for a in content.accounts},
         list(content.banks),
         {b.name: b.color for b in content.banks},
         list(content.accounts),
         combine_investments([a.investments for a in accounts.values() if a.investments is not None]),
-        None if holdings is None or holdings.empty else price_history(holdings, pd.Timestamp(end_date)),
+        None if holdings is None else price_history(holdings, last_day, market),
         dividends_from_entries(content.entries),
     )

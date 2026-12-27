@@ -33,7 +33,7 @@ def _unrealized_gains(accounts: AccountList) -> Optional[float]:
     """Market value over cost of every Investment account's shares, on the last day."""
     frames = [
         a.investments for a in accounts.values()
-        if getattr(a, "investments", None) is not None and len(a.investments)
+        if a.investments is not None and len(a.investments)
     ]
     if not frames:
         return None

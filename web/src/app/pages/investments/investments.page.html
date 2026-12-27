@@ -1,4 +1,4 @@
-@if (investments.value(); as inv) {
+@if (investments.hasValue() && investments.value(); as inv) {
   <p class="as-of">
     As of {{ date(inv.as_of) }}
     @if (inv.totals.prices_through) {
@@ -62,7 +62,7 @@
   <mat-card appearance="outlined" class="panel">
     <app-holdings-table
       [positions]="inv.positions"
-      [returns]="returns.value()?.returns"
+      [returns]="returns.hasValue() ? returns.value().returns : undefined"
       [returnsUnavailable]="returnsUnavailable()"
       [asOf]="inv.as_of"
       [(selected)]="selected"

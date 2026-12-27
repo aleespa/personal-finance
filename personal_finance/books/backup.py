@@ -33,8 +33,6 @@ NEWER = "This backup was made by a newer version of the app."
 OLDER = "This backup was made by an older version of the app and can't be restored."
 _SKIPPED = {"book_id", "file_bytes"}
 
-# Schema revision -> function upgrading tables in that revision's shape to the next revision's.
-# Empty until a migration changes a backed-up table.
 def _drop_holdings_bank(tables: dict[str, list[dict]]) -> dict[str, list[dict]]:
     """0001 -> 0002: the Holdings bank row and the `holdings` column are gone."""
     banks = [
@@ -45,6 +43,7 @@ def _drop_holdings_bank(tables: dict[str, list[dict]]) -> dict[str, list[dict]]:
 
 
 # Keyed by the revision a backup is upgraded from, to the next one in the history.
+# Schema revision -> function upgrading tables in that revision's shape to the next revision's.
 UPGRADES: dict[str, Callable[[dict[str, list[dict]]], dict[str, list[dict]]]] = {"0001": _drop_holdings_bank}
 
 

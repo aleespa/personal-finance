@@ -1,5 +1,5 @@
 from collections import UserDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional, Literal
 
 import pandas as pd
@@ -74,9 +74,6 @@ class AccountList(UserDict):
     def get_ids(self) -> list[str]:
         return list(self.data.keys())
 
-    def get_account(self, account_id: str) -> Account:
-        return self.data[account_id]
-
     def calculate_balances(self, start_date: Optional[str] = None, end_date: Optional[str] = None):
         if not self.data:
             self.merged_balances = pd.DataFrame()
@@ -134,7 +131,3 @@ class AccountList(UserDict):
         if isinstance(key, int):
             return list(self.data.values())[key]
         return super().__getitem__(key)
-
-
-
-

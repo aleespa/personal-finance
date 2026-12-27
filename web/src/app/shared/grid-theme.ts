@@ -1,8 +1,18 @@
 import { Signal, computed } from '@angular/core';
 import {
-  AllCommunityModule,
+  CellStyleModule,
+  ClientSideRowModelModule,
+  DateEditorModule,
   ModuleRegistry,
+  NumberEditorModule,
+  RowApiModule,
+  RowSelectionModule,
+  RowStyleModule,
+  SelectEditorModule,
+  TextEditorModule,
   type Theme,
+  TooltipModule,
+  ValidationModule,
   colorSchemeDark,
   colorSchemeLight,
   themeQuartz,
@@ -10,7 +20,26 @@ import {
 
 import { ThemeService } from '../core/theme.service';
 
-ModuleRegistry.registerModules([AllCommunityModule]);
+// Only what the grids use: all of AG Grid is a third bigger. Using a feature whose
+// module is missing here logs an error in the browser's console.
+ModuleRegistry.registerModules([
+  CellStyleModule,
+  ClientSideRowModelModule,
+  DateEditorModule,
+  NumberEditorModule,
+  RowApiModule,
+  RowSelectionModule,
+  RowStyleModule,
+  SelectEditorModule,
+  TextEditorModule,
+  TooltipModule,
+]);
+
+// Explains those errors, in development and tests only.
+declare const ngDevMode: unknown;
+if (ngDevMode) {
+  ModuleRegistry.registerModules([ValidationModule]);
+}
 
 // AG Grid styled with Material's tokens, so grids follow the light/dark toggle.
 const GRID_PARAMS = {

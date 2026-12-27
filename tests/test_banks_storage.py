@@ -6,7 +6,7 @@ from uuid import uuid4
 import pandas as pd
 
 from personal_finance.api.main import create_app
-from personal_finance.books.banks import finalize_banks
+from personal_finance.books.editing import finalize_banks
 from personal_finance.books.content import AccountRecord, BankRecord, BookContent
 from personal_finance.books.editing import Change
 from personal_finance.books.repository import BookRepository, BookRows, Closures

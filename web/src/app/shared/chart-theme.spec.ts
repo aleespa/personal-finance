@@ -1,7 +1,6 @@
 import { contrastRatio } from './contrast';
 import {
   BANK_PALETTE,
-  sequentialColor,
   themedData,
   themedLayout,
 } from './chart-theme';
@@ -113,41 +112,6 @@ describe('themedData', () => {
     const copy = structuredClone(data);
     themedData(data, 'dark');
     expect(data).toEqual(copy);
-  });
-
-  describe('numeric sequential bars', () => {
-    const bars = [
-      {
-        type: 'bar',
-        meta: 'sequential',
-        marker: { color: [0.5], cmin: 0, cmax: 1, colorscale: [[0, '#cde2fb'], [1, '#184f95']] },
-      },
-    ];
-    type M = { marker: Record<string, unknown> };
-
-    it('sets the theme scale on the marker and leaves numbers alone', () => {
-      const [light] = themedData(bars, 'light') as unknown as M[];
-      const [dark] = themedData(bars, 'dark') as unknown as M[];
-      expect(light.marker['color']).toEqual([0.5]);
-      expect(light.marker['colorscale']).toEqual([[0, '#cde2fb'], [1, '#184f95']]);
-      expect(dark.marker['color']).toEqual([0.5]);
-      expect(dark.marker['colorscale']).toEqual([[0, '#184f95'], [1, '#86b6ef']]);
-    });
-
-    it('keeps numeric colours on solid blocks', () => {
-      const solid = [{ type: 'bar', meta: 'sequential', marker: { color: 0.2 } }];
-      const [themed] = themedData(solid, 'light') as unknown as M[];
-      expect(themed.marker['color']).toBe(0.2);
-    });
-  });
-});
-
-describe('sequentialColor', () => {
-  it('interpolates the theme stops by rank', () => {
-    expect(sequentialColor(0, 'light')).toBe('#cde2fb');
-    expect(sequentialColor(1, 'light')).toBe('#184f95');
-    expect(sequentialColor(0, 'dark')).toBe('#184f95');
-    expect(sequentialColor(1, 'dark')).toBe('#86b6ef');
   });
 });
 

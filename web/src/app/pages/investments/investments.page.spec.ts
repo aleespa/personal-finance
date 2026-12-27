@@ -97,19 +97,39 @@ describe('InvestmentsPage', () => {
     fixture.detectChanges();
   }
 
-  async function setup() {
+  async function setup(returnsFail = false) {
     const fixture = TestBed.createComponent(InvestmentsPage);
     TestBed.tick();
     http.expectOne(`${BASE}/investments`).flush(INVESTMENTS);
     await settle(fixture);
-    http.expectOne(`${BASE}/investments/returns`).flush({
-      returns: { 'AAA.L': { return_1y: 0.125, volatility_1y: 0.2, spark: [1, 2, 3] } },
-    });
+    const returns = http.expectOne(`${BASE}/investments/returns`);
+    if (returnsFail) {
+      returns.flush({ detail: 'No prices.' }, { status: 503, statusText: 'Unavailable' });
+    } else {
+      returns.flush({
+        returns: { 'AAA.L': { return_1y: 0.125, volatility_1y: 0.2, spark: [1, 2, 3] } },
+      });
+    }
     await settle(fixture);
     return fixture;
   }
 
   const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+  it('still shows the holdings when market data is unavailable', async () => {
+    const el = (await setup(true)).nativeElement as HTMLElement;
+    expect(el.querySelectorAll('app-holdings-table tr.mat-mdc-row').length).toBe(2);
+    expect(text(el)).not.toContain('Loading');
+  });
+
+  it('shows why the page could not load', async () => {
+    const fixture = TestBed.createComponent(InvestmentsPage);
+    TestBed.tick();
+    const failed = { status: 409, statusText: 'Conflict' };
+    http.expectOne(`${BASE}/investments`).flush({ detail: 'No holdings.' }, failed);
+    await settle(fixture);
+    expect(text(fixture.nativeElement)).toContain('No holdings.');
+  });
 
   it('lists the current holdings with their figures and warnings', async () => {
     const fixture = await setup();

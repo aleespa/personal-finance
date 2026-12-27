@@ -1,10 +1,9 @@
 import unittest
-from dataclasses import replace
 from datetime import date, datetime
 from uuid import uuid4
 
 from personal_finance.books.content import (
-    AccountRecord, BlockRecord, BookContent, EntryRecord, ImporterRecord, TradeDetails,
+    AccountRecord, BlockRecord, EntryRecord, ImporterRecord, TradeDetails,
 )
 from personal_finance.books.imports import plan_import
 from personal_finance.books.repository import BookRows

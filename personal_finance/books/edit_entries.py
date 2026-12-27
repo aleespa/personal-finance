@@ -9,7 +9,7 @@ from uuid import UUID
 
 from personal_finance.books import coverage
 from personal_finance.books.content import BlockRecord, BookContent, EntryRecord, TradeDetails
-from personal_finance.books.editing import Change, EditInvalid
+from personal_finance.books.editing import Change, EditInvalid, find_account
 from personal_finance.books.repository import BookRows, Closures
 
 ENTRY_KIND = "manual edit"
@@ -82,9 +82,7 @@ def set_entries(
     rows: BookRows, account_uid: UUID, items: list[EntryInput], new_tickers: dict[str, str | None],
     covered_from: date | None = None, covered_to: date | None = None,
 ) -> Change:
-    account = next((a for _, a in rows.accounts if a.account_uid == account_uid), None)
-    if account is None:
-        raise EditInvalid([(("path", "account_uid"), "Unknown account.")])
+    _, account = find_account(rows, account_uid)
     stored = {i: e for i, e in rows.entries if e.account_uid == account_uid}
     old = [stored.get(item.id) for item in items]
     same = [o is not None and _unchanged(o, item) for o, item in zip(old, items)]
@@ -196,9 +194,9 @@ def _plan_coverage(
         else:
             add, close = coverage.place_block(rows, account_uid, start, end)
     if not problems:
-        all_blocks = [b for i, b in rows.blocks if i not in set(close) and b.account_uid == account_uid] + add
+        all_blocks = [b for i, b in rows.blocks if i not in close and b.account_uid == account_uid] + add
         first = coverage.first_covered(all_blocks)
-        for i, (item, day) in enumerate(zip(items, days)):
+        for i, day in enumerate(days):
             if same[i] or i in dated or coverage.covered(all_blocks, day):
                 continue
             where = ("body", "entries", i, "date")

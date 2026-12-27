@@ -4,7 +4,9 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 
-import { DATE_TEXT_ERROR, DateTextCheck } from './date-text-check.directive';
+import { DateTextCheck } from './date-text-check.directive';
+
+const DATE_TEXT_ERROR = 'Enter a date as dd/mm/yyyy.';
 import { provideDayFirstDateAdapter } from './day-first-date-adapter';
 
 @Component({

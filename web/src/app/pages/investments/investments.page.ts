@@ -7,17 +7,11 @@ import { BookService } from '../../core/book.service';
 import { InvestmentReturns, Investments, PlotlyFigure } from '../../core/models';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 import { errorMessage } from '../../shared/errors';
-import { formatGbpPence, formatIsoDate, formatSignedGbpPence } from '../../shared/format';
+import { formatGbpPence, formatIsoDate, formatSignedGbpPence, formatSignedPercent } from '../../shared/format';
+import { valueOf } from '../../shared/resource';
 import { CompareCardComponent } from './compare-card.component';
 import { HoldingDetailsComponent } from './holding-details.component';
 import { HoldingsTableComponent } from './holdings-table.component';
-
-const signedPercent = new Intl.NumberFormat('en-GB', {
-  style: 'percent',
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-  signDisplay: 'exceptZero',
-});
 
 @Component({
   selector: 'app-investments-page',
@@ -40,7 +34,7 @@ export class InvestmentsPage {
     this.books.request('investments'),
   );
   protected readonly error = computed(() => errorMessage(this.investments.error()));
-  protected readonly positions = computed(() => this.investments.value()?.positions ?? []);
+  protected readonly positions = computed(() => valueOf(this.investments)?.positions ?? []);
 
   /** Market data for the table's 1Y columns; slower, so it loads on its own. */
   protected readonly returns = httpResource<InvestmentReturns>(() =>
@@ -68,5 +62,5 @@ export class InvestmentsPage {
   protected readonly gbp = formatGbpPence;
   protected readonly signedGbp = formatSignedGbpPence;
   protected readonly date = formatIsoDate;
-  protected readonly signedPercent = (value: number) => signedPercent.format(value);
+  protected readonly signedPercent = formatSignedPercent;
 }

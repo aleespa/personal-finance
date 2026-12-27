@@ -14,6 +14,7 @@ import { BookInfo, UpdateInfo } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage } from '../../shared/errors';
 import { sortRows } from '../../shared/table-sort';
+import { valueOf } from '../../shared/resource';
 
 @Component({
   selector: 'app-history-page',
@@ -32,7 +33,7 @@ export class HistoryPage {
   protected readonly columns = ['seq', 'date', 'as_of', 'kind', 'summary', 'actions'];
   protected readonly sort = signal<Sort>({ active: '', direction: '' });
   protected readonly rows = computed(() =>
-    sortRows(this.bookService.updates.value() ?? [], this.sort(), {
+    sortRows(valueOf(this.bookService.updates) ?? [], this.sort(), {
       seq: (u) => u.seq,
       date: (u) => u.created_at,
     }),

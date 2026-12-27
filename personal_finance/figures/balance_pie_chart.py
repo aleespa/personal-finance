@@ -2,7 +2,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from personal_finance.figures.bank_colors import bank_groups, bank_of, shade_meta
-from personal_finance.figures.colors import NEGATIVE, OTHER, POSITIVE
+from personal_finance.figures.colors import NEGATIVE, POSITIVE
 
 
 def plot_account_balance_pie(accounts, selected_date, colors: dict[str, str] | None = None):

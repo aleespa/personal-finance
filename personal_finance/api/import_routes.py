@@ -94,14 +94,10 @@ def _number(value) -> Optional[float]:
 
 
 def _row_out(entry: EntryRecord) -> ImportRowOut:
-    trade = entry.trade
     return ImportRowOut(
         date=entry.date.isoformat(), description=entry.description, amount=_number(entry.amount),
         balance=_number(entry.balance), external_id=entry.external_id,
-        trade=None if trade is None else TradeOut(
-            isin=trade.isin, name=trade.name, type=trade.type, shares=abs(trade.shares),
-            price=trade.price, amount=trade.amount,
-        ),
+        trade=TradeOut.of(entry.trade),
     )
 
 

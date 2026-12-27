@@ -53,15 +53,6 @@ const DARK_SLOT = new Map<string, string>([
   [TOKENS.light.ink, TOKENS.dark.ink],
 ]);
 
-/**
- * Returns `data` themed for `mode`. Palette colours arrive as the light
- * categorical steps; in dark mode each becomes its validated dark step. Any
- * other explicit colour (bank brand colours) is nudged just far enough to
- * reach 3:1 contrast on the surface: lighter for near-black brands in dark
- * mode, darker for pale ones in light mode. Bars and treemap tiles get a thin
- * surface-coloured outline, so stacked segments and same-coloured tiles stay
- * apart. Heatmaps marked `meta: 'sequential'` get the theme's one-hue scale.
- */
 /** A colour as the charts draw it: palette slots swap to their dark step, others reach 3:1. */
 export function themedColor(value: string, mode: ThemeMode): string {
   const slot = value.toLowerCase();
@@ -80,6 +71,15 @@ export function accountShade(meta: readonly [string, number, number], mode: Them
   return shadeOnSurface(themedColor(brand, mode), index, count, TOKENS[mode].surface);
 }
 
+/**
+ * Returns `data` themed for `mode`. Palette colours arrive as the light
+ * categorical steps; in dark mode each becomes its validated dark step. Any
+ * other explicit colour (bank brand colours) is nudged just far enough to
+ * reach 3:1 contrast on the surface: lighter for near-black brands in dark
+ * mode, darker for pale ones in light mode. Bars and treemap tiles get a thin
+ * surface-coloured outline, so stacked segments and same-coloured tiles stay
+ * apart. Heatmaps marked `meta: 'sequential'` get the theme's one-hue scale.
+ */
 export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
   const surface = TOKENS[mode].surface;
   const recolor = (value: unknown): unknown => {
@@ -93,8 +93,6 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
     if (!Array.isArray(meta) || typeof meta[0] !== 'string') return null;
     return accountShade(meta as [string, number, number], mode);
   };
-  const isNumeric = (value: unknown): boolean =>
-    typeof value === 'number' || (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'number'));
 
   return data.map((trace) => {
     const themed: Trace = { ...trace };
@@ -118,16 +116,10 @@ export function themedData(data: Trace[], mode: ThemeMode): Trace[] {
     }
     if (trace['meta'] === 'sequential') {
       const [low, high] = TOKENS[mode].sequential;
-      const scale = [
+      themed['colorscale'] = [
         [0, low],
         [1, high],
       ];
-      if (marker && isNumeric(marker['color'])) {
-        // Numeric marker colours (coverage blocks, ranked 0..1) follow the theme's scale.
-        themed['marker'] = { ...(themed['marker'] as Record<string, unknown>), colorscale: scale };
-      } else {
-        themed['colorscale'] = scale;
-      }
     }
     const line = trace['line'] as Record<string, unknown> | undefined;
     if (line && 'color' in line) {
@@ -213,15 +205,6 @@ function themedAxis(axis: Layout | undefined, t: Tokens): Layout {
         : title,
     automargin: true,
   };
-}
-
-const hexChannels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-
-/** The theme's sequential colour at `rank` (0 = low end, 1 = high end), as the charts draw it. */
-export function sequentialColor(rank: number, mode: ThemeMode): string {
-  const [low, high] = TOKENS[mode].sequential.map(hexChannels);
-  const mix = low.map((c, i) => Math.round(c + (high[i] - c) * rank));
-  return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** Colours of the coverage chart's gap and behind segments, as the charts draw them. */

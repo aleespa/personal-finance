@@ -735,7 +735,6 @@ dependencies = [
     { name = "fastapi" },
     { name = "openpyxl" },
     { name = "pandas" },
-    { name = "pandas-stubs" },
     { name = "pandera" },
     { name = "plotly" },
     { name = "psycopg", extra = ["binary"] },
@@ -752,6 +751,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "httpx2" },
+    { name = "pandas-stubs" },
 ]
 
 [package.metadata]
@@ -760,7 +760,6 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.143.0" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=2.3.3" },
-    { name = "pandas-stubs", specifier = "~=2.3.3" },
     { name = "pandera", specifier = ">=0.30.1" },
     { name = "plotly", specifier = "==6.5.2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
@@ -775,7 +774,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "httpx2", specifier = ">=2.13.1" }]
+dev = [
+    { name = "httpx2", specifier = ">=2.13.1" },
+    { name = "pandas-stubs", specifier = "~=2.3.3" },
+]
 
 [[package]]
 name = "platformdirs"

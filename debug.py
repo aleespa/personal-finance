@@ -33,18 +33,10 @@ def main():
     accounts = create_accounts(sheets)
     print(f"Loaded {len(accounts)} accounts: {accounts.get_ids()}")
     for account_id, account in accounts.items():
-        if account.type == "Investment" and account_id != "Holdings":
+        if account.type == "Investment":
             print(f"\n--- Investment account {account_id} ---")
             print(account.transactions[["date", "balance"]].tail(5))
     
-    if "Holdings" in accounts:
-        print("\n--- Holdings Account Debug ---")
-        holdings_acc = accounts["Holdings"]
-        tx_cols = holdings_acc.transactions.columns.tolist()
-        print("Transactions columns:", tx_cols)
-        print("Recent transactions summary:")
-        print(holdings_acc.transactions[["date", "balance", "valuation"]].tail(5))
-        
     print("\n--- Testing calculate_balances ---")
     accounts.calculate_balances()
     print("Merged balances calculated.")

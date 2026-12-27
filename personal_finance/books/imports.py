@@ -68,6 +68,7 @@ def plan_import(
     days = [e.date.date() for entries in parsed.values() for e in entries]
     first = start or (min(days) if days else date.today())
     last = end or (max(days) if days else first)
+    day_before = first - timedelta(days=1)
     accounts = {a.account_uid: a for _, a in rows.accounts}
     errors: list[str] = []
     plans: list[AccountPlan] = []
@@ -96,6 +97,10 @@ def plan_import(
             key=lambda t: t[:3],
         )
         blocks = coverage.account_blocks((b for _, b in rows.blocks), uid)
+        # The balance before the import: the one given, else the last one known from coverage.
+        previous = opening_balances.get(uid)
+        if previous is None and coverage.covered(blocks, day_before):
+            previous = next((e.balance for d, _, _, e in reversed(existing) if d.date() <= day_before), 0.0)
         opening: float | None = None
         needs_opening = False
         given = [_balance(e) for e in entries]
@@ -117,40 +122,25 @@ def plan_import(
                         " doesn't follow from the previous balance and the amount."
                     )
         else:
-            day = first - timedelta(days=1)
-            if uid in opening_balances:
-                opening = opening_balances[uid]
-            elif coverage.covered(blocks, day):
-                before = [e for d, _, _, e in existing if d.date() <= day]
-                opening = before[-1].balance if before else 0.0
-            else:
-                needs_opening = True
-                errors.append(f"{name}: enter the balance at the end of {day:%d/%m/%Y}.")
-            running = opening if opening is not None else 0.0
+            opening, needs_opening = previous, previous is None
+            if needs_opening:
+                errors.append(f"{name}: enter the balance at the end of {day_before:%d/%m/%Y}.")
+            running = opening or 0.0
             balances = []
             for e in entries:
                 running += e.amount or 0.0
                 balances.append(running)
         filled = [replace(e, balance=b) for e, b in zip(entries, balances)]
-        previous = opening
-        if previous is None and uid in opening_balances:
-            previous = opening_balances[uid]
-        if previous is None:
-            day = first - timedelta(days=1)
-            if coverage.covered(blocks, day):
-                before = [e for d, _, _, e in existing if d.date() <= day]
-                previous = before[-1].balance if before else 0.0
         filled = _fill_from(filled, previous)
 
         add, close_blocks = coverage.place_block(rows, uid, first, last)
         replaced_ids = [i for i, e in rows.entries if e.account_uid == uid and first <= e.date.date() <= last]
-        overlapped = [b for i, b in rows.blocks if i in set(close_blocks)]
+        overlapped = [b for i, b in rows.blocks if i in close_blocks]
         message = (
             overlap_message(account, first, last, overlapped, len(replaced_ids))
             if close_blocks or replaced_ids else None
         )
-        after = [e for d, _, _, e in existing if d.date() > last]
-        next_balance = after[0].balance if after else None
+        next_balance = next((e.balance for d, _, _, e in existing if d.date() > last), None)
         closing = balances[-1] if balances else (opening or 0.0)
         plans.append(AccountPlan(uid, name, filled, len(replaced_ids), message, opening, needs_opening,
                                  closing, next_balance))
@@ -158,8 +148,7 @@ def plan_import(
         add_blocks += add
         close_entries += replaced_ids
         close_all_blocks += close_blocks
-        n = len(filled)
-        part = f"{name} {entries_text(n)}"
+        part = f"{name} {entries_text(len(filled))}"
         if replaced_ids:
             part += f" ({len(replaced_ids)} replaced)"
         summary_parts.append(part)
@@ -174,5 +163,8 @@ def plan_import(
         summary = (
             f"Import {importer.name}: {', '.join(summary_parts)}, {first:%d %b}–{last:%d %b %Y}"
         )
-        change = Change(KIND, summary, BookContent([], add_entries, given_tickers, add_blocks), Closures(entries=close_entries, blocks=close_all_blocks))
+        change = Change(
+            KIND, summary, BookContent([], add_entries, given_tickers, add_blocks),
+            Closures(entries=close_entries, blocks=close_all_blocks),
+        )
     return ImportPlan(first, last, plans, missing, errors, overlaps, change)

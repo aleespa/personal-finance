@@ -147,6 +147,7 @@ const COLUMNS: (ColDef<AccountStats> | ColGroupDef<AccountStats>)[] = [
         field: 'trend',
         cellRenderer: (p: ICellRendererParams<AccountStats>) => sparklineElement(p.data?.trend ?? []),
         cellClass: 'trend',
+        cellDataType: false,
         sortable: false,
         width: 145,
       },

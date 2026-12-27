@@ -5,14 +5,19 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
+from uuid import uuid4
 
 import pandas as pd
 import requests
 
 from personal_finance import holdings
 from personal_finance.api.main import create_app
+from personal_finance.books.seed import content_from_workbook
+from personal_finance.books.version import build_version
+from personal_finance.data import read_workbook
 from personal_finance.paths import PROJECT_ROOT, data_dir
 from tests.auth_client import anonymous_client
 
@@ -105,6 +110,16 @@ class PriceCacheTests(unittest.TestCase):
         _, calls = self.prices(pd.Series(dtype=float))
         self.assertEqual(calls, 0)
         self.assertEqual([p.name for p in self.folder.iterdir()], ["price_cache.csv"])
+
+
+    def test_a_version_reads_the_cache_once(self):
+        content = content_from_workbook(read_workbook("data/demo_data.xlsx")).content
+        with mock.patch.object(holdings, "_fetch_from_yf", return_value=pd.Series(dtype=float)), \
+             mock.patch.object(holdings, "_market_prices", wraps=holdings._market_prices) as looked_up, \
+             mock.patch("personal_finance.fx.data_dir", return_value=self.folder), \
+             mock.patch("personal_finance.fx._fetch", return_value=pd.Series(dtype=float)):
+            build_version(content, date(2025, 6, 1), uuid4(), 1)
+        looked_up.assert_called_once()
 
 
 class EodhdLogTests(unittest.TestCase):

@@ -27,6 +27,21 @@ class FrontendServingTests(unittest.TestCase):
     def test_static_file(self):
         self.assertIn("main", self.client.get("/main.js").text)
 
+    def test_only_hashed_files_are_cached(self):
+        (self.dist / "chunk-B-qwKfY_.js").write_text("hashed")
+        def cached(path):
+            return self.client.get(path).headers["cache-control"]
+        self.assertIn("immutable", cached("/chunk-B-qwKfY_.js"))
+        # A chunk from an earlier build is answered with index.html, which must not stick.
+        for path in ("/", "/main.js", "/accounts", "/chunk-OLDBUILD.js"):
+            self.assertEqual(cached(path), "no-cache", path)
+
+    def test_large_files_are_compressed(self):
+        (self.dist / "big.js").write_text("x" * 5000)
+        response = self.client.get("/big.js", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual((response.headers["content-encoding"], len(response.text)), ("gzip", 5000))
+        self.assertNotIn("content-encoding", self.client.get("/main.js").headers)
+
     def test_deep_link_falls_back_to_index(self):
         response = self.client.get("/accounts")
         self.assertEqual(response.status_code, 200)

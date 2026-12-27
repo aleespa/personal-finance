@@ -11,9 +11,8 @@ individually. "No bank", and a bank without a colour, are the neutral ``OTHER``.
 import colorsys
 from dataclasses import dataclass
 
+from personal_finance.books.banks import NO_BANK
 from personal_finance.figures.colors import OTHER
-
-NO_BANK = "No bank"
 
 # Shades step lightness by this much, alternately lighter and darker, within these bounds.
 _STEP = 0.10

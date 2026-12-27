@@ -17,6 +17,7 @@ import { CoverageTimelineComponent } from '../../shared/coverage-timeline.compon
 import { errorMessage } from '../../shared/errors';
 import { ExchangeRatesComponent } from '../../shared/exchange-rates.component';
 import { formatGbp, formatIsoDate, moneyFormat } from '../../shared/format';
+import { valueOf } from '../../shared/resource';
 import { BalancesGridComponent } from './balances-grid.component';
 import { AccountsTableComponent } from './accounts-table.component';
 import { EntriesTableComponent } from './entries-table.component';
@@ -60,7 +61,7 @@ export class AccountsPage {
    * while it still exists.
    */
   protected readonly account = linkedSignal<AccountStats[] | undefined, string | undefined>({
-    source: () => this.table.value()?.accounts,
+    source: () => valueOf(this.table)?.accounts,
     computation: (rows, previous) => {
       if (previous?.value && rows?.some((r) => r.id === previous.value)) {
         return previous.value;
@@ -70,7 +71,7 @@ export class AccountsPage {
     },
   });
   protected readonly selected = computed(() =>
-    this.table.value()?.accounts.find((a) => a.id === this.account()),
+    valueOf(this.table)?.accounts.find((a) => a.id === this.account()),
   );
 
   /** The entries editor for the shown account; only on the latest version. */
@@ -95,11 +96,10 @@ export class AccountsPage {
   );
   protected readonly flows = httpResource<PlotlyFigure>(() => this.request('charts/account-flows'));
   protected readonly activity = httpResource<PlotlyFigure>(() => this.request('charts/account-activity'));
-  protected readonly hasCoverage = computed(() => this.account() !== undefined);
   protected readonly coverage = httpResource<CoverageTable>(() => this.workbook.url('coverage'));
   /** The shown account's coverage, for the legend. */
   protected readonly selectedCoverage = computed(() => {
-    const accounts = this.coverage.value()?.accounts.filter((a) => a.id === this.account());
+    const accounts = valueOf(this.coverage)?.accounts.filter((a) => a.id === this.account());
     return accounts?.length ? accounts : null;
   });
   protected readonly entries = httpResource<EntriesTable>(() => this.request('entries'));

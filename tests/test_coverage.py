@@ -1,6 +1,6 @@
 import unittest
 from datetime import date, datetime
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from personal_finance.books.content import BlockRecord, BookContent, EntryRecord
 from personal_finance.books.coverage import (

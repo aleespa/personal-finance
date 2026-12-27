@@ -5,7 +5,7 @@
 
 <app-exchange-rates />
 
-@if (table.value()) {
+@if (table.hasValue() && table.value()) {
   <div class="grid active">
     @for (row of active(); track row.name) {
       <ng-container *ngTemplateOutlet="bankCard; context: { $implicit: row }" />

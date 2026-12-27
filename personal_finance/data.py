@@ -41,8 +41,11 @@ def read_accounts_table(data: dict[str, pd.DataFrame]) -> pd.DataFrame | None:
     return accounts_table
 
 
-def create_accounts(data: dict[str, pd.DataFrame], end_date: date | None = None):
-    """The accounts in pipeline sheets (``books.sheets.content_to_sheets``)."""
+def create_accounts(
+    data: dict[str, pd.DataFrame], end_date: date | None = None, market: dict[str, pd.Series] | None = None,
+) -> AccountList:
+    """The accounts in pipeline sheets (``books.sheets.content_to_sheets``). ``market`` are the
+    prices of the traded ISINs (``holdings.market_prices``), looked up when not given."""
     accounts_dict = {}
     trades = create_holdings(data)
 
@@ -61,20 +64,20 @@ def create_accounts(data: dict[str, pd.DataFrame], end_date: date | None = None)
                 status="Closed" if closed_date is not None else "Active",
                 transactions=transactions,
                 closed_date=closed_date,
-                investments=_investments(trades, account_id, end_date),
+                investments=_investments(trades, account_id, end_date, market),
             )
 
     return AccountList(accounts_dict)
 
 
-def _investments(trades: pd.DataFrame | None, account_id: str, end_date: date | None):
+def _investments(trades: pd.DataFrame | None, account_id: str, end_date: date | None, market):
     """The daily valuation of one account's trades, or None when it has none."""
     if trades is None or "account" not in trades:
         return None
     own = trades[trades["account"] == account_id].drop(columns="account")
     if own.empty:
         return None
-    return get_historical_holdings(own, end_date=None if end_date is None else pd.Timestamp(end_date))
+    return get_historical_holdings(own, end_date=None if end_date is None else pd.Timestamp(end_date), market=market)
 
 
 def _check_status_matches_closed_date(accounts_table: pd.DataFrame) -> None:

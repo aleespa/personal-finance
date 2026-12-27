@@ -1,13 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DOCUMENT,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,7 +11,8 @@ import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
 import { STALE_MESSAGE, TickerRow, TickersList } from '../../core/models';
 import { routeParam } from '../../core/route-param';
-import { errorMessage } from '../../shared/errors';
+import { warnBeforeUnload } from '../../core/unsaved-changes.guard';
+import { errorMessage, isStale } from '../../shared/errors';
 import { sortRows } from '../../shared/table-sort';
 
 @Component({
@@ -77,16 +69,7 @@ export class TickersPage {
 
   constructor() {
     this.reload();
-    // Closing or reloading the tab with edits asks the browser to confirm.
-    const window = inject(DOCUMENT).defaultView;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (this.hasUnsavedChanges()) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    };
-    window?.addEventListener('beforeunload', onBeforeUnload);
-    inject(DestroyRef).onDestroy(() => window?.removeEventListener('beforeunload', onBeforeUnload));
+    warnBeforeUnload(() => this.hasUnsavedChanges());
   }
 
   /** Any ticker differs from its loaded value, both trimmed. */
@@ -133,7 +116,7 @@ export class TickersPage {
       },
       error: (error: unknown) => {
         this.saving.set(false);
-        if (error instanceof HttpErrorResponse && error.status === 409 && isStale(error)) {
+        if (isStale(error)) {
           this.error.set(STALE_MESSAGE);
           this.stale.set(true);
         } else {
@@ -154,8 +137,4 @@ export class TickersPage {
   private saved(): void {
     this.books.afterSave(this.bookId).subscribe({ complete: () => this.reload() });
   }
-}
-
-function isStale(error: HttpErrorResponse): boolean {
-  return (error.error as { detail?: unknown } | null)?.detail === STALE_MESSAGE;
 }

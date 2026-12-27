@@ -1,7 +1,9 @@
 """Turn Book content back into the workbook-shaped sheets the pipeline reads."""
+from uuid import UUID
+
 import pandas as pd
 
-from personal_finance.books.content import BookContent
+from personal_finance.books.content import BookContent, EntryRecord
 from personal_finance.books.seed import content_from_workbook
 from personal_finance.data import read_workbook
 
@@ -11,9 +13,11 @@ _HOLDINGS_COLUMNS = [
 
 
 def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
-    with_entries = {e.account_uid for e in content.entries}
+    entries: dict[UUID, list[EntryRecord]] = {}
+    for entry in content.entries:
+        entries.setdefault(entry.account_uid, []).append(entry)
     accounts = sorted(
-        (a for a in content.accounts if a.account_uid in with_entries), key=lambda a: a.position
+        (a for a in content.accounts if a.account_uid in entries), key=lambda a: a.position
     )
     position = {a.account_uid: a.position for a in accounts}
     ids = {a.account_uid: a.account_id for a in accounts}
@@ -35,7 +39,7 @@ def content_to_sheets(content: BookContent) -> dict[str, pd.DataFrame]:
         )
     }
     for account in accounts:
-        rows = [e for e in content.entries if e.account_uid == account.account_uid]
+        rows = entries[account.account_uid]
         sheets[account.account_id] = pd.DataFrame(
             {
                 "Date": pd.to_datetime([e.date for e in rows]).normalize(),

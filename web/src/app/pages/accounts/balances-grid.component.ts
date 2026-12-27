@@ -22,6 +22,7 @@ import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { errorMessage } from '../../shared/errors';
 import { formatGbpPence } from '../../shared/format';
 import { gridTheme } from '../../shared/grid-theme';
+import { valueOf } from '../../shared/resource';
 
 type Row = BalancesTable['rows'][number];
 
@@ -76,7 +77,7 @@ export class BalancesGridComponent {
 
   /** The latest table, kept while the next one loads. */
   private readonly shown = linkedSignal<BalancesTable | undefined, BalancesTable | undefined>({
-    source: () => this.table.value(),
+    source: () => valueOf(this.table),
     computation: (next, previous) => next ?? previous?.value,
   });
   protected readonly rows = computed<Row[]>(() =>
