@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, field_validator
 
-from personal_finance.books.content import AccountRecord, BankRecord, EntryRecord
+from personal_finance.books.content import AccountRecord, BankRecord, EntryRecord, TradeDetails
 
 
 def _blank_to_none(value):
@@ -105,6 +105,13 @@ class TradeOut(BaseModel):
     shares: float
     price: float
     amount: float
+
+    @classmethod
+    def of(cls, trade: Optional[TradeDetails]) -> Optional["TradeOut"]:
+        return None if trade is None else cls(
+            isin=trade.isin, name=trade.name, type=trade.type, shares=abs(trade.shares),
+            price=trade.price, amount=trade.amount,
+        )
 
 
 class EntryIn(BaseModel):
@@ -209,12 +216,8 @@ class TickersBody(BaseModel):
 
 
 def entry_out(row_id: int, entry: EntryRecord, previous: Optional[float]) -> EntryOut:
-    trade = entry.trade
     return EntryOut(
         id=row_id, date=entry.date, balance=entry.balance, description=entry.description,
         change=None if previous is None else entry.balance - previous,
-        trade=None if trade is None else TradeOut(
-            isin=trade.isin, name=trade.name, type=trade.type, shares=abs(trade.shares),
-            price=trade.price, amount=trade.amount,
-        ),
+        trade=TradeOut.of(entry.trade),
     )

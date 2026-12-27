@@ -95,7 +95,7 @@ class TestHoldingsAnalysis(unittest.TestCase):
 
     def test_downloads_hold_the_shared_lock(self):
         # yf.download isn't thread-safe: concurrent requests mixed up each other's columns.
-        from personal_finance.holdings import YF_DOWNLOAD_LOCK
+        from personal_finance.fx import YF_DOWNLOAD_LOCK
 
         def download(*_, **__):
             self.assertTrue(YF_DOWNLOAD_LOCK.locked())

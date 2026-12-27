@@ -1,5 +1,6 @@
 import unittest
 from unittest import mock
+from uuid import UUID
 
 from personal_finance.api.main import create_app
 from tests.auth_client import signed_in_client
@@ -155,6 +156,46 @@ class EditApiTests(unittest.TestCase):
             # Content without entries isn't built at all.
             self.add_account(book, ACC2, base=1)
             build.assert_called_once()
+
+    def test_the_saved_version_is_the_one_the_database_gives(self):
+        """A save keeps the version it built; it must match one read back from the database."""
+        versions, client = self.app.state.versions, self.client
+        book = self.new_book()
+        self.add_account(book, {**ACC, "new_bank": {"name": "Northbank", "color": "#2A78D6"}})
+        self.add_account(book, INV, base=1)
+        uid, fund = self.uid(book), self.uid(book, 1)
+        trade = {"isin": "XS0000000001", "name": "Demo Fund", "type": "Buy", "shares": 2, "price": 5, "amount": 10}
+        base = f"/api/books/{book}"
+        steps = [
+            lambda n: client.put(f"{base}/accounts/{uid}/entries", json={"base_update": n, "entries": [
+                entry("2025-01-31", 100.0), entry("2025-01-31", 90.0), entry("2025-02-28", 130.0, description="Pay")]}),
+            lambda n: client.put(f"{base}/accounts/{fund}/entries", json={
+                "base_update": n, "entries": [entry("2025-02-01", 50.0), entry("2025-02-02", 40.0, trade=trade)],
+                "new_tickers": {"XS0000000001": "DEMO1.L"}}),
+            lambda n: client.post(f"{base}/accounts/{uid}/coverage", json={
+                "base_update": n, "start": "2025-02-10", "end": "2025-02-12", "confirm": True}),
+            lambda n: client.put(f"{base}/accounts/order", json={"base_update": n, "account_uids": [fund, uid]}),
+            lambda n: client.patch(f"{base}/accounts/{fund}", json={"base_update": n, "account": {
+                **INV, "account_id": "Renamed", "new_bank": {"name": "Eastbank", "color": "#eb6834"}}}),
+            lambda n: client.put(f"{base}/tickers", json={"base_update": n, "tickers": {"XS0000000001": None}}),
+        ]
+        pages = ["meta", "summary", "accounts", "banks", "coverage", "balances", "investments",
+                 "charts/balances-by-bank?view=account", "charts/balance-treemap"]
+        for n, step in enumerate(steps, 2):
+            r = step(n)
+            self.assertEqual(r.status_code, 201, r.text)
+            with self.subTest(r.json()["summary"]):
+                version = f"{base}/versions/{n + 1}"
+                with mock.patch("personal_finance.api.versions.build_version") as rebuilt:
+                    kept = [client.get(f"{version}/{page}") for page in pages]
+                rebuilt.assert_not_called()
+                versions.forget(UUID(book))
+                for page, response in zip(pages, kept):
+                    if not (page == "investments" and n == 2):  # no trades yet
+                        self.assertEqual(response.status_code, 200, page)
+                    self.assertEqual(response.json(), client.get(f"{version}/{page}").json(), page)
+                saved = versions.get(UUID(book), n + 1)
+                self.assertEqual(set(saved.coverage), set(saved.coverage_uids))
 
     def test_delete_with_entries_needs_confirmation(self):
         book, uid = self.book_with_entries()

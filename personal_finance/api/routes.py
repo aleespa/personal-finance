@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
-from personal_finance.account_stats import account_entries, account_stats
+from personal_finance.account_stats import account_entries, account_stats, coverage_flag
 from personal_finance.bank_stats import bank_rows
 from personal_finance.api.models import (
     AccountCoverage,
@@ -87,10 +87,8 @@ def version_meta(workbook: Version) -> VersionMeta:
 @router.get("/books/{book_id}/versions/{seq}/summary")
 def summary(workbook: Version) -> Summary:
     flags = [
-        r["flag"]
-        for r in account_stats(
-            workbook.accounts, workbook.coverage, workbook.end_date
-        )
+        coverage_flag(a.status, workbook.coverage.get(a.account_id, []), workbook.end_date)
+        for a in workbook.accounts.values()
     ]
     return Summary(
         **compute_summary(workbook.accounts),
@@ -113,7 +111,7 @@ def banks_table(workbook: Version) -> BanksTable:
 
 @router.get("/books/{book_id}/versions/{seq}/coverage")
 def coverage_table(workbook: Version) -> CoverageTable:
-    closed = _closed_dates(workbook)
+    closed = {a.account_id for a in workbook.accounts.values() if a.closed_date is not None}
     groups = bank_groups(workbook.accounts, workbook.bank_colors)
     return CoverageTable(
         end_date=workbook.end_date,
@@ -123,7 +121,7 @@ def coverage_table(workbook: Version) -> CoverageTable:
                 uid=workbook.coverage_uids[account_id],
                 covered_from=first_covered(blocks),
                 covered_through=covered_through(blocks),
-                behind=closed.get(account_id) is None
+                behind=account_id not in closed
                 and (covered_through(blocks) or workbook.end_date) < workbook.end_date,
                 # Accounts the version leaves out (no entries) aren't in any bank group.
                 shade=shade_meta(groups, account_id) if account_id in groups.shade_index else (OTHER, 0, 1),
@@ -212,18 +210,10 @@ def account_line_chart(
     )
 
 
-def _closed_dates(workbook: LoadedVersion) -> dict[str, Optional[date]]:
-    return {
-        a.account_id: None if a.closed_date is None or pd.isna(a.closed_date)
-        else pd.Timestamp(a.closed_date).date()
-        for a in workbook.accounts.values()
-    }
-
-
 def _account_uncovered(workbook: LoadedVersion, account: str) -> list[Gap]:
     """A closed account is only expected to be covered until it closed."""
-    closed = _closed_dates(workbook).get(account)
-    until = min(closed, workbook.end_date) if closed else workbook.end_date
+    closed = workbook.accounts[account].closed_date
+    until = workbook.end_date if closed is None else min(closed.date(), workbook.end_date)
     return uncovered_ranges(workbook.coverage.get(account, []), until)
 
 
@@ -277,7 +267,7 @@ def balance_treemap_chart(
 def balances_by_bank_chart(workbook: Version, view: Literal["bank", "account"] = "bank") -> Response:
     return figure_response(
         plot_stacked_ts_balance_by_bank(
-            workbook.accounts, None, None, view=view, uncovered=_uncovered(workbook, "total"),
+            workbook.accounts, view=view, uncovered=_uncovered(workbook, "total"),
             colors=workbook.bank_colors,
         )
     )

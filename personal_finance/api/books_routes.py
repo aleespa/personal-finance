@@ -100,8 +100,7 @@ def create_book_from_workbook(
         except Exception:
             logging.getLogger(__name__).exception("Could not delete Book %s after a failed upload", book.id)
         raise
-    version.book_id, version.seq, version.as_of = book.id, update.seq, update.as_of
-    request.app.state.versions.put(version)
+    request.app.state.versions.put(version, book.id, update)
     return _book_info(created)
 
 

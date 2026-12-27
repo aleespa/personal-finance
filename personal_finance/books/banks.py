@@ -1,4 +1,4 @@
-"""Pure bank rules: names, colours, and bank rows built from bank names (migration, old backups)."""
+"""Pure bank rules: names and colours."""
 import re
 from collections.abc import Iterable
 from uuid import UUID
@@ -41,26 +41,3 @@ def default_color(banks: Iterable[BankRecord]) -> str:
         if color not in used:
             return color
     return CATEGORICAL[len(own) % len(CATEGORICAL)]
-
-
-def finalize_banks(rows, change):
-    """Apply the bank invariants every write keeps.
-
-    Closes every bank no account uses after the change (dropping instead a row the change itself added for that bank).
-    `rows` is a `BookRows`, `change` an `editing.Change`; returns a `Change`.
-    """
-    from dataclasses import replace
-
-    from personal_finance.books.editing import preview
-
-    added = list(change.add.banks)
-    closed = list(change.close.banks)
-    used = {a.bank_uid for a in preview(rows, change).accounts if a.bank_uid is not None}
-    added = [b for b in added if b.bank_uid in used]
-    for row_id, bank in rows.banks:
-        if bank.bank_uid not in used and row_id not in closed:
-            closed.append(row_id)
-
-    if added == list(change.add.banks) and closed == list(change.close.banks):
-        return change
-    return replace(change, add=replace(change.add, banks=added), close=replace(change.close, banks=closed))

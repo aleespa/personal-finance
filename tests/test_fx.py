@@ -1,6 +1,8 @@
 """Exchange rates: the cache, failures, and balances converted to pounds."""
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -224,6 +226,29 @@ class RetryTests(unittest.TestCase):
             self.assertIs(cache.get(book, 1), good)
             clock.return_value = _RETRY_SECONDS * 9
             self.assertIs(cache.get(book, 1), good)
+
+    def test_a_slow_build_holds_up_only_its_own_version(self):
+        repo = mock.Mock()
+        repo.get_update.return_value = mock.Mock(undone=False)
+        cache, slow, quick = VersionCache(repo), uuid4(), uuid4()
+        started, release = threading.Event(), threading.Event()
+
+        def build(content, as_of, book, seq):
+            if book == slow:
+                started.set()
+                release.wait(10)
+            return mock.Mock(accounts=mock.Mock(rates=None))
+
+        with mock.patch("personal_finance.api.versions.build_version", side_effect=build) as built, \
+             ThreadPoolExecutor() as pool:
+            try:
+                waiting = [pool.submit(cache.get, slow, 1) for _ in range(3)]
+                self.assertTrue(started.wait(10))
+                pool.submit(cache.get, quick, 1).result(10)
+            finally:
+                release.set()
+            self.assertEqual(len({id(f.result(10)) for f in waiting}), 1)
+            self.assertEqual(built.call_count, 2)
 
 
 if __name__ == "__main__":

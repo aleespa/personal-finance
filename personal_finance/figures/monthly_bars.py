@@ -57,7 +57,8 @@ def plot_monthly_cumulative(year_data: dict[int, pd.DataFrame]) -> go.Figure:
     for rank, year in enumerate(sorted(year_data, reverse=True)):
         df = year_data[year]
         months = [int(m) for m in df.index]
-        start = pd.Timestamp(_AXIS_YEAR, months[0], 1) - pd.Timedelta(days=1) if months[0] > 1             else pd.Timestamp(_AXIS_YEAR, 1, 1)
+        start = pd.Timestamp(_AXIS_YEAR, months[0], 1) - pd.Timedelta(days=1) if months[0] > 1 \
+            else pd.Timestamp(_AXIS_YEAR, 1, 1)
         x = [start] + [pd.Timestamp(_AXIS_YEAR, m, 1) + pd.offsets.MonthEnd(0) for m in months]
         y = [0.0] + df["monthly_diff"].cumsum().astype(float).tolist()
         labels = ["Start"] + [pd.Timestamp(year, m, 1).strftime("%b %Y") for m in months]
@@ -77,48 +78,11 @@ def plot_monthly_cumulative(year_data: dict[int, pd.DataFrame]) -> go.Figure:
     return fig
 
 
-def prepare_monthly_diff(merged_balances: pd.DataFrame):
-    """Return a dict of {year: df} ready for plotting."""
-    df = monthly_balance_difference(merged_balances)
-    df = df.sort_index().dropna(subset=["monthly_diff"])
-
-    # Extract years safely even if index level name is unknown
-    if hasattr(df.index, "names") and "year" in df.index.names:
-        years = df.index.get_level_values("year").unique()
-    else:
-        # fallback if index levels aren't named
-        years = df.index.get_level_values(0).unique()
-
-    year_data = {}
-    for year in years:
-        if "year" in df.index.names:
-            sub = df.xs(year, level="year")
-        else:
-            sub = df.loc[year]  # fallback
-
-        year_data[int(year)] = sub.copy()
-
-    return year_data
-
-def monthly_balance_difference(df):
-    """
-    End-of-month balances + continuous month-to-month differences.
-    January difference is computed from previous December.
-    """
-    df = df.copy()
-    df.index = pd.to_datetime(df.index)
-
-    # Extract year & month
-    df['year'] = df.index.year
-    df['month'] = df.index.month
-
-    # End-of-month value
-    monthly = df.groupby(['year', 'month'])['total'].last()
-
-    # Continuous difference with no reset at January
-    monthly_diff = monthly.diff()
-
-    return pd.DataFrame({
-        'monthly_total': monthly,
-        'monthly_diff': monthly_diff
-    })
+def prepare_monthly_diff(merged_balances: pd.DataFrame) -> dict[int, pd.DataFrame]:
+    """Year -> its months (``monthly_total`` at the month's end and ``monthly_diff``, the change
+    since the month before, so January's is from December). The first month has no change."""
+    total = merged_balances["total"]
+    days = pd.DatetimeIndex(total.index)
+    monthly = total.groupby([days.year.rename("year"), days.month.rename("month")]).last()
+    changes = pd.DataFrame({"monthly_total": monthly, "monthly_diff": monthly.diff()}).dropna(subset=["monthly_diff"])
+    return {int(year): months.droplevel("year") for year, months in changes.groupby(level="year")}

@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import yfinance as yf
 
 from personal_finance.figures.colors import CATEGORICAL, INK
-from personal_finance.holdings import YF_DOWNLOAD_LOCK
+from personal_finance.fx import YF_DOWNLOAD_LOCK
 
 # Closes per (tickers, start, end). Several charts and the returns need the same
 # download; failed downloads are not stored so they are retried.
@@ -20,7 +20,7 @@ MAX_LINES = len(CATEGORICAL)
 
 
 def _prices(tickers, start: date, end: date) -> pd.DataFrame:
-    # One download at a time (holdings.YF_DOWNLOAD_LOCK); the cache check is inside, so a
+    # One download at a time (fx.YF_DOWNLOAD_LOCK); the cache check is inside, so a
     # request waiting on the same download then finds it cached.
     with YF_DOWNLOAD_LOCK:
         return _prices_unlocked(tickers, start, end)

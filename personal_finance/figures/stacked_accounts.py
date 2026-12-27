@@ -11,7 +11,7 @@ View = Literal["bank", "account"]
 
 
 def plot_stacked_ts_balance_by_bank(
-    accounts, start_date, end_date, view: View = "bank", uncovered: list[Gap] | None = None,
+    accounts, view: View = "bank", uncovered: list[Gap] | None = None,
     colors: dict[str, str] | None = None,
 ):
     """
@@ -29,8 +29,6 @@ def plot_stacked_ts_balance_by_bank(
     ----------
     accounts : AccountList
         The AccountList object with merged_balances
-    start_date, end_date : str or pd.Timestamp
-        Date range for the chart
     view : "bank" or "account"
     uncovered : list of Gap
         Periods no account's coverage vouches for, shaded behind the bars.
@@ -42,7 +40,7 @@ def plot_stacked_ts_balance_by_bank(
     groups = bank_groups(accounts, colors or {})
 
     monthly = (
-        accounts.merged_balances.loc[start_date:end_date]
+        accounts.merged_balances
         .drop(columns="total")
         .resample("ME")
         .last()

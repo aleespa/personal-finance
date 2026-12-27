@@ -14,6 +14,7 @@ def database_url() -> str:
     return url
 
 
-def make_engine(url: str) -> sa.Engine:
+def make_engine(url: str | None = None) -> sa.Engine:
+    """An engine for ``url``, by default the configured database."""
     # Fail fast when Postgres isn't running instead of waiting on the OS timeout.
-    return sa.create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
+    return sa.create_engine(url or database_url(), pool_pre_ping=True, connect_args={"connect_timeout": 5})

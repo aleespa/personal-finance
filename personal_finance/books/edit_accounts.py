@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from personal_finance.books import coverage
 from personal_finance.books.banks import check_color, check_name
 from personal_finance.books.content import AccountRecord, BankRecord, BookContent
-from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation
+from personal_finance.books.editing import Change, EditInvalid, NeedsConfirmation, find_account
 from personal_finance.books.repository import BookRows, Closures
 from personal_finance.schemas import ACCOUNT_TYPES, CURRENCIES
 
@@ -39,7 +39,7 @@ def add_account(rows: BookRows, data: AccountInput) -> Change:
 
 
 def edit_account(rows: BookRows, account_uid: UUID, data: AccountInput) -> Change:
-    row_id, old = _find(rows, account_uid)
+    row_id, old = find_account(rows, account_uid)
     _validate(rows, data, old)
     bank_uid, banks = _bank(data)
     new = _record(account_uid, old.position, data, bank_uid)
@@ -57,7 +57,7 @@ def edit_account(rows: BookRows, account_uid: UUID, data: AccountInput) -> Chang
 
 
 def delete_account(rows: BookRows, account_uid: UUID, with_entries: bool) -> Change:
-    row_id, old = _find(rows, account_uid)
+    row_id, old = find_account(rows, account_uid)
     for _, importer in rows.importers:
         if importer.account_uid == account_uid or account_uid in (importer.routes or {}).values():
             raise NeedsConfirmation(
@@ -88,13 +88,6 @@ def reorder_accounts(rows: BookRows, account_uids: list[UUID]) -> Change:
     return Change(
         KIND, "Reordered accounts", BookContent(added, [], {}), Closures(accounts=[i for i, _ in moved]),
     )
-
-
-def _find(rows: BookRows, account_uid: UUID) -> tuple[int, AccountRecord]:
-    for row_id, account in rows.accounts:
-        if account.account_uid == account_uid:
-            return row_id, account
-    raise EditInvalid([(("path", "account_uid"), "Unknown account.")])
 
 
 def _bank(data: AccountInput) -> tuple[UUID | None, list[BankRecord]]:
@@ -169,9 +162,6 @@ def _bank_problems(
         if (message := check_color(color)) is not None:
             problems.append(((*loc, "new_bank", "color"), message))
         return problems
-    if data.bank_uid is None:
+    if data.bank_uid is None or any(b.bank_uid == data.bank_uid for b in banks):
         return []
-    bank = next((b for b in banks if b.bank_uid == data.bank_uid), None)
-    if bank is None:
-        return [((*loc, "bank_uid"), "Unknown bank.")]
-    return []
+    return [((*loc, "bank_uid"), "Unknown bank.")]

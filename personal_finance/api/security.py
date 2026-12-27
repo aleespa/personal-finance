@@ -39,11 +39,11 @@ class SameOriginWrites:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["method"] not in _SAFE_METHODS:
-            if not _same_origin(Headers(scope=scope)):
-                response = JSONResponse({"detail": "This request didn't come from the app."}, status_code=403)
-                await response(scope, receive, send)
-                return
+        writes = scope["type"] == "http" and scope["method"] not in _SAFE_METHODS
+        if writes and not _same_origin(Headers(scope=scope)):
+            response = JSONResponse({"detail": "This request didn't come from the app."}, status_code=403)
+            await response(scope, receive, send)
+            return
         await self.app(scope, receive, send)
 
 

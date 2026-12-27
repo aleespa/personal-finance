@@ -45,6 +45,17 @@ def account_stats(
     return rows
 
 
+def coverage_flag(status: str, blocks: list[BlockRecord], end_day: date) -> Optional[str]:
+    """What is wrong with an active account's coverage: "gaps", "behind" (it ends before
+    ``end_day``), "gaps_behind" or None."""
+    through = covered_through(blocks)
+    if status != "Active" or through is None:
+        return None
+    return {(True, True): "gaps_behind", (True, False): "gaps", (False, True): "behind"}.get(
+        (bool(gaps(blocks)), through < end_day)
+    )
+
+
 def recorded_entries(transactions: pd.DataFrame) -> pd.DataFrame:
     """Recorded balances in order (within a day, by transaction number).
 
@@ -90,14 +101,7 @@ def _stats(
     last = entries["date"].max() if len(entries) else None
     closed = acc.closed_date
 
-    through = covered_through(blocks)
     found = gaps(blocks)
-    flag = None
-    if acc.status == "Active" and through is not None:
-        behind = through < end_day
-        flag = {(True, True): "gaps_behind", (True, False): "gaps", (False, True): "behind"}.get(
-            (bool(found), behind)
-        )
 
     steps = values["change"]
     lowest = values.loc[values["balance"].idxmin()] if len(values) else None
@@ -139,10 +143,10 @@ def _stats(
         "age_years": (lifetime_end - first).days / 365.25 if first is not None else None,
         "entries": len(entries),
         "entries_per_month": len(entries) / active_months if active_months else None,
-        "covered_through": through,
+        "covered_through": covered_through(blocks),
         "gaps": len(found),
         "gap_days": sum(g.days for g in found),
-        "flag": flag,
+        "flag": coverage_flag(acc.status, blocks, end_day),
         # Weekly balances over the last year, for the sparkline.
         "trend": [round(float(v), 2) for v in year.resample("W").last()],
     }
@@ -209,7 +213,7 @@ def account_entries(accounts: AccountList, account_id: str) -> dict:
     frame = frame.iloc[::-1]  # newest first, keeping same-day order reversed too
     rows = [
         {field: _cell(row[field], kind) for field, _, kind in columns}
-        for _, row in frame.iterrows()
+        for row in frame.to_dict("records")
     ]
     return {
         "columns": [{"field": f, "header": h, "kind": k} for f, h, k in columns],

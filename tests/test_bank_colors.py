@@ -106,12 +106,12 @@ class ChartColourTests(unittest.TestCase):
         cls.groups = bc.bank_groups(cls.accounts, cls.colors)
 
     def test_by_bank_view_uses_bank_colours(self):
-        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, colors=self.colors)
+        fig = plot_stacked_ts_balance_by_bank(self.accounts, colors=self.colors)
         legend = {t.name: t.marker.color for t in fig.data if t.showlegend}
         self.assertEqual(legend, self.groups.brand)
 
     def test_by_account_view_uses_shades(self):
-        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view="account", colors=self.colors)
+        fig = plot_stacked_ts_balance_by_bank(self.accounts, view="account", colors=self.colors)
         legend = {t.name: (t.legendgroup, t.marker.color) for t in fig.data if t.showlegend}
         self.assertEqual(set(legend), set(self.accounts.get_ids()))
         for account_id, (group, color) in legend.items():
@@ -122,7 +122,7 @@ class ChartColourTests(unittest.TestCase):
         monthly = self.accounts.merged_balances["total"].resample("ME").last()
         for view in ["bank", "account"]:
             with self.subTest(view=view):
-                fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view=view, colors=self.colors)
+                fig = plot_stacked_ts_balance_by_bank(self.accounts, view=view, colors=self.colors)
                 stacked = sum(pd.Series(t.y) for t in fig.data)
                 pd.testing.assert_series_equal(
                     stacked, pd.Series(monthly.to_numpy()), check_names=False
@@ -193,7 +193,7 @@ class ShadeMetaTests(unittest.TestCase):
     setUpClass = classmethod(ChartColourTests.setUpClass.__func__)
 
     def test_by_account_traces_carry_shade_meta(self):
-        fig = plot_stacked_ts_balance_by_bank(self.accounts, None, None, view="account", colors=self.colors)
+        fig = plot_stacked_ts_balance_by_bank(self.accounts, view="account", colors=self.colors)
         for trace in fig.data:
             group = self.groups.group_of[trace.name]
             index, count = self.groups.shade_index[trace.name]

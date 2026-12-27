@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 import sqlalchemy as sa
 
-from personal_finance.books.backup import TABLES as BACKUP_TABLES, BackupData
+from personal_finance.books.backup import TABLES as BACKUP_TABLES, VERSIONED, BackupData
 from personal_finance.books.content import (
     AccountRecord,
     BankRecord,
@@ -40,6 +40,8 @@ class StaleUpdate(Exception):
 
 
 ANY_LATEST = object()
+# The tables whose rows an update opens and closes; `Closures` has a field named after each.
+_VERSIONED = [tables.metadata.tables[name] for name in VERSIONED]
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ class UpdateRow:
 
 @dataclass(frozen=True)
 class Closures:
-    """Row ids (of the accounts, entries and tickers tables) to close."""
+    """Row ids to close, per table."""
     accounts: list[int] = field(default_factory=list)
     entries: list[int] = field(default_factory=list)
     tickers: list[int] = field(default_factory=list)
@@ -197,15 +199,8 @@ class BookRepository:
                     "importer_row": importer_row,
                 },
             )
-            for table, ids in (
-                (tables.accounts, close.accounts),
-                (tables.entries, close.entries),
-                (tables.tickers, close.tickers),
-                (tables.blocks, close.blocks),
-                (tables.importers, close.importers),
-                (tables.banks, close.banks),
-            ):
-                self._close(conn, table, book_id, ids, seq)
+            for table in _VERSIONED:
+                self._close(conn, table, book_id, getattr(close, table.name), seq)
             self._insert_content(conn, book_id, add, seq)
             return self._update(conn, book_id, seq)
 
@@ -227,15 +222,9 @@ class BookRepository:
     def undo(self, book_id: UUID, seq: int) -> UpdateRow:
         with self.engine.begin() as conn:
             self._lock_book(conn, book_id)
-            latest = conn.execute(
-                sa.select(sa.func.max(tables.updates.c.seq))
-                .where(tables.updates.c.book_id == book_id, tables.updates.c.undone_at.is_(None))
-            ).scalar_one()
-            if latest != seq:
+            if self._latest_seq(conn, book_id) != seq:
                 raise NotLatestUpdate(f"Update {seq} is not the latest update")
-            for table in (
-                tables.accounts, tables.entries, tables.tickers, tables.blocks, tables.importers, tables.banks,
-            ):
+            for table in _VERSIONED:
                 conn.execute(
                     sa.delete(table).where(table.c.book_id == book_id, table.c.valid_from == seq)
                 )
@@ -308,8 +297,6 @@ class BookRepository:
             banks=banks,
         )
 
-    # Helpers
-
     # Backup
 
     def export_rows(self, book_id: UUID) -> BackupData:
@@ -362,6 +349,8 @@ class BookRepository:
             for name in ("accounts", "entries", "tickers", "blocks", "banks"):
                 insert(tables.metadata.tables[name], data.tables[name])
             return self._book(conn, book_id)
+
+    # Helpers
 
     def _latest_seq(self, conn, book_id: UUID) -> int | None:
         return conn.execute(

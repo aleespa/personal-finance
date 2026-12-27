@@ -10,7 +10,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-from personal_finance.fx import YF_DOWNLOAD_LOCK, to_pounds  # noqa: F401 (the lock is imported from here)
+from personal_finance.fx import to_pounds
 from personal_finance.paths import data_dir
 
 logger = logging.getLogger(__name__)
@@ -21,29 +21,21 @@ _CACHE_LOCK = threading.Lock()
 _EODHD_TIMEOUT = 30
 
 def _calculate_invested(group: pd.DataFrame) -> pd.Series:
+    """What the shares held cost at average cost, at the end of each day with a trade."""
     group = group.sort_values("date")
-    avg_cost = 0.0
-    current_shares = 0.0
-    
-    records = []
-    for _, row in group.iterrows():
-        shares_transacted = row["shares"]
-        price = row["price"]
-        date = row["date"]
-        
-        if shares_transacted > 0:
-            total_cost = (current_shares * avg_cost) + (shares_transacted * price)
-            current_shares += shares_transacted
-            avg_cost = total_cost / current_shares if current_shares > 0 else 0
+    average = held = 0.0
+    invested = {}
+    for day, shares, price in zip(group["date"], group["shares"], group["price"]):
+        if shares > 0:
+            average = (held * average + shares * price) / (held + shares) if held + shares > 0 else 0.0
+            held += shares
         else:
-            current_shares += shares_transacted
-            if current_shares <= 1e-6:
-                current_shares = 0
-                avg_cost = 0
-                
-        records.append({"date": date, "invested": current_shares * avg_cost})
-        
-    return pd.DataFrame(records).groupby("date")["invested"].last()
+            held += shares
+            if held <= 1e-6:
+                held = average = 0.0
+        invested[day] = held * average
+    return pd.Series(invested)
+
 
 def _fetch_from_yf(yf_name: str, start_date: datetime, end_date: datetime) -> pd.Series:
     try:
@@ -115,22 +107,12 @@ def _get_required_dates(group: pd.DataFrame, end_date: datetime) -> pd.DatetimeI
     return required.sort_values()
 
 
-def _get_contiguous_ranges(dates: pd.DatetimeIndex, max_gap_days: int = 7):
+def _get_contiguous_ranges(dates: pd.DatetimeIndex, max_gap_days: int = 7) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """(first, last) of each run of sorted dates with no gap of more than ``max_gap_days``."""
     if len(dates) == 0:
         return []
-    
-    ranges = []
-    start_date = dates[0]
-    diffs = dates.to_series().diff()
-    
-    for i in range(1, len(dates)):
-        if diffs.iloc[i].days > max_gap_days:
-            end_date = dates[i-1]
-            ranges.append((start_date, end_date))
-            start_date = dates[i]
-            
-    ranges.append((start_date, dates[-1]))
-    return ranges
+    breaks = np.flatnonzero(np.diff(dates) > pd.Timedelta(days=max_gap_days))
+    return list(zip(dates[[0, *(breaks + 1)]], dates[[*breaks, -1]]))
 
 
 @dataclass
@@ -144,134 +126,114 @@ class PriceHistory:
     market_through: dict[str, pd.Timestamp | None]
 
 
-def price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
-    """Prices for the ISINs in ``table`` (trades: date, isin, yf_name, shares, price), from
-    ``price_cache.csv``, then yfinance, then EODHD, for the days they are held."""
+def market_prices(trades: pd.DataFrame, end_date: datetime) -> dict[str, pd.Series]:
+    """Known GBP market prices by day for each ISIN in ``trades`` (date, isin, yf_name, shares,
+    price), NaN on days without one: from ``price_cache.csv``, then yfinance, then EODHD, for the
+    days the shares are held. The slow part of a valuation, so a version calls it once."""
+    trades = _normalized(trades)
     with _CACHE_LOCK:
-        return _price_history(table, end_date)
+        return _market_prices(trades, end_date)
 
 
-def _price_history(table: pd.DataFrame, end_date: datetime) -> PriceHistory:
-    table = table.assign(date=pd.to_datetime(table["date"]).dt.normalize(), isin=table["isin"].astype(str))
-    date_range = pd.date_range(table["date"].min(), end_date, freq="D")
+def _normalized(trades: pd.DataFrame) -> pd.DataFrame:
+    return trades.assign(date=pd.to_datetime(trades["date"]).dt.normalize(), isin=trades["isin"].astype(str))
 
+
+def _market_prices(trades: pd.DataFrame, end_date: datetime) -> dict[str, pd.Series]:
     cache_path = data_dir() / "price_cache.csv"
-    if os.path.exists(cache_path):
-        cache_df = pd.read_csv(cache_path, parse_dates=["date"])
+    if cache_path.exists():
+        cache = pd.read_csv(cache_path, parse_dates=["date"])
     else:
-        cache_df = pd.DataFrame(columns=["date", "isin", "close"])
-        
-    cache_df["date"] = pd.to_datetime(cache_df["date"])
-    price_data_dict = {}
-    market_through = {}
-    new_data_list = []
-    
-    for isin, group in table.groupby("isin"):
-        asset_start_date = group["date"].min()
-        full_range = pd.date_range(asset_start_date, end_date, freq="D")
-        required_dates = _get_required_dates(group, end_date)
-        
-        merged_series = pd.Series(dtype=float)
-        
-        if isin in cache_df["isin"].values:
-            asset_cache = cache_df[cache_df["isin"] == isin].copy()
-            asset_cache.set_index("date", inplace=True)
-            merged_series = asset_cache["close"]
-            
-            # In case cache has duplicates, keep last
-            merged_series = merged_series[~merged_series.index.duplicated(keep="last")]
-        
-        missing_dates = required_dates.difference(merged_series.index)
-        
-        if not missing_dates.empty:
-            yf_names = group["yf_name"].dropna().unique()
-            primary_yf_name = yf_names[0] if len(yf_names) > 0 else None
-            
-            all_fetched = pd.Series(dtype=float)
-            failed_dates = pd.DatetimeIndex([])
-            
-            for block_start, block_end in _get_contiguous_ranges(missing_dates, max_gap_days=7):
-                fetched_prices = pd.Series(dtype=float)
-                if primary_yf_name:
-                    fetched_prices = _fetch_from_yf(primary_yf_name, block_start, block_end)
-                    
-                if fetched_prices.empty:
-                    fetched_prices = _fetch_from_eodhd(isin, block_start, block_end)
-                    
-                if fetched_prices.empty:
-                    logger.warning(f"Could not fetch prices from YF or EODHD for ISIN {isin} between {block_start.date()} and {block_end.date()}.")
-                    failed_dates = failed_dates.union(
-                        missing_dates[(missing_dates >= block_start) & (missing_dates <= block_end)]
-                    )
-                else:
-                    all_fetched = pd.concat([all_fetched, fetched_prices])
+        cache = pd.DataFrame({"date": pd.Series(dtype="datetime64[ns]"), "isin": pd.Series(dtype=str),
+                              "close": pd.Series(dtype=float)})
+    wanted = cache[cache["isin"].isin(trades["isin"].unique())]
+    cached = {isin: rows.set_index("date")["close"] for isin, rows in wanted.groupby("isin")}
+    nothing = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    prices, new_rows = {}, []
 
-            if not all_fetched.empty:
-                all_fetched = all_fetched[~all_fetched.index.duplicated(keep="last")]
-                merged_series = pd.concat([merged_series, all_fetched])
-                merged_series = merged_series[~merged_series.index.duplicated(keep="last")]
-                
-                new_data = all_fetched.reset_index()
-                new_data.columns = ["date", "close"]
-                new_data["isin"] = isin
-                new_data_list.append(new_data)
-
+    for isin, group in trades.groupby("isin"):
+        known = cached.get(isin, nothing)
+        known = known[~known.index.duplicated(keep="last")]
+        missing = _get_required_dates(group, end_date).difference(known.index)
+        if not missing.empty:
+            tickers = group["yf_name"].dropna()
+            fetched, failed = _fetch_missing(isin, tickers.iloc[0] if len(tickers) else None, missing)
             # A day the source answered without a price (a weekend) is never asked for again. When
             # nothing came back, the source may just be down or blocking us, so ask next time.
-            unfetched_dates = missing_dates.difference(all_fetched.index).difference(failed_dates)
-            if not unfetched_dates.empty:
-                unfetched_data = pd.DataFrame({
-                    "date": unfetched_dates,
-                    "isin": isin,
-                    "close": np.nan
-                })
-                new_data_list.append(unfetched_data)
+            unpriced = missing.difference(fetched.index).difference(failed)
+            for series in (fetched, pd.Series(np.nan, index=unpriced)):
+                if not series.empty:
+                    new_rows.append(pd.DataFrame({"date": series.index, "isin": isin, "close": series.to_numpy()}))
+            if not fetched.empty:
+                known = pd.concat([known[~known.index.isin(fetched.index)], fetched])
+        prices[isin] = known.sort_index()
 
-        known = merged_series.sort_index().loc[: pd.Timestamp(end_date)].dropna()
-        market_through[isin] = known.index[-1] if len(known) else None
-                
-        # Forward fill over the full possible range. This perfectly carries cache NaNs 
-        # as well as bridging any gaps where there was no holding.
-        merged_series = merged_series.reindex(full_range).ffill()
-        
-        # Fallback to cost basis for remaining NaNs
-        if merged_series.isna().any():
-            cost_series = group.set_index("date")["price"]
-            cost_series = cost_series[~cost_series.index.duplicated(keep="last")].reindex(full_range).ffill()
-            merged_series = merged_series.fillna(cost_series)
-            
-        merged_series = merged_series.bfill()
-        price_data_dict[isin] = merged_series
-        
-    price_data = pd.DataFrame(price_data_dict).reindex(date_range).ffill()
-    
-    if new_data_list:
-        new_data_df = pd.concat(new_data_list, ignore_index=True)
-        updated_cache = pd.concat([cache_df, new_data_df], ignore_index=True)
-        updated_cache.drop_duplicates(subset=["date", "isin"], keep="last", inplace=True)
+    if new_rows:
+        updated = pd.concat([f for f in (cache, *new_rows) if len(f)], ignore_index=True)
+        updated = updated.drop_duplicates(subset=["date", "isin"], keep="last")
         # Replaced in one go, so stopping the server can't leave half a file.
         partial = cache_path.with_suffix(".tmp")
-        updated_cache.sort_values(["isin", "date"]).to_csv(partial, index=False)
+        updated.sort_values(["isin", "date"]).to_csv(partial, index=False)
         os.replace(partial, cache_path)
+    return prices
 
-    return PriceHistory(price_data, market_through)
+
+def _fetch_missing(isin: str, ticker: str | None, missing: pd.DatetimeIndex) -> tuple[pd.Series, pd.DatetimeIndex]:
+    """Downloaded prices for the missing days, and the days for which no source answered."""
+    fetched, failed = [], pd.DatetimeIndex([])
+    for start, end in _get_contiguous_ranges(missing):
+        prices = _fetch_from_yf(ticker, start, end) if ticker else pd.Series(dtype=float)
+        if prices.empty:
+            prices = _fetch_from_eodhd(isin, start, end)
+        if prices.empty:
+            logger.warning(f"Could not fetch prices from YF or EODHD for ISIN {isin} between {start.date()} and {end.date()}.")
+            failed = failed.union(missing[(missing >= start) & (missing <= end)])
+        else:
+            fetched.append(prices)
+    if not fetched:
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([])), failed
+    found = pd.concat(fetched)
+    return found[~found.index.duplicated(keep="last")], failed
+
+
+def price_history(
+    trades: pd.DataFrame, end_date: datetime, market: dict[str, pd.Series] | None = None
+) -> PriceHistory:
+    """Prices for the ISINs in ``trades`` for every day from the first trade to ``end_date``.
+    ``market`` are the prices from ``market_prices``, looked up here when not given."""
+    if market is None:
+        market = market_prices(trades, end_date)
+    trades = _normalized(trades)
+    prices, market_through = {}, {}
+    for isin, group in trades.groupby("isin"):
+        days = pd.date_range(group["date"].min(), end_date, freq="D")
+        known = market[isin]
+        real = known.loc[: pd.Timestamp(end_date)].dropna()
+        market_through[isin] = real.index[-1] if len(real) else None
+        # Fill gaps forward, including those where nothing was held, then use the trade prices
+        # for days before the first market price.
+        filled = known.reindex(days).ffill()
+        if filled.isna().any():
+            paid = group.set_index("date")["price"]
+            filled = filled.fillna(paid[~paid.index.duplicated(keep="last")].reindex(days).ffill())
+        prices[isin] = filled.bfill()
+    days = pd.date_range(trades["date"].min(), end_date, freq="D")
+    return PriceHistory(pd.DataFrame(prices).reindex(days).ffill(), market_through)
 
 
 def get_historical_holdings(
     table: pd.DataFrame,
-    end_date: datetime = None
+    end_date: datetime | None = None,
+    market: dict[str, pd.Series] | None = None,
 ) -> pd.DataFrame:
+    """The daily valuation of the trades in ``table``. ``market`` as in ``price_history``."""
     if end_date is None:
         end_date = datetime.now()
 
-    table = table.assign(Date=pd.to_datetime(table["date"]))
-    table["date"] = pd.to_datetime(table["date"]).dt.normalize()
-    start_date = table["date"].min()
-    date_range = pd.date_range(start_date, end_date, freq="D")
-    
-    table["isin"] = table["isin"].astype(str)
+    table = _normalized(table)
+    date_range = pd.date_range(table["date"].min(), end_date, freq="D")
     isin_names = table.groupby("isin")["full_name"].first().to_dict()
-    price_data = price_history(table, end_date).prices
+    price_data = price_history(table, end_date, market).prices
 
     # Calculate historical shares per ISIN
     holdings = (
@@ -287,15 +249,8 @@ def get_historical_holdings(
     )
 
     # Calculate historical invested amount per ISIN
-    invested_series_list = []
-    for isin, group in table.groupby("isin"):
-        s = _calculate_invested(group)
-        s.name = isin
-        invested_series_list.append(s)
-        
-    invested_df = pd.concat(invested_series_list, axis=1) if invested_series_list else pd.DataFrame()
     invested = (
-        invested_df
+        pd.DataFrame({isin: _calculate_invested(group) for isin, group in table.groupby("isin")})
         .reindex(date_range)
         .ffill()
         .fillna(0)

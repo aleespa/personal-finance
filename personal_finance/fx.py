@@ -47,7 +47,7 @@ class FxRates:
 
     def get(self, currency: str) -> pd.Series | None:
         """The currency's daily rates, or None when there are none at all."""
-        return self.rates[currency] if currency in self.rates else None
+        return self.rates.get(currency)
 
 
 def daily_rates(currencies, start, end) -> FxRates:
