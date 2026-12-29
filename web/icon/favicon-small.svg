@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- favicon.svg simplified for 16-24 px: bigger bars and a thicker line. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#123563"/>
+      <stop offset="1" stop-color="#2479E6"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="48" fill="url(#bg)"/>
+  <g fill="#BFDCFF">
+    <rect x="36" y="156" width="52" height="68" rx="8" opacity="0.8"/>
+    <rect x="102" y="120" width="52" height="104" rx="8" opacity="0.9"/>
+    <rect x="168" y="84" width="52" height="140" rx="8"/>
+  </g>
+  <path d="M40 140 L128 80 L210 44" fill="none" stroke="#FFC857" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

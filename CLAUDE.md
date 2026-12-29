@@ -20,6 +20,7 @@ uv run python -m unittest discover tests  # all Python tests
 uv run python -m unittest tests.test_basic.TestPersonalFinanceData.test_create_accounts  # single test
 cd web && npx ng test --watch=false       # Angular unit tests (Vitest)
 uv run python debug.py --workbook data/demo_data.xlsx  # print each stage of the data pipeline
+uv run --no-project --with PySide6 python web/icon/make_favicon.py  # rebuild web/public favicon.ico/.svg and apple-touch-icon.png from web/icon/*.svg
 ```
 
 There is no linter or formatter configured for Python (`web/` has Prettier settings). Python tests use `unittest` and must be run from the repo root because they load `data/demo_data.xlsx` via a relative path. Tests are offline (price fetching is stubbed in `tests/offline_prices.py`) but need Postgres: they use a separate `personal_finance_test` database, and `tests/db_support.py` refuses any database whose name doesn't end in `_test`. While the server runs, the OpenAPI docs are at `http://127.0.0.1:8000/docs`.
