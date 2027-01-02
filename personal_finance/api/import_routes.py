@@ -1,7 +1,7 @@
 import json
 import math
 from datetime import date, datetime
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 import pandas as pd
@@ -19,8 +19,9 @@ from personal_finance.books.edit_importers import (
 )
 from personal_finance.books.editing import EditInvalid, NeedsConfirmation
 from personal_finance.books.import_rows import ImportProblems, split_output
-from personal_finance.books.imports import ImportPlan, plan_import
+from personal_finance.books.imports import ImportPlan, output_problems, plan_import
 from personal_finance.books.repository import BookRows, StaleUpdate
+from personal_finance.imports.prompt import build_prompt
 from personal_finance.imports.run import ScriptFailed, run_script
 
 router = APIRouter()
@@ -87,6 +88,11 @@ class TryOut(BaseModel):
     row_count: int
     error: Optional[dict]
     unmapped_values: list[str]
+    problems: list[str]  # what an import would refuse about the rows
+
+
+class PromptOut(BaseModel):
+    prompt: str
 
 
 def _number(value) -> Optional[float]:
@@ -125,6 +131,14 @@ def list_importers(request: Request, book_id: UUID) -> ImportersOut:
     ])
 
 
+@router.get("/books/{book_id}/importers/prompt")
+def importer_prompt(
+    book_id: UUID, content: Literal["cash", "investment", "both"] = "cash", routed: bool = False,
+) -> PromptOut:
+    """A prompt for an AI assistant to write an importer, sent with a bank file. Has no Book data."""
+    return PromptOut(prompt=build_prompt(content, routed))
+
+
 def _input(body: ImporterBody) -> ImporterInput:
     return ImporterInput(body.name, body.source, body.account_uid, body.routes)
 
@@ -149,22 +163,23 @@ def remove_importer(request: Request, book_id: UUID, importer_uid: UUID, base_up
 @router.post("/books/{book_id}/importers/try", dependencies=_RUNS_SCRIPTS)
 def try_importer(
     request: Request, book_id: UUID, source: Annotated[str, Form()], file: UploadFile,
-    routes: Annotated[Optional[str], Form()] = None,
+    routes: Annotated[Optional[str], Form()] = None, account_uid: Annotated[Optional[UUID], Form()] = None,
 ) -> TryOut:
-    _repo(request).load_rows(book_id)  # an unknown Book is a 404
+    book = _repo(request).load_rows(book_id)
+    targets = None if routes is None else _routes_field(routes)
     data = file.file.read()
     try:
         frame = run_script(source, file.filename or "file", data)
     except ScriptFailed as error:
         return TryOut(columns=[], rows=[], row_count=0, error={"message": error.message, "line": error.line},
-                      unmapped_values=[])
+                      unmapped_values=[], problems=[])
     rows = [
         {str(k): _json_value(v) for k, v in record.items()}
         for record in frame.head(TRY_ROWS).to_dict(orient="records")
     ]
     unmapped: list[str] = []
-    if routes is not None:
-        known = {k.strip() for k in _json_field(routes, "routes", dict)}
+    if targets is not None:
+        known = {k.strip() for k in targets}
         column = next((c for c in frame.columns if str(c).strip().lower() == "account"), None)
         if column is not None:
             values = {
@@ -173,7 +188,17 @@ def try_importer(
             }
             unmapped = sorted(v for v in values if v not in known)
     return TryOut(columns=[str(c) for c in frame.columns], rows=rows, row_count=len(frame), error=None,
-                  unmapped_values=unmapped)
+                  unmapped_values=unmapped, problems=output_problems(
+                      frame, None if targets is not None else account_uid, targets,
+                      {a.account_uid: a for _, a in book.accounts},
+                  ))
+
+
+def _routes_field(text: str) -> dict[str, UUID]:
+    try:
+        return {k: UUID(v) for k, v in _json_field(text, "routes", dict).items()}
+    except (ValueError, TypeError, AttributeError):
+        raise EditInvalid([(("body", "routes"), "routes is not valid.")])
 
 
 def _json_field(text: Optional[str], name: str, kind: type):

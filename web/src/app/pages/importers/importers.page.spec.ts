@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
+import { Clipboard } from '@angular/cdk/clipboard';
 import { MatDialog } from '@angular/material/dialog';
 import { BookService } from '../../core/book.service';
 import { AccountsList, ImportersList, STALE_MESSAGE, TryResult } from '../../core/models';
@@ -12,8 +13,9 @@ import { ImportersPage } from './importers.page';
 const ACCOUNTS = {
   base_update: 4,
   accounts: [
-    { uid: 'u1', account_id: 'Current A' },
-    { uid: 'u2', account_id: 'Savings B' },
+    { uid: 'u1', account_id: 'Current A', type: 'Current' },
+    { uid: 'u2', account_id: 'Savings B', type: 'Savings' },
+    { uid: 'u3', account_id: 'Broker C', type: 'Investment' },
   ],
 } as unknown as AccountsList;
 
@@ -209,6 +211,7 @@ describe('ImportersPage', () => {
       row_count: 1,
       error: null,
       unmapped_values: [],
+      problems: [],
     });
     expect(q(fixture, '.columns').textContent).toContain('Date');
     expect(q(fixture, '.columns').textContent).toContain('Amount');
@@ -225,6 +228,7 @@ describe('ImportersPage', () => {
       row_count: 0,
       error: { message: 'boom', line: 7 },
       unmapped_values: [],
+      problems: [],
     });
     const text = q(fixture, '.try-error').textContent ?? '';
     expect(text).toContain('boom');
@@ -241,6 +245,7 @@ describe('ImportersPage', () => {
       row_count: 0,
       error: null,
       unmapped_values: ['Y2'],
+      problems: [],
     });
     await click(fixture, 'button.unmapped');
     const rows = qa(fixture, 'tr.route-row');
@@ -390,5 +395,85 @@ describe('ImportersPage', () => {
     req.flush({ seq: 5 });
     await settle(fixture);
     http.expectOne('/api/books/a/importers').flush(LIST);
+  });
+
+  const failed: TryResult = {
+    columns: [],
+    rows: [],
+    row_count: 0,
+    error: { message: 'boom', line: 7 },
+    unmapped_values: [],
+    problems: [],
+  };
+
+  it('copies a script error with the script that ran, not later edits', async () => {
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+    const fixture = await setup();
+    await pick(fixture, 1);
+    await tryWith(fixture, failed);
+    type(q<HTMLTextAreaElement>(fixture, 'textarea.source'), 'edited');
+    await settle(fixture);
+    await click(fixture, 'button.copy-problems');
+    const text = copy.mock.calls[0][0];
+    expect(text).toContain('Line 7: boom');
+    expect(text).toContain('def parse(file):\n    pass');
+    expect(text).not.toContain('edited');
+  });
+
+  it('shows and copies problems with the rows, next to the rows', async () => {
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+    const fixture = await setup();
+    await pick(fixture, 1);
+    await tryWith(fixture, {
+      ...failed,
+      columns: ['Date'],
+      rows: [{ Date: '2026-01-02' }],
+      row_count: 1,
+      error: null,
+      problems: ['Rows must be oldest first; row 2 is earlier than row 1.'],
+    });
+    expect(q(fixture, '.try-problems').textContent).toContain('Rows must be oldest first');
+    expect(qa(fixture, 'table.try-rows tbody tr').length).toBe(1);
+    await click(fixture, 'button.copy-problems');
+    expect(copy.mock.calls[0][0]).toContain('Rows must be oldest first');
+  });
+
+  it('sends the chosen account with a try', async () => {
+    const fixture = await setup();
+    await pick(fixture, 1);
+    const input = q<HTMLInputElement>(fixture, 'input.file');
+    Object.defineProperty(input, 'files', { value: [new File(['a'], 'x.csv')] });
+    input.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    await click(fixture, 'button.try');
+    const body = http.expectOne('/api/books/a/importers/try').request.body as FormData;
+    expect(body.get('account_uid')).toBe('u1');
+    expect(body.get('routes')).toBeNull();
+  });
+
+  it('opens the prompt for what the target holds', async () => {
+    const open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({} as never);
+    const data = () => (open.mock.lastCall![1] as { data: unknown }).data;
+    const fixture = await setup();
+    await pick(fixture, 1);
+    await click(fixture, 'button.show-prompt');
+    expect(data()).toEqual({ bookId: 'a', content: 'cash', routed: false });
+    await chooseOption(fixture, q(fixture, 'mat-select.account'), 'Broker C');
+    await click(fixture, 'button.show-prompt');
+    expect(data()).toEqual({ bookId: 'a', content: 'investment', routed: false });
+  });
+
+  it('asks for both layouts when a routing table mixes accounts', async () => {
+    const open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({} as never);
+    const fixture = await setup();
+    await pick(fixture, 0);
+    await click(fixture, 'button.add-route');
+    await chooseOption(fixture, qa(fixture, 'mat-select.route-account')[1] as HTMLElement, 'Broker C');
+    await click(fixture, 'button.show-prompt');
+    expect((open.mock.lastCall![1] as { data: unknown }).data).toEqual({
+      bookId: 'a',
+      content: 'both',
+      routed: true,
+    });
   });
 });

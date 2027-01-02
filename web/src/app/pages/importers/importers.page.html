@@ -200,6 +200,13 @@
         }
       </fieldset>
 
+      <div class="assistant">
+        <button matButton="tonal" type="button" class="show-prompt" (click)="showPrompt()">
+          <mat-icon>smart_toy</mat-icon>Get a prompt for an AI assistant
+        </button>
+        <span class="hint">It writes the script from your bank file. Choose the target first.</span>
+      </div>
+
       <mat-form-field appearance="outline" class="source-field">
         <mat-label>Script</mat-label>
         <textarea
@@ -266,7 +273,31 @@
               }
               {{ problem.message }}
             </p>
+            <div class="assistant">
+              <button matButton type="button" class="copy-problems" (click)="copyProblems(result)">
+                <mat-icon>content_copy</mat-icon>Copy error for the assistant
+              </button>
+              <span class="hint">It includes the script and may quote values from your file.</span>
+            </div>
           } @else {
+            @if (result.problems.length) {
+              <div class="try-problems" role="alert">
+                <p class="error">The script ran, but these rows can't be imported yet:</p>
+                <ul class="error">
+                  @for (message of result.problems; track $index) {
+                    <li>{{ message }}</li>
+                  }
+                </ul>
+              </div>
+              <div class="assistant">
+                <button matButton type="button" class="copy-problems" (click)="copyProblems(result)">
+                  <mat-icon>content_copy</mat-icon>Copy error for the assistant
+                </button>
+                <span class="hint">It includes the script and may quote values from your file.</span>
+              </div>
+            } @else if (d.mode === 'single' && !d.account) {
+              <p class="hint">Choose an account and try again to check the rows against it.</p>
+            }
             <p class="columns">
               Columns:
               @for (column of columns(); track column) {

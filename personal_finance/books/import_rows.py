@@ -15,6 +15,8 @@ from personal_finance.schemas import (
 )
 
 _ROWS = "row(s)"
+_CORE = ("date", "amount", "balance", "account")
+_TRADE = ("type", "isin", "name", "shares", "price")
 
 
 class ImportProblems(ValueError):
@@ -24,14 +26,18 @@ class ImportProblems(ValueError):
 
 
 def split_output(
-    frame: pd.DataFrame, importer: ImporterRecord, accounts: dict[UUID, AccountRecord]
+    frame: pd.DataFrame, importer: ImporterRecord, accounts: dict[UUID, AccountRecord],
+    skip_unmapped: bool = False,
 ) -> dict[UUID, list[EntryRecord]]:
+    """Entries per account. `skip_unmapped` leaves out rows whose Account has no route, for a trial."""
     frame = normalize_column_names(frame).reset_index(drop=True)
     problems = _check_frame(frame, importer)
     if problems:
         raise ImportProblems(problems)
+    if importer.routes is None and importer.account_uid is None:
+        return {}  # a trial before an account is chosen
 
-    parts, problems = _split(frame, importer, accounts)
+    parts, problems = _split(frame, importer, accounts, skip_unmapped)
     result: dict[UUID, list[EntryRecord]] = {}
     for uid, rows in parts.items():
         account = accounts[uid]
@@ -44,8 +50,17 @@ def split_output(
     return result
 
 
+def _repeated(frame: pd.DataFrame, names: tuple[str, ...]) -> list[str]:
+    return [
+        f"The output has more than one '{'ISIN' if name == 'isin' else name.title()}' column."
+        for name in names if list(frame.columns).count(name) > 1
+    ]
+
+
 def _check_frame(frame: pd.DataFrame, importer: ImporterRecord) -> list[str]:
-    problems = []
+    problems = _repeated(frame, _CORE)
+    if problems:
+        return problems
     if "date" not in frame.columns:
         return ["The output has no 'Date' column."]
     frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
@@ -95,7 +110,7 @@ def _text(value) -> str:
 
 
 def _split(
-    frame: pd.DataFrame, importer: ImporterRecord, accounts: dict[UUID, AccountRecord]
+    frame: pd.DataFrame, importer: ImporterRecord, accounts: dict[UUID, AccountRecord], skip_unmapped: bool
 ) -> tuple[dict[UUID, pd.DataFrame], list[str]]:
     problems: list[str] = []
     if importer.routes is None:
@@ -107,7 +122,7 @@ def _split(
         if blank.any():
             problems.append(f"Account is blank in {_ROWS} {excel_rows(frame.index[blank], 1)}")
         unknown = list(dict.fromkeys(keys[~keys.isin(routes) & ~blank]))
-        if unknown:
+        if unknown and not skip_unmapped:
             shown = ", ".join(f"'{v}'" for v in unknown)
             problems.append(f"Account value(s) {shown} are not in the importer's routing table.")
         targets = {
@@ -122,6 +137,8 @@ def _split(
 
 def _entries(account: AccountRecord, rows: pd.DataFrame) -> list[EntryRecord]:
     investment = account.type == "Investment"
+    if investment and (repeated := _repeated(rows, _TRADE)):
+        raise WorkbookValidationError("\n".join(repeated))
     rows = rows.copy()
     rows["transaction_number"] = rows.groupby(rows["date"].dt.normalize()).cumcount() + 1.0
     if "balance" not in rows.columns:
