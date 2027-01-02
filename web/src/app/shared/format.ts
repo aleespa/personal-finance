@@ -69,3 +69,11 @@ export function formatDmy(value: string): string {
   const [year, month, day] = value.split('-');
   return `${day}/${month}/${year}`;
 }
+
+/** What to say beside a total gain about the current holdings without a market price:
+ * left out of it, or all of them (`current`). */
+export function unpricedNote(unpriced: number, current?: number): string | null {
+  if (!unpriced) return null;
+  if (unpriced === current) return 'No market prices found';
+  return `${unpriced} ${unpriced === 1 ? 'holding' : 'holdings'} without a market price left out`;
+}

@@ -11,6 +11,14 @@ What changes in each version, newest first. The format follows
 - The demo workbook's latest balances are digits of mathematical constants, so it's plain the
   figures are illustrative.
 
+### Fixed
+
+- The version picker shows dates day first, like History.
+- The `Dashboard` and `Manage` buttons in the side menu look like the rest of the menu.
+- Total unrealized gains leave out holdings without a market price, whose gain is unknown, and
+  say how many. When no holding has one, the total is `Unknown`. The exported CSV leaves those
+  gains blank.
+
 ## [0.1.1] - 2027-01-02
 
 ### Added

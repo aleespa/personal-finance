@@ -30,6 +30,7 @@ const SUMMARY: Summary = {
   credit_accounts: 2,
   transactions: 5,
   unrealized_gains: null,
+  unpriced_holdings: 0,
   accounts_with_gaps: 0,
   accounts_behind: 0,
 };
@@ -65,6 +66,27 @@ describe('OverviewPage coverage line', () => {
     const fixture = TestBed.createComponent(OverviewPage);
     TestBed.tick();
     expect((fixture.nativeElement as HTMLElement).querySelector('app-bank-cards')).toBeNull();
+  });
+
+  it('says how far the unrealized gains are known', async () => {
+    const gains = async (unrealized_gains: number | null, unpriced_holdings: number) => {
+      const fixture = TestBed.createComponent(OverviewPage);
+      TestBed.inject(BookService).meta.set(META);
+      TestBed.tick();
+      http
+        .match((r) => r.url.endsWith('/summary'))
+        .forEach((r) => r.flush({ ...SUMMARY, unrealized_gains, unpriced_holdings }));
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      const cards = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.kpi')];
+      const card = cards.find((c) => c.textContent?.includes('Unrealized gains'));
+      fixture.destroy();
+      return card?.textContent?.replace(/\s+/g, ' ').trim();
+    };
+    expect(await gains(null, 0)).toBeUndefined();
+    expect(await gains(null, 2)).toBe('Unrealized gainsUnknownNo market prices found');
+    expect(await gains(5, 0)).toMatch(/^Unrealized gains *arrow_upward *\+£5$/);
+    expect(await gains(5, 2)).toContain('2 holdings without a market price left out');
   });
 
   it('says everything is covered', async () => {

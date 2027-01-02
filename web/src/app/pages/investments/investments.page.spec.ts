@@ -27,8 +27,9 @@ const INVESTMENTS: Investments = {
   totals: {
     market_value: 160,
     cost_basis: 130,
-    unrealized: 30,
-    unrealized_pct: 0.23,
+    unrealized: 20,
+    unrealized_pct: 0.2222,
+    unpriced: 1,
     realized_year: -5,
     sales_year: 1,
     dividends_12m: 2,
@@ -46,6 +47,8 @@ const INVESTMENTS: Investments = {
       market_value: 50,
       cost_basis: 40,
       price_source: 'trade',
+      unrealized: null,
+      unrealized_pct: null,
       weight: 0.3125,
     }),
     position({
@@ -97,10 +100,10 @@ describe('InvestmentsPage', () => {
     fixture.detectChanges();
   }
 
-  async function setup(returnsFail = false) {
+  async function setup(returnsFail = false, body = INVESTMENTS) {
     const fixture = TestBed.createComponent(InvestmentsPage);
     TestBed.tick();
-    http.expectOne(`${BASE}/investments`).flush(INVESTMENTS);
+    http.expectOne(`${BASE}/investments`).flush(body);
     await settle(fixture);
     const returns = http.expectOne(`${BASE}/investments/returns`);
     if (returnsFail) {
@@ -140,8 +143,23 @@ describe('InvestmentsPage', () => {
     expect(text(rows[0])).toContain('+12.5%');
     expect(text(rows[1])).toContain('Unknown');
     expect(rows[1].querySelector('mat-icon.trade')).not.toBeNull();
-    expect(text(el.querySelector('.kpis'))).toContain('+£30.00');
-    expect(text(el.querySelector('app-holdings-table tr.mat-mdc-footer-row'))).toContain('£160.00');
+    // Beta's gain is unknown, so the total is Alpha's alone.
+    expect(text(el.querySelector('.kpis'))).toContain('+£20.00');
+    expect(text(el.querySelector('.kpis'))).toContain('1 holding without a market price left out');
+    const footer = text(el.querySelector('app-holdings-table tr.mat-mdc-footer-row'));
+    expect(footer).toContain('£160.00');
+    expect(footer).toContain('+£20.00');
+    expect(footer).not.toContain('+£30.00');
+  });
+
+  it('shows an unknown total gain when no holding has a market price', async () => {
+    const totals = { ...INVESTMENTS.totals, unrealized: null, unrealized_pct: null, unpriced: 1, current: 1 };
+    const body = { ...INVESTMENTS, totals, positions: [INVESTMENTS.positions[1]] };
+    const el = (await setup(false, body)).nativeElement as HTMLElement;
+    expect(text(el.querySelector('.kpis'))).toContain('Unknown No market prices found');
+    const footer = text(el.querySelector('app-holdings-table tr.mat-mdc-footer-row'));
+    expect(footer).toContain('Unknown');
+    expect(footer).not.toContain('+£');
   });
 
   it('shows closed holdings with their profit from sales', async () => {

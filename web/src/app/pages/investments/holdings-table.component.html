@@ -140,12 +140,16 @@
       </td>
       <td mat-footer-cell *matFooterCellDef class="num">
         @if (totals().anyCurrent) {
-          <div [class.up]="totals().unrealized > 0" [class.down]="totals().unrealized < 0">
-            <div>{{ signedGbp(totals().unrealized) }}</div>
-            @if (totals().unrealizedPct !== null) {
-              <div class="sub">{{ signedPercent(totals().unrealizedPct!) }}</div>
-            }
-          </div>
+          @if (totals().unrealized; as gain) {
+            <div [class.up]="gain.value > 0" [class.down]="gain.value < 0">
+              <div>{{ signedGbp(gain.value) }}</div>
+              @if (gain.pct !== null) {
+                <div class="sub">{{ signedPercent(gain.pct) }}</div>
+              }
+            </div>
+          } @else {
+            <span class="muted">Unknown</span>
+          }
         }
       </td>
     </ng-container>

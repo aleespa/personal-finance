@@ -25,7 +25,7 @@ import { parseIsoDate, toIsoDate } from '../../shared/dates';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { errorMessage } from '../../shared/errors';
 import { ExchangeRatesComponent } from '../../shared/exchange-rates.component';
-import { formatGbp, formatInteger, formatSignedGbp } from '../../shared/format';
+import { formatGbp, formatInteger, formatSignedGbp, unpricedNote } from '../../shared/format';
 import { valueOf } from '../../shared/resource';
 
 @Component({
@@ -141,5 +141,6 @@ export class OverviewPage {
 
   protected readonly gbp = formatGbp;
   protected readonly signedGbp = formatSignedGbp;
+  protected readonly unpricedNote = unpricedNote;
   protected readonly int = formatInteger;
 }

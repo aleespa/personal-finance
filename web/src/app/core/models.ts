@@ -63,7 +63,10 @@ export interface Summary {
   debit_accounts: number;
   credit_accounts: number;
   transactions: number;
+  /** Null without holdings, or when none has a market price. */
   unrealized_gains: number | null;
+  /** Current holdings left out of `unrealized_gains`: no market price. */
+  unpriced_holdings: number;
   accounts_with_gaps: number;
   accounts_behind: number;
 }
@@ -434,8 +437,11 @@ export interface Position {
 export interface InvestmentTotals {
   market_value: number;
   cost_basis: number;
-  unrealized: number;
+  /** Of the holdings with a market price; null when none has one. */
+  unrealized: number | null;
   unrealized_pct: number | null;
+  /** Current holdings without a market price. */
+  unpriced: number;
   realized_year: number;
   sales_year: number;
   dividends_12m: number;

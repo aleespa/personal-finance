@@ -21,19 +21,22 @@
       <span class="label">Unrealized gain/loss</span>
       <span
         class="value"
-        [class.up]="inv.totals.unrealized > 0"
-        [class.down]="inv.totals.unrealized < 0"
+        [class.up]="(inv.totals.unrealized ?? 0) > 0"
+        [class.down]="(inv.totals.unrealized ?? 0) < 0"
       >
-        {{ signedGbp(inv.totals.unrealized) }}
+        {{ inv.totals.unrealized === null ? 'Unknown' : signedGbp(inv.totals.unrealized) }}
       </span>
       @if (inv.totals.unrealized_pct !== null) {
         <span
           class="detail"
-          [class.up]="inv.totals.unrealized > 0"
-          [class.down]="inv.totals.unrealized < 0"
+          [class.up]="(inv.totals.unrealized ?? 0) > 0"
+          [class.down]="(inv.totals.unrealized ?? 0) < 0"
         >
           {{ signedPercent(inv.totals.unrealized_pct) }} on cost
         </span>
+      }
+      @if (unpricedNote(inv.totals.unpriced, inv.totals.current); as note) {
+        <span class="detail">{{ note }}</span>
       }
     </mat-card>
     <mat-card appearance="outlined" class="kpi">

@@ -155,6 +155,27 @@ describe('App', () => {
     expect(arrow('Manage').textContent?.trim()).toBe('expand_more');
   });
 
+  it('group buttons have no browser button style', async () => {
+    load(META);
+    const element = await render();
+    const style = getComputedStyle(groupButton(element, 'Dashboard')!);
+    expect(style.borderStyle).toBe('none');
+    expect(style.textAlign).toBe('start');
+  });
+
+  it('shows the dates in the version picker day first', async () => {
+    load(META);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const update = { seq: META.update, as_of: '2025-03-01', summary: 'Edited', undone: false };
+    TestBed.inject(HttpTestingController)
+      .match('/api/books/abc/updates')
+      .forEach((r) => r.flush([update]));
+    await fixture.whenStable();
+    const picker = (fixture.nativeElement as HTMLElement).querySelector('.version-picker');
+    expect(picker?.textContent).toContain(`#${META.update} · 1 Mar 2025 · Edited`);
+  });
+
   it('top-level items have icons', async () => {
     load(META);
     const element = await render();

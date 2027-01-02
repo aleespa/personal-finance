@@ -16,6 +16,15 @@
           <mat-icon>{{ s.unrealized_gains >= 0 ? 'arrow_upward' : 'arrow_downward' }}</mat-icon>
           {{ signedGbp(s.unrealized_gains) }}
         </span>
+        @if (unpricedNote(s.unpriced_holdings); as note) {
+          <span class="detail">{{ note }}</span>
+        }
+      </mat-card>
+    } @else if (s.unpriced_holdings > 0) {
+      <mat-card appearance="outlined" class="kpi">
+        <span class="label">Unrealized gains</span>
+        <span class="value">Unknown</span>
+        <span class="detail">{{ unpricedNote(s.unpriced_holdings, s.unpriced_holdings) }}</span>
       </mat-card>
     }
 
