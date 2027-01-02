@@ -1,6 +1,6 @@
 # Banks page as cards (short design)
 
-Approved 2026-12-06 (mockup variant B, `.superpowers/brainstorm/.../banks-cards.html`).
+Approved 2026-12-06 (mockup variant B).
 
 ## Intent
 The Banks page shows one card per bank instead of a table: where the money sits, bank by bank,

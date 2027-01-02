@@ -125,6 +125,60 @@ class ImportApiTests(unittest.TestCase):
                              files={"file": (name, data)})
         self.assertEqual(r.json()["unmapped_values"], ["Savings"])
 
+    def try_rows(self, book, columns, **data):
+        source = ("import pandas as pd\nfrom pf_import import dates\ndef parse(file):\n"
+                  f"    f = pd.DataFrame({columns!r})\n    f['Date'] = dates(f['Date'], '%Y-%m-%d')\n    return f\n")
+        r = self.client.post(f"/api/books/{book}/importers/try", data={"source": source, **data},
+                             files={"file": ("a.csv", b"x")})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIsNone(r.json()["error"])
+        return r.json()
+
+    def test_try_reports_what_an_import_would_refuse(self):
+        book = self.book(CARD)
+        uid = self.uids(book)["Demo Card"]
+        days = ["2026-08-01", "2026-08-02"]
+        good = {"Date": days, "Amount": [1, 2], "Balance": [1, 3]}
+        self.assertEqual(self.try_rows(book, good, account_uid=uid)["problems"], [])
+        self.assertEqual(
+            self.try_rows(book, {**good, "Balance": [1, 9]}, account_uid=uid)["problems"],
+            ["Demo Card: the balance in the account's row(s) 2 doesn't follow from the previous balance and the amount."])
+        # Order and columns are checked before an account is chosen; the rows still come back.
+        out = self.try_rows(book, {**good, "Date": days[::-1]})
+        self.assertEqual(out["problems"], ["Rows must be oldest first; row 2 is earlier than row 1."])
+        self.assertEqual(out["row_count"], 2)
+        self.assertEqual(self.try_rows(book, {"Date": days})["problems"],
+                         ["The output needs an 'Amount' or a 'Balance' column."])
+        self.assertEqual(self.try_rows(book, {"Date": [], "Amount": []})["problems"],
+                         ["The importer returned no rows."])
+
+    def test_try_checks_the_investment_layout(self):
+        book = self.book(BROKER)
+        out = self.try_rows(book, {"Date": ["2026-08-01"], "Amount": [1]}, account_uid=self.uids(book)["Broker Pot"])
+        self.assertTrue(any("ISIN" in p for p in out["problems"]), out["problems"])
+
+    def test_try_checks_routed_rows_and_leaves_unmapped_ones_to_the_offer(self):
+        book = self.book(CARD)
+        rows = {"Date": ["2026-08-01"] * 3, "Account": ["A", "B", "A"], "Amount": [1, 5, 2], "Balance": [1, 5, 9]}
+        out = self.try_rows(book, rows, routes=json.dumps({"A": self.uids(book)["Demo Card"]}))
+        self.assertEqual(out["unmapped_values"], ["B"])
+        self.assertEqual(len(out["problems"]), 1)
+        self.assertIn("row(s) 2 doesn't follow", out["problems"][0])
+        self.assertEqual(self.try_rows(book, rows, routes="{}")["problems"], [])
+
+    def test_try_bad_routes_is_422(self):
+        r = self.client.post(f"/api/books/{self.book(CARD)}/importers/try",
+                             data={"source": RAISES, "routes": '{"A": "nope"}'}, files={"file": ("a.csv", b"x")})
+        self.assertEqual(r.status_code, 422)
+
+    def test_prompt(self):
+        url = f"/api/books/{self.book(CARD)}/importers/prompt"
+        self.assertIn("No column called Account", self.client.get(url).json()["prompt"])
+        out = self.client.get(url, params={"content": "both", "routed": True}).json()["prompt"]
+        self.assertIn("- Account (required)", out)
+        self.assertNotIn("Demo Card", out)
+        self.assertEqual(self.client.get(url, params={"content": "x"}).status_code, 422)
+
     def test_preview_then_confirm_card(self):
         book, uid, importer, upload = self.card_book()
         r = self.preview(book, importer, upload)

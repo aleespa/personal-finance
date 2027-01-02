@@ -189,6 +189,8 @@ needs it:
   HTML readers start the table at the row whose cells include `header`. The HTML reader uses
   the standard library's `html.parser`.
 - `money(series)` turns text such as `£1,234.56` into a number; a blank becomes 0.
+  `(12.30)`, `12.30-` and a Unicode minus are negative. It raises on text it can't be sure of,
+  such as `1.234,56` or `12.30 DR`, rather than return a wrong amount.
 - `dates(series, fmt)` needs an explicit format (`"%d/%m/%Y"`, `"ISO8601"`). It never
   guesses, because guessing read `2026-08-16` day-first in the trial.
 - `clean(series)` collapses tabs and runs of spaces.

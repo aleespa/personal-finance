@@ -230,12 +230,16 @@ export class ApiService {
     source: string,
     file: File,
     routes?: Record<string, string> | null,
+    account?: string | null,
   ): Observable<TryResult> {
     const body = new FormData();
     body.append('source', source);
     body.append('file', file);
     if (routes) {
       body.append('routes', JSON.stringify(routes));
+    }
+    if (account) {
+      body.append('account_uid', account);
     }
     return this.http.post<TryResult>(`/api/books/${id}/importers/try`, body);
   }

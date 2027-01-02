@@ -27,9 +27,7 @@ const ACCOUNTS: AccountCoverage[] = [
     covered_through: '2025-01-31',
     behind: true,
     shade: ['#2a78d4', 1, 2],
-    blocks: [
-      { start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01' },
-    ],
+    blocks: [{ start: '2025-01-01', end: '2025-01-31', update: 1, vintage: '2025-02-01' }],
     gaps: [],
   },
 ];
@@ -182,5 +180,60 @@ describe('CoverageTimelineComponent', () => {
         ['in-cascade', 'dimmed', 'selected'].some((c) => b.classList.contains(c)),
       ),
     ).toBe(false);
+  });
+
+  function setBlocks(blocks: [string, string][], endDate: string): void {
+    fixture = TestBed.createComponent(CoverageTimelineComponent);
+    fixture.componentRef.setInput('accounts', [
+      {
+        ...ACCOUNTS[1],
+        blocks: blocks.map(([start, end]) => ({ start, end, update: 1, vintage: null })),
+        behind: false,
+      },
+    ]);
+    fixture.componentRef.setInput('endDate', endDate);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  const svgWidth = () => Number(el.querySelector('svg')!.getAttribute('width'));
+  const scroller = () => el.querySelector<HTMLElement>('.scroll')!;
+
+  it('fits the view when there are at most five years', () => {
+    setBlocks([['2022-01-01', '2024-12-31']], '2024-12-31');
+    expect(svgWidth()).toBe(800);
+    expect(scroller().getAttribute('tabindex')).toBeNull();
+  });
+
+  it('is wider than the view, and can be scrolled by keyboard, beyond five years', () => {
+    setBlocks([['2015-01-01', '2024-12-31']], '2024-12-31');
+    expect(svgWidth()).toBeGreaterThan(1550);
+    expect(scroller().getAttribute('tabindex')).toBe('0');
+  });
+
+  it('keeps the tooltip over the visible part of a block', () => {
+    setBlocks([['2015-01-01', '2024-12-31']], '2024-12-31');
+    blocks()[0].dispatchEvent(new MouseEvent('mouseenter'));
+    render();
+    const left = () => parseFloat(el.querySelector<HTMLElement>('[role="tooltip"]')!.style.left);
+    // At the right end the block runs from the view's left side to the edge on the right.
+    expect(left()).toBeCloseTo((800 - 28) / 2, 0);
+    Object.defineProperty(scroller(), 'scrollLeft', { value: -100 });
+    scroller().dispatchEvent(new Event('scroll'));
+    render();
+    expect(left()).toBeCloseTo(400, 0);
+  });
+
+  it('reaches coverage declared past the end date', () => {
+    setBlocks(
+      [
+        ['2024-01-01', '2024-12-31'],
+        ['2025-01-01', '2025-01-31'],
+      ],
+      '2025-01-02',
+    );
+    const last = blocks().at(-1)!;
+    const right = Number(last.getAttribute('x')) + Number(last.getAttribute('width'));
+    expect(right).toBeCloseTo(800 - 2 * 28, 3);
   });
 });

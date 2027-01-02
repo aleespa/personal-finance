@@ -2,12 +2,15 @@
 import math
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
+
+import pandas as pd
 
 from personal_finance.books import coverage
-from personal_finance.books.content import BookContent, EntryRecord, ImporterRecord
+from personal_finance.books.content import AccountRecord, BookContent, EntryRecord, ImporterRecord
 from personal_finance.books.edit_coverage import entries_text, overlap_message
 from personal_finance.books.editing import Change
+from personal_finance.books.import_rows import ImportProblems, split_output
 from personal_finance.books.seed import _explicit_amount
 from personal_finance.books.repository import BookRows, Closures
 
@@ -60,6 +63,46 @@ def _balance(entry: EntryRecord) -> float | None:
     return None if entry.balance is None or math.isnan(entry.balance) else entry.balance
 
 
+def balance_problems(name: str, entries: list[EntryRecord]) -> list[str]:
+    """Problems with the balances an importer gave: blank on some rows, or not following the amounts."""
+    given = [_balance(e) for e in entries]
+    amounts = [e.amount for e in entries]
+    blank = [n for n, b in enumerate(given, 1) if b is None]
+    if blank:
+        return [f"{name}: Balance is blank in {_rows_text(blank)}."] if len(blank) < len(given) else []
+    if any(a is None for a in amounts):
+        return []
+    broken = [
+        n + 1 for n in range(1, len(entries)) if abs(given[n] - (given[n - 1] + amounts[n])) > TOLERANCE
+    ]
+    if not broken:
+        return []
+    return [
+        f"{name}: the balance in {_rows_text(broken)} doesn't follow from the previous balance and the amount."
+    ]
+
+
+def output_problems(
+    frame: pd.DataFrame, account_uid: UUID | None, routes: dict[str, UUID] | None,
+    accounts: dict[UUID, AccountRecord],
+) -> list[str]:
+    """What an import would refuse about a script's output, whatever the dates and the Book's entries.
+
+    Rows without a route are left out. Without an account, only the checks that don't need one run.
+    """
+    trial = ImporterRecord(uuid4(), "", "", account_uid, routes)
+    try:
+        parsed = split_output(frame, trial, accounts, skip_unmapped=True)
+    except ImportProblems as error:
+        return error.lines
+    if frame.empty:
+        return ["The importer returned no rows."]
+    return [
+        problem for uid, entries in parsed.items()
+        for problem in balance_problems(accounts[uid].account_id, entries)
+    ]
+
+
 def plan_import(
     rows: BookRows, importer: ImporterRecord, parsed: dict[UUID, list[EntryRecord]],
     file_name: str, start: date | None, end: date | None,
@@ -104,23 +147,9 @@ def plan_import(
         opening: float | None = None
         needs_opening = False
         given = [_balance(e) for e in entries]
-        amounts = [e.amount for e in entries]
-        blank = [n for n, b in enumerate(given, 1) if b is None]
-        if blank and len(blank) < len(given):
-            errors.append(f"{name}: Balance is blank in {_rows_text(blank)}.")
+        errors += balance_problems(name, entries)
+        if not entries or any(b is not None for b in given):
             balances = [float("nan") if b is None else b for b in given]
-        elif not blank:
-            balances = given
-            if all(a is not None for a in amounts):
-                broken = [
-                    n for n in range(1, len(entries))
-                    if abs(given[n] - (given[n - 1] + amounts[n])) > TOLERANCE
-                ]
-                if broken:
-                    errors.append(
-                        f"{name}: the balance in {_rows_text([n + 1 for n in broken])}"
-                        " doesn't follow from the previous balance and the amount."
-                    )
         else:
             opening, needs_opening = previous, previous is None
             if needs_opening:

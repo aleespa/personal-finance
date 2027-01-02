@@ -84,6 +84,11 @@ class TestRejections(SplitTestCase):
             "The output has an 'Account' column, but the importer sends rows to one account.", text
         )
 
+    def test_repeated_column(self):
+        frame = self.cash()
+        frame.columns = ["Date", "date"]
+        self.assertEqual(self.problems(frame), "The output has more than one 'Date' column.")
+
     def test_missing_date_column(self):
         text = self.problems(pd.DataFrame({"Amount": [1.0]}))
         self.assertIn("The output has no 'Date' column.", text)

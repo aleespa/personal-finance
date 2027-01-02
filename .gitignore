@@ -1,6 +1,7 @@
 .idea
 .venv
 *.png
+!docs/images/*.png
 __pycache__/
 *.egg-info/
 .env
@@ -9,3 +10,4 @@ price_cache.csv
 fx_rates.csv
 holdings.csv
 /backups/
+.superpowers/

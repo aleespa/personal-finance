@@ -52,6 +52,19 @@ h2 {
   width: auto;
 }
 
+.assistant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 8px 0;
+}
+
+.try-problems ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
 .source-field {
   width: 100%;
 }

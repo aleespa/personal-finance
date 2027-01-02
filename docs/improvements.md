@@ -55,7 +55,7 @@ Effort: **S** = under an hour or so, **M** = a few hours, **L** = a day or more.
     `<CCY>GBP=X` rates.
   - *Proposal:* convert non-GBP account balances with daily FX rates before
     merging.
-  - *Decision / notes:* Done ([design](superpowers/specs/2026-12-27-currencies-design.md)): each day's
+  - *Decision / notes:* Done ([design](specs/2026-12-27-currencies-design.md)): each day's
     balances are converted at that day's Yahoo rate, and USD and EUR were added. Still open: investment
     accounts in another currency that hold trades.
 

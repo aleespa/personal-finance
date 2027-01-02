@@ -107,8 +107,14 @@ export class ManageAccountsPage {
         data: {
           bookId: this.bookId,
           base: this.base,
+          accounts: [
+            {
+              uid: account.uid,
+              id: account.account_id,
+              covered_through: account.covered_through,
+            },
+          ],
           uid: account.uid,
-          accountId: account.account_id,
         },
         disableClose: true,
       })

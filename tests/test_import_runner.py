@@ -17,6 +17,25 @@ class TestHelpers(unittest.TestCase):
         out = money(pd.Series(["£1,234.56", "-12.30", ""]))
         self.assertEqual(list(out), [1234.56, -12.3, 0.0])
 
+    def test_money_reads_negatives_however_they_are_written(self):
+        for text in ("(12.30)", "(£12.30)", "\u221212.30", "12.30-", "-£12.30", "£-12.30", "GBP -12.30"):
+            with self.subTest(text=ascii(text)):
+                self.assertEqual(money(pd.Series([text]))[0], -12.3)
+
+    def test_money_reads_grouping_currencies_and_numbers(self):
+        for value, number in [
+            ("1 234.50", 1234.5), ("1'234.50", 1234.5), ("1,23,456.00", 123456.0), ("12.30 GBP", 12.3),
+            ("MX$5", 5.0), ("+5", 5.0), ("£.50", 0.5), (5, 5.0), (1e-05, 1e-05), (None, 0.0), (" ", 0.0),
+        ]:
+            with self.subTest(value=value):
+                self.assertEqual(money(pd.Series([value], dtype=object))[0], number)
+
+    def test_money_refuses_what_it_cannot_be_sure_of(self):
+        for text in ("1.234,56", "12,30", "12.30 DR", "12.30 CR", "12.30D", "Rs.50", "(12.30", "N/A", "12 a 3"):
+            with self.subTest(text=text), self.assertRaises(ValueError) as caught:
+                money(pd.Series([text]))
+            self.assertIn(f"money() can't read '{text}'", str(caught.exception))
+
     def test_dates_need_a_format(self):
         with self.assertRaises(TypeError):
             dates(pd.Series(["2026-08-16"]))

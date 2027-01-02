@@ -31,7 +31,7 @@ plus a move to a server they can reach. Not in scope: sharing a Book, public sig
 
 ## Before other people use it
 
-1. **Server:** the private install for one person is ready ([docs/server.md](../../server.md)): containers,
+1. **Server:** the private install for one person is ready ([docs/server.md](../server.md)): containers,
    Postgres without a published port, accepted hosts, API docs off and nightly database dumps. Still
    to do for more people: shorter sessions, encrypted dumps stored elsewhere, the price cache in
    Postgres, and a build lock per version instead of one for all.

@@ -309,6 +309,8 @@ export interface TryResult {
   row_count: number;
   error: { message: string; line: number | null } | null;
   unmapped_values: string[];
+  /** What an import would refuse about the rows. */
+  problems: string[];
 }
 
 export interface ImportRow {

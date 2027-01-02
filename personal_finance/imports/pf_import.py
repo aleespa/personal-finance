@@ -2,10 +2,11 @@
 
 Contract: an importer defines parse(file: ImportFile) -> pd.DataFrame, rows oldest first.
 Bank layout columns: Date (required), Amount and/or Balance (at least one), optional
-Description, Reference, Account (routes rows when a file holds several accounts); any other
-column is kept as extra data. Investment layout: Date, Type, ISIN, Name, Shares, Price, Amount
+Description and Reference, and Account when (and only when) the importer has a routing table;
+any other column is kept as extra data. Investment layout: Date, Type, ISIN, Name, Shares, Price, Amount
 (Balance optional), as in the workbook.
 """
+import re
 from html.parser import HTMLParser
 from io import BytesIO, StringIO
 
@@ -35,9 +36,37 @@ class ImportFile:
 
 
 def money(values: pd.Series) -> pd.Series:
-    """Text like '£1,234.56' or '-12.30' to numbers; blank cells become 0."""
-    text = values.astype("string").fillna("").str.replace(r"[^0-9.\-]", "", regex=True)
-    return pd.to_numeric(text.replace("", "0"))
+    """Text like '£1,234.56', '-12.30', '(12.30)' or '12.30-' to numbers; blank cells become 0.
+
+    Anything else, such as '1.234,56' or '12.30 DR', is an error: convert it first.
+    """
+    return values.map(_amount).astype("float64")
+
+
+# A currency is a symbol or a short code. The point can't follow a letter: 'Rs.50' isn't 0.5.
+_CURRENCY = r"\s*(?!(?:DR?|CR?|DB)(?![^\W\d_]))[^\d\s.,()+\-'’]{0,4}\s*"
+_AMOUNT = re.compile(
+    rf"(?P<open>\()?\s*(?P<before>[+-]?){_CURRENCY}(?P<middle>[+-]?)\s*"
+    r"(?P<number>\d{1,3}(?:[,'’\s]\d{2,3})*[,'’\s]\d{3}(?:\.\d*)?|\d+(?:\.\d*)?|(?<![^\W\d_])\.\d+)"
+    rf"{_CURRENCY}(?P<after>[+-]?)\s*(?P<close>\))?",
+    re.IGNORECASE,
+)
+
+
+def _amount(value) -> float:
+    if pd.isna(value):
+        return 0.0
+    if not isinstance(value, str):
+        return float(value)
+    text = re.sub("[\u2212\u2013]", "-", value).strip()  # minus sign, en dash
+    if not text:
+        return 0.0
+    match = _AMOUNT.fullmatch(text)
+    if match is None or bool(match["open"]) != bool(match["close"]):
+        raise ValueError(f"money() can't read '{text}'; convert it to a form like -1234.56 first.")
+    number = float(re.sub(r"[,'’\s]", "", match["number"]))
+    negative = match["open"] or "-" in (match["before"], match["middle"], match["after"])
+    return -number if negative else number
 
 
 def dates(values: pd.Series, fmt: str) -> pd.Series:

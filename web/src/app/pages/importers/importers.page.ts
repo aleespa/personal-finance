@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { TextFieldModule } from '@angular/cdk/text-field';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -27,8 +29,13 @@ import { warnBeforeUnload } from '../../core/unsaved-changes.guard';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
 import { errorMessage, fieldErrors, isStale } from '../../shared/errors';
 import { sortRows } from '../../shared/table-sort';
+import {
+  AssistantPromptData,
+  AssistantPromptDialog,
+  PromptContent,
+} from './assistant-prompt.dialog';
 
-export const IMPORTER_TEMPLATE = `import pandas as pd
+const IMPORTER_TEMPLATE = `import pandas as pd
 from pf_import import ImportFile, clean, dates, money
 
 
@@ -78,6 +85,8 @@ export class ImportersPage {
   private readonly api = inject(ApiService);
   private readonly books = inject(BookService);
   private readonly dialog = inject(MatDialog);
+  private readonly clipboard = inject(Clipboard);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly bookId = routeParam(inject(ActivatedRoute), 'bookId');
   /** Undefined while loading. */
@@ -97,6 +106,8 @@ export class ImportersPage {
   protected readonly file = signal<File | null>(null);
   protected readonly trying = signal(false);
   protected readonly tried = signal<TryResult | null>(null);
+  /** The script of the last try; the editor may have changed since. */
+  private triedSource = '';
   protected readonly tryFailed = signal<string | null>(null);
 
   protected readonly listColumns = ['name', 'target', 'actions'];
@@ -283,8 +294,10 @@ export class ImportersPage {
       return;
     }
     this.trying.set(true);
+    this.triedSource = draft.source;
     this.tryFailed.set(null);
-    this.api.tryImporter(this.bookId, draft.source, file, this.routesOf(draft)).subscribe({
+    const account = draft.mode === 'single' ? draft.account || null : null;
+    this.api.tryImporter(this.bookId, draft.source, file, this.routesOf(draft), account).subscribe({
       next: (result) => {
         this.trying.set(false);
         this.tried.set(result);
@@ -295,6 +308,52 @@ export class ImportersPage {
         this.tryFailed.set(errorMessage(error) ?? 'Could not try the importer.');
       },
     });
+  }
+
+  /** What the target's accounts hold; cash until an account is chosen. */
+  private promptContent(draft: Draft): PromptContent {
+    const uids = draft.mode === 'single' ? [draft.account] : draft.routes.map((r) => r.account);
+    const chosen = this.accounts().filter((a) => uids.includes(a.uid));
+    const investments = chosen.filter((a) => a.type === 'Investment').length;
+    if (!investments) {
+      return 'cash';
+    }
+    return investments === chosen.length ? 'investment' : 'both';
+  }
+
+  protected showPrompt(): void {
+    const draft = this.draft();
+    if (!draft) {
+      return;
+    }
+    this.dialog.open<AssistantPromptDialog, AssistantPromptData>(AssistantPromptDialog, {
+      data: {
+        bookId: this.bookId,
+        content: this.promptContent(draft),
+        routed: draft.mode === 'routes',
+      },
+      width: '720px',
+      maxWidth: '95vw',
+    });
+  }
+
+  /** Copies what went wrong in the last try, with the script, as a reply to the assistant. */
+  protected copyProblems(result: TryResult): void {
+    const problems = result.error
+      ? [(result.error.line === null ? '' : `Line ${result.error.line}: `) + result.error.message]
+      : result.problems;
+    const text = [
+      'The app reported a problem with the script. Fix it and reply with the whole corrected script.',
+      `THE PROBLEM\n${problems.join('\n')}`,
+      `THE SCRIPT I RAN\n${this.triedSource.trim()}`,
+    ].join('\n\n');
+    this.snackBar.open(
+      this.clipboard.copy(text + '\n')
+        ? 'Copied. Paste it into your conversation with the assistant.'
+        : "Couldn't copy the error.",
+      'Dismiss',
+      { duration: 6000 },
+    );
   }
 
   protected cell(value: unknown): string {

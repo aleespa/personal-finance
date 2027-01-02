@@ -9,20 +9,30 @@ import {
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 
 import { ApiService } from '../../core/api.service';
 import { FieldError, STALE_MESSAGE } from '../../core/models';
 import { ConfirmDialog } from '../../shared/confirm-dialog.component';
-import { parseIsoDate, toIsoDate } from '../../shared/dates';
+import { nextIsoDay, parseIsoDate, toIsoDate } from '../../shared/dates';
 import { DateTextCheck } from '../../shared/date-text-check.directive';
 import { provideDayFirstDateAdapter } from '../../shared/day-first-date-adapter';
 import { confirmationNeeded, errorMessage, fieldErrors, isStale } from '../../shared/errors';
+import { formatDmy } from '../../shared/format';
+
+export interface CoverageAccount {
+  uid: string;
+  id: string;
+  covered_through: string | null;
+}
 
 export interface DeclareCoverageData {
   bookId: string;
   base: number | null;
-  uid: string;
-  accountId: string;
+  /** The accounts to choose from; with only one there is nothing to choose. */
+  accounts: CoverageAccount[];
+  /** The account chosen at first, null for none. */
+  uid: string | null;
 }
 
 /** Closes with `true` after a save, `'reload'` when the Book changed, else undefined. */
@@ -35,11 +45,14 @@ export interface DeclareCoverageData {
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
   ],
   providers: [provideDayFirstDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>Declare coverage for {{ data.accountId }}</h2>
+    <h2 mat-dialog-title>
+      Declare coverage{{ data.accounts.length === 1 ? ' for ' + data.accounts[0].id : '' }}
+    </h2>
     <mat-dialog-content class="form">
       @if (stale()) {
         <p class="error stale" role="alert">
@@ -51,6 +64,19 @@ export interface DeclareCoverageData {
       }
       @for (message of formErrors(); track message) {
         <p class="error form-error" role="alert">{{ message }}</p>
+      }
+      @if (data.accounts.length > 1) {
+        <mat-form-field subscriptSizing="dynamic" class="account">
+          <mat-label>Account</mat-label>
+          <mat-select [value]="uid()" (valueChange)="choose($event)">
+            @for (a of data.accounts; track a.uid) {
+              <mat-option [value]="a.uid">{{ a.id }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+      @if (account()?.covered_through; as through) {
+        <p class="covered">Covered to {{ dmy(through) }}</p>
       }
       <mat-form-field>
         <mat-label>Start</mat-label>
@@ -97,7 +123,7 @@ export interface DeclareCoverageData {
         matButton="filled"
         type="button"
         class="save"
-        [disabled]="saving() || !start() || !end() || startBad() || endBad()"
+        [disabled]="saving() || !account() || !start() || !end() || startBad() || endBad()"
         (click)="save(false)"
       >
         Save
@@ -109,6 +135,14 @@ export interface DeclareCoverageData {
       display: flex;
       flex-direction: column;
       min-width: 320px;
+    }
+    /* Room for the outlined field's floating label. */
+    .account {
+      margin-top: 8px;
+    }
+    .covered {
+      margin: 4px 0 16px;
+      color: var(--mat-sys-on-surface-variant);
     }
     .error {
       color: var(--mat-sys-error);
@@ -123,7 +157,12 @@ export class DeclareCoverageDialog {
   private readonly api = inject(ApiService);
   private readonly dialog = inject(MatDialog);
 
-  protected readonly start = signal('');
+  protected readonly uid = signal(
+    this.data.accounts.length === 1 ? this.data.accounts[0].uid : this.data.uid,
+  );
+  protected readonly account = computed(() => this.data.accounts.find((a) => a.uid === this.uid()));
+  /** Starts the day after the account's coverage, so declaring carries on from it. */
+  protected readonly start = signal(this.nextStart());
   protected readonly end = signal('');
   protected readonly startBad = signal(false);
   protected readonly endBad = signal(false);
@@ -152,11 +191,29 @@ export class DeclareCoverageDialog {
   protected readonly startDate = computed(() => (this.start() ? parseIsoDate(this.start()) : null));
   protected readonly endDate = computed(() => (this.end() ? parseIsoDate(this.end()) : null));
 
+  protected readonly dmy = formatDmy;
+
+  protected choose(uid: string): void {
+    this.uid.set(uid);
+    this.start.set(this.nextStart());
+    this.startBad.set(false);
+    this.errors.set([]);
+  }
+
+  private nextStart(): string {
+    const through = this.account()?.covered_through;
+    return through ? nextIsoDay(through) : '';
+  }
+
   protected iso(date: Date | null): string {
     return date ? toIsoDate(date) : '';
   }
 
   protected save(confirm: boolean): void {
+    const account = this.account();
+    if (!account) {
+      return;
+    }
     this.errors.set([]);
     this.otherError.set(null);
     this.stale.set(null);
@@ -164,7 +221,7 @@ export class DeclareCoverageDialog {
     this.api
       .declareCoverage(
         this.data.bookId,
-        this.data.uid,
+        account.uid,
         this.data.base,
         this.start(),
         this.end(),
@@ -184,7 +241,7 @@ export class DeclareCoverageDialog {
             this.dialog
               .open(ConfirmDialog, {
                 data: {
-                  title: `Replace coverage for ${this.data.accountId}?`,
+                  title: `Replace coverage for ${account.id}?`,
                   message: question,
                   confirmLabel: 'Replace',
                 },
