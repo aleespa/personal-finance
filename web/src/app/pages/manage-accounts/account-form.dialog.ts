@@ -43,7 +43,7 @@ function isNewBankField(error: FieldError): boolean {
 const NEW_BANK = '__new__';
 
 /** Mirrors books/banks.default_color: the first palette colour no bank uses. */
-export function defaultBankColor(banks: readonly BankOut[]): string {
+function defaultBankColor(banks: readonly BankOut[]): string {
   const used = new Set(banks.map((b) => b.color.toLowerCase()));
   return BANK_PALETTE.find((c) => !used.has(c)) ?? BANK_PALETTE[banks.length % BANK_PALETTE.length];
 }

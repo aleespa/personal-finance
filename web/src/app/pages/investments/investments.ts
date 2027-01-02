@@ -5,7 +5,7 @@ import { formatIsoDate } from '../../shared/format';
 export const MAX_COMPARE_LINES = 8;
 
 /** A market price older than this many days (a long weekend is 3) is flagged as stale. */
-export const STALE_DAYS = 4;
+const STALE_DAYS = 4;
 
 /** localStorage key of the comparison's benchmark ticker, shared by every Book. */
 export const BENCHMARK_KEY = 'pf.investments.benchmark';

@@ -122,4 +122,4 @@ Prices come from Yahoo Finance, which sometimes refuses requests from cloud serv
 * It runs without root and can only write to its data volume.
 * Importer scripts can't read the database password. **They are still not sandboxed:** a script can use the network and change the app's data volume. Only write or paste scripts you trust, and don't turn importers on for other people.
 
-Before anyone else uses the server, or before making it public, see "Before other people use it" in the [login design](superpowers/specs/2026-12-26-users-login-design.md).
+Before anyone else uses the server, or before making it public, see "Before other people use it" in the [login design](specs/2026-12-26-users-login-design.md).

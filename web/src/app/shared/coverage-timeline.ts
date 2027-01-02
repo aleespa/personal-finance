@@ -6,7 +6,7 @@ export const DAY_MS = 86_400_000;
 /** A block is drawn at least this wide, so a one-day block on a long timeline stays clickable. */
 export const MIN_BLOCK_PX = 3;
 /** Axis ticks are spread at least this far apart (on average). */
-export const MIN_TICK_GAP_PX = 60;
+const MIN_TICK_GAP_PX = 60;
 /** The most time shown at once; a longer timeline scrolls. */
 export const MAX_VISIBLE_MS = 5 * 365.25 * DAY_MS;
 /** Room at each end of the drawing for half a tick label. */

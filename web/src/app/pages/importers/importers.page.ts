@@ -35,7 +35,7 @@ import {
   PromptContent,
 } from './assistant-prompt.dialog';
 
-export const IMPORTER_TEMPLATE = `import pandas as pd
+const IMPORTER_TEMPLATE = `import pandas as pd
 from pf_import import ImportFile, clean, dates, money
 
 

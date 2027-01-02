@@ -102,7 +102,7 @@ export class NewBookPage {
  * (see personal_finance/schemas.py). Show the first line as a heading and the
  * rest as a list.
  */
-export function toUploadError(error: unknown): UploadError {
+function toUploadError(error: unknown): UploadError {
   const message = errorMessage(error) ?? 'Upload failed.';
   if (!(error instanceof HttpErrorResponse) || error.status !== 422) {
     return { heading: message, problems: [] };
