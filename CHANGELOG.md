@@ -6,6 +6,11 @@ What changes in each version, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The demo workbook's latest balances are digits of mathematical constants, so it's plain the
+  figures are illustrative.
+
 ## [0.1.1] - 2027-01-02
 
 ### Added

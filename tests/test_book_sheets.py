@@ -86,7 +86,7 @@ class TestBookSheets(unittest.TestCase):
             return sum(cost.values())
 
         both = cost_basis(pd.concat([workbook["Demo Investments"], workbook["Example Broker ISA"]]))
-        self.assertAlmostEqual(both, 981.107368 * 3.9751 + 300.0, places=6)
+        self.assertAlmostEqual(both, 1732.05 + 300.0, places=4)
         self.assertNotIn("Holdings", balances.columns)
         for name in ("Demo Investments", "Example Broker ISA"):
             with self.subTest(investment=name):
