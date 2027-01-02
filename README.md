@@ -78,6 +78,8 @@ To try it with sample data, create a Book from `data/demo_data.xlsx`.
 
 ## Development
 
+`main` has the released versions, each with a tag; work in progress is on `development`.
+
 For hot reload while changing the UI, run the API and the Angular dev server side by side:
 
 ```bash

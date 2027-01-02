@@ -31,7 +31,9 @@ There is no linter or formatter configured for Python (`web/` has Prettier setti
 
 ## Versions
 
-`CHANGELOG.md` starts at 0.1.0. Add changes a user would notice under `[Unreleased]`. To release: give that section the version and date, update the links at the bottom, set the version in `pyproject.toml`, run `uv lock`, commit, and tag the commit `vX.Y.Z`.
+Two long-lived branches: `main` holds only released, stable versions, and `development` holds work in progress. Work on `development`, or on a branch from it that merges back into it; never commit straight to `main`. Version tags (`vX.Y.Z`) always point at a commit on `main`.
+
+`CHANGELOG.md` starts at 0.1.0. Add changes a user would notice under `[Unreleased]`. To release, when the user asks for it: on `development`, give that section the version and date, update the links at the bottom, set the version in `pyproject.toml`, run `uv lock`, run all tests, commit; then fast-forward `main` to `development`, tag it `vX.Y.Z`, and push both branches and the tag.
 
 ## Architecture
 
