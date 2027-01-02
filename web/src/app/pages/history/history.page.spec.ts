@@ -93,6 +93,13 @@ describe('HistoryPage', () => {
     expect(rows[2].textContent).toContain('statement.csv');
   });
 
+  it('shows dates day first', async () => {
+    const fixture = await setup();
+    const text = (fixture.nativeElement as HTMLElement).querySelector('tr.update-row')!.textContent;
+    expect(text).toContain('1 Mar 2026, 10:00');
+    expect(text).toContain('28 Feb 2026');
+  });
+
   it('shows an empty state without updates', async () => {
     TestBed.inject(BookService).book.set({ ...BOOK, latest_update: null, updates: 0 });
     const fixture = await setup([]);

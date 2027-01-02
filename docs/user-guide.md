@@ -2,7 +2,7 @@
 
 How to use the app once it's installed. To install it on your computer, see the [README](../README.md#installation); for a private server, see [docs/server.md](server.md).
 
-The pictures show the demo workbook, `data/demo_data.xlsx`, with made-up banks and simulated fund prices. To make plain that the figures are illustrative too, each account's latest balance is the first digits of a mathematical constant: π (£31,415.92), e (£2,718.28), √2 (-£141.42), √3 (£1,732.05), √5 (£2,236.06), the golden ratio (£161.80), ln 2 (£693.14) and 2π (62,831.85 pesos). Harbor Saver, now empty, peaked at √6 (£2,449.48).
+The pictures show the demo workbook, `data/demo_data.xlsx`, with made-up banks and simulated fund prices.
 
 * [The basics](#the-basics)
 * [Signing in and users](#signing-in-and-users)
@@ -283,7 +283,7 @@ A backup isn't encrypted, so keep it somewhere safe. To back up every Book and u
 
 ## Workbook format
 
-For creating a Book from Excel. `data/demo_data.xlsx` is a complete example. Its figures are illustrative. Capital letters and spaces in headers don't matter, and empty rows are ignored.
+For creating a Book from Excel. `data/demo_data.xlsx` is a complete example. Capital letters and spaces in headers don't matter, and empty rows are ignored.
 
 ### `Accounts` sheet
 

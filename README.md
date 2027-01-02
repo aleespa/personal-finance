@@ -67,7 +67,7 @@ uv run personal-finance
 
 It opens `http://127.0.0.1:8000` in your browser. Use `--port 8080` for another port and `--no-browser` to not open a tab. Stop it with Ctrl+C.
 
-To try it with sample data, create a Book from `data/demo_data.xlsx`. Its balances are made up: they are digits of π, e and other mathematical constants.
+To try it with sample data, create a Book from `data/demo_data.xlsx`.
 
 ## Documentation
 
@@ -77,6 +77,8 @@ To try it with sample data, create a Book from `data/demo_data.xlsx`. Its balanc
 * [Ideas](docs/improvements.md) and [designs](docs/specs/): for development
 
 ## Development
+
+`main` has the released versions, each with a tag; work in progress is on `development`.
 
 For hot reload while changing the UI, run the API and the Angular dev server side by side:
 

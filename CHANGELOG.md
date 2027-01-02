@@ -6,14 +6,21 @@ What changes in each version, newest first. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- A [user guide](docs/user-guide.md), with pictures of the demo data.
-
 ### Changed
 
 - The demo workbook's latest balances are digits of mathematical constants, so it's plain the
   figures are illustrative.
+
+## [0.1.1] - 2027-01-02
+
+### Added
+
+- A [user guide](docs/user-guide.md), with pictures of the demo data.
+
+### Fixed
+
+- The label of the version picker is no longer cut off.
+- Dates in History and the Books list show the day first.
 
 ## [0.1.0] - 2027-01-02
 
@@ -39,5 +46,6 @@ The first version.
 - **Users:** sign-in, with each Book visible only to its owner.
 - **Server install:** Docker Compose setup with daily database dumps.
 
-[Unreleased]: https://github.com/aleespa/personal-finance/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/aleespa/personal-finance/compare/v0.1.1...development
+[0.1.1]: https://github.com/aleespa/personal-finance/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/aleespa/personal-finance/releases/tag/v0.1.0
