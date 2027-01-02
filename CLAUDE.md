@@ -27,13 +27,15 @@ There is no linter or formatter configured for Python (`web/` has Prettier setti
 
 ## User documentation
 
-`docs/user-guide.md` is the guide for users; the README only covers what the app is, installing, running and development. Update the guide when a change alters what a user sees or does, using the labels on screen. Its pictures (`docs/images/`) must only show the demo workbook: take them from a scratch database, never from a real Book.
+`docs/user-guide.md` is the guide for users; the README only covers what the app is, installing, running and development.
+
+Review these only when creating a new version, not with every change: the user guide, the README, `docs/server.md` and the pictures in `docs/images/`. Go through the changes since the last tag, correct what no longer matches the app (use the labels on screen), and retake the pictures that changed. During development just keep `[Unreleased]` in `CHANGELOG.md` up to date, which is what that review starts from. Pictures must only show the demo workbook: take them from a scratch database, never from a real Book.
 
 ## Versions
 
 Two long-lived branches: `main` holds only released, stable versions, and `development` holds work in progress. Work on `development`, or on a branch from it that merges back into it; never commit straight to `main`. Version tags (`vX.Y.Z`) always point at a commit on `main`.
 
-`CHANGELOG.md` starts at 0.1.0. Add changes a user would notice under `[Unreleased]`. To release, when the user asks for it: on `development`, give that section the version and date, update the links at the bottom, set the version in `pyproject.toml`, run `uv lock`, run all tests, commit; then fast-forward `main` to `development`, tag it `vX.Y.Z`, and push both branches and the tag.
+`CHANGELOG.md` starts at 0.1.0. Add changes a user would notice under `[Unreleased]`. To release, when the user asks for it: on `development`, give that section the version and date, update the links at the bottom, review the user documentation (above), set the version in `pyproject.toml`, run `uv lock`, run all tests, commit; then fast-forward `main` to `development`, tag it `vX.Y.Z`, and push both branches and the tag.
 
 ## Architecture
 
