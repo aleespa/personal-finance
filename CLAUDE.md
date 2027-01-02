@@ -25,6 +25,10 @@ uv run --no-project --with PySide6 python web/icon/make_favicon.py  # rebuild we
 
 There is no linter or formatter configured for Python (`web/` has Prettier settings). Python tests use `unittest` and must be run from the repo root because they load `data/demo_data.xlsx` via a relative path. Tests are offline (price fetching is stubbed in `tests/offline_prices.py`) but need Postgres: they use a separate `personal_finance_test` database, and `tests/db_support.py` refuses any database whose name doesn't end in `_test`. While the server runs, the OpenAPI docs are at `http://127.0.0.1:8000/docs`.
 
+## User documentation
+
+`docs/user-guide.md` is the guide for users; the README only covers what the app is, installing, running and development. Update the guide when a change alters what a user sees or does, using the labels on screen. Its pictures (`docs/images/`) must only show the demo workbook: take them from a scratch database, never from a real Book.
+
 ## Versions
 
 `CHANGELOG.md` starts at 0.1.0. Add changes a user would notice under `[Unreleased]`. To release: give that section the version and date, update the links at the bottom, set the version in `pyproject.toml`, run `uv lock`, commit, and tag the commit `vX.Y.Z`.

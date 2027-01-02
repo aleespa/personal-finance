@@ -1,6 +1,7 @@
 .idea
 .venv
 *.png
+!docs/images/*.png
 __pycache__/
 *.egg-info/
 .env

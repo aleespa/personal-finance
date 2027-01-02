@@ -6,6 +6,10 @@ What changes in each version, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A [user guide](docs/user-guide.md), with pictures of the demo data.
+
 ## [0.1.0] - 2027-01-02
 
 The first version.
