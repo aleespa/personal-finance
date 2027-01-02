@@ -81,6 +81,28 @@ class PositionsTests(unittest.TestCase):
         alpha = result["positions"][0]
         self.assertEqual(alpha["price_source"], "trade")
         self.assertIsNone(result["totals"]["prices_through"])
+        # The gain on a stand-in price is unknown, for the holding and in the total.
+        self.assertIsNone(alpha["unrealized"])
+        self.assertIsNone(alpha["unrealized_pct"])
+        self.assertIsNone(result["totals"]["unrealized"])
+        self.assertIsNone(result["totals"]["unrealized_pct"])
+        self.assertEqual(result["totals"]["unpriced"], 1)
+        self.assertAlmostEqual(result["totals"]["market_value"], 21 * 22.0)
+
+    def test_total_gain_leaves_out_holdings_without_a_market_price(self):
+        held = TRADES.iloc[:5]  # before Beta is sold
+        prices = flat_prices({"AAA": 22.0, "BBB": 60.0}, through={"AAA": pd.Timestamp("2025-12-31"), "BBB": None})
+        totals = positions(held, prices, None, date(2025, 12, 31))["totals"]
+        self.assertAlmostEqual(totals["market_value"], 21 * 22.0 + 120.0)
+        self.assertAlmostEqual(totals["cost_basis"], 490.0)
+        self.assertAlmostEqual(totals["unrealized"], 21 * 22.0 - 390.0)
+        self.assertAlmostEqual(totals["unrealized_pct"], (21 * 22.0 - 390.0) / 390.0)
+        self.assertEqual(totals["unpriced"], 1)
+
+    def test_total_gain_is_zero_when_everything_is_sold(self):
+        sold = TRADES[TRADES["isin"] == "BBB"]
+        totals = positions(sold, flat_prices({"BBB": 45.0}), None, date(2025, 12, 31))["totals"]
+        self.assertEqual((totals["unrealized"], totals["unpriced"]), (0, 0))
 
     def test_market_price_date_is_the_last_market_day(self):
         prices = flat_prices({"AAA": 22.0}, through={"AAA": pd.Timestamp("2025-12-20")})

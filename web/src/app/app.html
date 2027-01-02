@@ -75,7 +75,7 @@
       <mat-select [value]="meta.update" (selectionChange)="selectVersion($event.value)">
         @for (update of versions(); track update.seq) {
           <mat-option [value]="update.seq">
-            #{{ update.seq }} · {{ update.as_of }} · {{ update.summary }}
+            #{{ update.seq }} · {{ update.as_of | date: 'd MMM y' }} · {{ update.summary }}
           </mat-option>
         }
       </mat-select>

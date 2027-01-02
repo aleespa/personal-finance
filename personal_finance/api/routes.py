@@ -34,6 +34,7 @@ from personal_finance.figures.stacked_accounts import plot_stacked_ts_balance_by
 from personal_finance.books.repository import BookNotFound, VersionNotFound
 from personal_finance.books.version import LoadedVersion
 from personal_finance.fx import describe
+from personal_finance.positions import positions
 from personal_finance.summary import compute_summary
 
 # Endpoints are plain `def` so the blocking pandas and price-fetching work runs
@@ -90,8 +91,11 @@ def summary(workbook: Version) -> Summary:
         coverage_flag(a.status, workbook.coverage.get(a.account_id, []), workbook.end_date)
         for a in workbook.accounts.values()
     ]
+    holdings = positions(workbook.holdings, workbook.prices, workbook.dividends, workbook.end_date)
     return Summary(
         **compute_summary(workbook.accounts),
+        unrealized_gains=holdings["totals"]["unrealized"] if holdings else None,
+        unpriced_holdings=holdings["totals"]["unpriced"] if holdings else 0,
         accounts_with_gaps=sum(f in ("gaps", "gaps_behind") for f in flags),
         accounts_behind=sum(f in ("behind", "gaps_behind") for f in flags),
     )

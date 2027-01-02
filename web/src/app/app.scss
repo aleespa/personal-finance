@@ -92,6 +92,15 @@ mat-nav-list {
   padding-left: 0;
 }
 
+// Material resets buttons only inside mat-action-list, not in a nav list.
+button.group {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
 .book-name {
   margin: 12px 16px 4px;
   font: var(--mat-sys-label-large);

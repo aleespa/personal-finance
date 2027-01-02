@@ -94,6 +94,8 @@ def positions(
                 source = "market" if through is not None else "trade"
                 price_date = (through if through is not None else column.index[-1]).date()
         value = None if price is None else shares * price
+        # A trade price only stands in for the value: the gain on it says nothing.
+        gain = value - cost if source == "market" else None
         realized = [(d, r) for b in accounts.values() for d, r in b.realized]
         paid = dividends[dividends["isin"] == isin]
         tickers = own["yf_name"].dropna() if "yf_name" in own else pd.Series(dtype=object)
@@ -109,8 +111,8 @@ def positions(
             "price_source": source,
             "cost_basis": cost if held else 0.0,
             "market_value": value,
-            "unrealized": None if value is None else value - cost,
-            "unrealized_pct": None if value is None or cost <= 0 else (value - cost) / cost,
+            "unrealized": gain,
+            "unrealized_pct": None if gain is None or cost <= 0 else gain / cost,
             "weight": None,
             "realized": sum(r for _, r in realized),
             "realized_year": sum(r for d, r in realized if d >= year_start),
@@ -150,23 +152,25 @@ def positions(
     current.sort(key=lambda r: (-(r["market_value"] or 0.0), r["name"]))
     closed.sort(key=lambda r: (r["last_trade"], r["name"]), reverse=True)
 
-    cost_total = sum(r["cost_basis"] for r in current)
-    unrealized = total_value - cost_total
-    known = [r["price_date"] for r in current if r["price_source"] == "market"]
+    # The gain covers the holdings with a market price; unknown when none has one.
+    priced = [r for r in current if r["unrealized"] is not None]
+    unrealized = sum(r["unrealized"] for r in priced) if priced or not current else None
+    priced_cost = sum(r["cost_basis"] for r in priced)
     return {
         "positions": current + closed,
         "totals": {
             "market_value": total_value,
-            "cost_basis": cost_total,
+            "cost_basis": sum(r["cost_basis"] for r in current),
             "unrealized": unrealized,
-            "unrealized_pct": None if cost_total <= 0 else unrealized / cost_total,
+            "unrealized_pct": None if unrealized is None or priced_cost <= 0 else unrealized / priced_cost,
+            "unpriced": len(current) - len(priced),
             "realized_year": sum(r["realized_year"] for r in rows),
             "sales_year": sum(r["sales_year"] for r in rows),
             "dividends_12m": sum(r["dividends_12m"] for r in rows),
             "dividend_payers_12m": sum(1 for r in rows if r["dividends_12m"] != 0),
             "current": len(current),
             "closed": len(closed),
-            "prices_through": max(known) if known else None,
+            "prices_through": max((r["price_date"] for r in priced), default=None),
         },
     }
 

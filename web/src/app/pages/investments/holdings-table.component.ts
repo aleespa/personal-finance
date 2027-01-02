@@ -126,12 +126,17 @@ export class HoldingsTableComponent {
     const rows = this.rows().map((r) => r.position);
     const value = rows.reduce((s, p) => s + (p.market_value ?? 0), 0);
     const cost = rows.reduce((s, p) => s + p.cost_basis, 0);
+    // Only holdings with a market price have a gain.
+    const priced = rows.filter((p) => p.unrealized !== null);
+    const gain = priced.reduce((s, p) => s + p.unrealized!, 0);
+    const pricedCost = priced.reduce((s, p) => s + p.cost_basis, 0);
     return {
       count: rows.length,
       cost,
       value,
-      unrealized: value - cost,
-      unrealizedPct: cost > 0 ? (value - cost) / cost : null,
+      unrealized: priced.length
+        ? { value: gain, pct: pricedCost > 0 ? gain / pricedCost : null }
+        : null,
       realized: rows.reduce((s, p) => s + p.realized, 0),
       dividends: rows.reduce((s, p) => s + p.dividends_12m, 0),
       anyCurrent: rows.some((p) => p.status === 'current'),

@@ -7,7 +7,13 @@ import { BookService } from '../../core/book.service';
 import { InvestmentReturns, Investments, PlotlyFigure } from '../../core/models';
 import { ChartCardComponent } from '../../shared/chart-card.component';
 import { errorMessage } from '../../shared/errors';
-import { formatGbpPence, formatIsoDate, formatSignedGbpPence, formatSignedPercent } from '../../shared/format';
+import {
+  formatGbpPence,
+  formatIsoDate,
+  formatSignedGbpPence,
+  formatSignedPercent,
+  unpricedNote,
+} from '../../shared/format';
 import { valueOf } from '../../shared/resource';
 import { CompareCardComponent } from './compare-card.component';
 import { HoldingDetailsComponent } from './holding-details.component';
@@ -61,6 +67,7 @@ export class InvestmentsPage {
 
   protected readonly gbp = formatGbpPence;
   protected readonly signedGbp = formatSignedGbpPence;
+  protected readonly unpricedNote = unpricedNote;
   protected readonly date = formatIsoDate;
   protected readonly signedPercent = formatSignedPercent;
 }

@@ -75,7 +75,8 @@ class Summary(BaseModel):
     debit_accounts: int
     credit_accounts: int
     transactions: int
-    unrealized_gains: Optional[float]
+    unrealized_gains: Optional[float]  # None without holdings, or when none has a market price
+    unpriced_holdings: int = 0  # current holdings left out of it: no market price
     accounts_with_gaps: int = 0
     accounts_behind: int = 0
 
@@ -242,8 +243,9 @@ class Position(BaseModel):
 class InvestmentTotals(BaseModel):
     market_value: float
     cost_basis: float
-    unrealized: float
-    unrealized_pct: Optional[float]
+    unrealized: Optional[float]  # of the holdings with a market price; None when none has one
+    unrealized_pct: Optional[float]  # on those holdings' cost
+    unpriced: int  # current holdings without a market price
     realized_year: float
     sales_year: int
     dividends_12m: float

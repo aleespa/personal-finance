@@ -1,5 +1,3 @@
-from typing import Optional
-
 import pandas as pd
 
 from personal_finance.account import AccountList
@@ -25,16 +23,4 @@ def compute_summary(accounts: AccountList) -> dict:
         "debit_accounts": int((latest > 0).sum()),
         "credit_accounts": int((latest < 0).sum()),
         "transactions": sum(len(acc.transactions) for acc in accounts.values()),
-        "unrealized_gains": _unrealized_gains(accounts),
     }
-
-
-def _unrealized_gains(accounts: AccountList) -> Optional[float]:
-    """Market value over cost of every Investment account's shares, on the last day."""
-    frames = [
-        a.investments for a in accounts.values()
-        if a.investments is not None and len(a.investments)
-    ]
-    if not frames:
-        return None
-    return float(sum(f["valuation"].iloc[-1] - f["balance"].iloc[-1] for f in frames))

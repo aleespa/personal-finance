@@ -106,7 +106,11 @@ class DemoWorkbookTests(unittest.TestCase):
         self.assertEqual(
             summary["active_accounts"] + summary["closed_accounts"], len(self.meta["accounts"])
         )
-        self.assertIsNotNone(summary["unrealized_gains"])
+        # Offline, no holding has a market price: the gain is unknown, as on Investments.
+        self.assertIsNone(summary["unrealized_gains"])
+        totals = self.client.get(f"{self.base}/investments").json()["totals"]
+        self.assertEqual(summary["unpriced_holdings"], totals["current"])
+        self.assertGreater(totals["current"], 0)
 
     def test_accounts_table(self):
         response = self.client.get(f"{self.base}/accounts")

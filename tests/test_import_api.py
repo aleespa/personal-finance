@@ -346,7 +346,8 @@ class ImportApiTests(unittest.TestCase):
         for path in ("summary", "accounts", "balances", "charts/portfolio-value", "investments"):
             self.assertEqual(self.client.get(f"{v}/{path}").status_code, 200, path)
         # 2 bought at 10.50, 1 sold: one share (10.50 cost) is still held.
-        self.assertEqual(self.client.get(f"{v}/summary").json()["unrealized_gains"], 0.5)
+        totals = self.client.get(f"{v}/investments").json()["totals"]
+        self.assertEqual((totals["market_value"], totals["cost_basis"]), (11.0, 10.5))
 
     def test_string_dates_are_not_guessed(self):
         src = "import pandas as pd\ndef parse(file):\n    return pd.DataFrame({'Date': ['01/02/2026'], 'Amount': [1.0]})\n"
