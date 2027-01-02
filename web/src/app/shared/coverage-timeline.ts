@@ -7,6 +7,10 @@ export const DAY_MS = 86_400_000;
 export const MIN_BLOCK_PX = 3;
 /** Axis ticks are spread at least this far apart (on average). */
 export const MIN_TICK_GAP_PX = 60;
+/** The most time shown at once; a longer timeline scrolls. */
+export const MAX_VISIBLE_MS = 5 * 365.25 * DAY_MS;
+/** Room at each end of the drawing for half a tick label. */
+export const EDGE_PX = 28;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -21,6 +25,17 @@ export interface TimeScale {
   startMs: number;
   endMs: number;
   width: number;
+}
+
+/**
+ * The width to draw `[startMs, endMs]` at (edges excluded) in a view `viewWidth` wide: it fits the
+ * view up to MAX_VISIBLE_MS, and beyond that the last MAX_VISIBLE_MS fill the view.
+ */
+export function timelineWidth(startMs: number, endMs: number, viewWidth: number): number {
+  const span = endMs - startMs;
+  return span <= MAX_VISIBLE_MS
+    ? Math.max(viewWidth - 2 * EDGE_PX, 0)
+    : (Math.max(viewWidth - EDGE_PX, 0) * span) / MAX_VISIBLE_MS;
 }
 
 export function xAt(scale: TimeScale, ms: number): number {

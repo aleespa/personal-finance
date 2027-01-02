@@ -1,10 +1,14 @@
 import { AccountCoverage, CoverageBlock } from '../core/models';
 import {
+  DAY_MS,
+  EDGE_PX,
+  MAX_VISIBLE_MS,
   MIN_BLOCK_PX,
   cascade,
   dayMs,
   spanX,
   timeTicks,
+  timelineWidth,
 } from './coverage-timeline';
 
 function block(start: string, end: string, vintage: string | null = null): CoverageBlock {
@@ -33,6 +37,14 @@ describe('coverage timeline helpers', () => {
   it('keeps a one-day block at least MIN_BLOCK_PX wide', () => {
     const s = { startMs: dayMs('2015-01-01'), endMs: dayMs('2025-01-01'), width: 300 };
     expect(spanX(s, '2020-06-01', '2020-06-01').width).toBe(MIN_BLOCK_PX);
+  });
+
+  it('fits up to five years in the view and makes a longer range wider', () => {
+    const end = dayMs('2025-01-01');
+    expect(timelineWidth(end - 365 * DAY_MS, end, 800)).toBe(800 - 2 * EDGE_PX);
+    expect(timelineWidth(end - MAX_VISIBLE_MS, end, 800)).toBe(800 - 2 * EDGE_PX);
+    // Five years fill the view up to the edge on the right, so ten take twice that.
+    expect(timelineWidth(end - 2 * MAX_VISIBLE_MS, end, 800)).toBe(2 * (800 - EDGE_PX));
   });
 
   it('uses month ticks on a short range', () => {

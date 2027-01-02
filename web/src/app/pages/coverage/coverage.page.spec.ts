@@ -7,6 +7,10 @@ import { of } from 'rxjs';
 
 import { BookService } from '../../core/book.service';
 import { CoverageTable, VersionMeta } from '../../core/models';
+import {
+  DeclareCoverageData,
+  DeclareCoverageDialog,
+} from '../manage-accounts/declare-coverage.dialog';
 import { CoveragePage } from './coverage.page';
 
 const META: VersionMeta = {
@@ -171,16 +175,14 @@ describe('CoveragePage', () => {
   it('clears an error when another block is selected', async () => {
     const { fixture, element } = await renderSelected();
     element.querySelector<HTMLButtonElement>('button.remove')!.click();
-    http
-      .expectOne(REMOVE_URL)
-      .flush(
-        {
-          detail: [
-            { loc: ['body', 'start'], msg: 'No coverage block of Bank A starts on 10/02/2025.' },
-          ],
-        },
-        { status: 422, statusText: 'Unprocessable Entity' },
-      );
+    http.expectOne(REMOVE_URL).flush(
+      {
+        detail: [
+          { loc: ['body', 'start'], msg: 'No coverage block of Bank A starts on 10/02/2025.' },
+        ],
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
     fixture.detectChanges();
     element
       .querySelector<SVGRectElement>('rect.block[data-start="2025-01-01"]')!
@@ -206,7 +208,7 @@ describe('CoveragePage', () => {
     );
   });
 
-  it('offers no removal on a past version', async () => {
+  it('offers no changes on a past version', async () => {
     TestBed.inject(BookService).book.set({
       id: 'abc',
       name: 'Book',
@@ -216,30 +218,59 @@ describe('CoveragePage', () => {
     });
     const element = await render();
     expect(element.querySelector('rect.block[role="button"]')).toBeNull();
-    expect(element.textContent).toContain('Go to the latest version to remove coverage.');
+    expect(element.textContent).toContain('Go to the latest version to change coverage.');
+    expect(element.querySelector('button.declare')).toBeNull();
   });
 
-  it('explains what a gap is', async () => {
-    const element = await render();
-    expect(element.textContent).toContain(
-      'Gaps are periods with no data between an account’s first and last covered dates.',
-    );
+  it('shows the selection panel above the timeline, and no table', async () => {
+    const { element } = await renderSelected();
+    const panel = element.querySelector('.selection')!;
+    const timeline = element.querySelector('app-coverage-timeline')!;
+    expect(panel.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(element.querySelector('table')).toBeNull();
   });
 
-  it('lists each account with its covered dates and gaps', async () => {
+  it("declares coverage for the selected block's account, then shows the new version", async () => {
+    const open = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(true) } as never);
+    const afterSave = vi
+      .spyOn(TestBed.inject(BookService), 'afterSave')
+      .mockReturnValue(of(undefined));
+    const { element } = await renderSelected();
+    element.querySelector<HTMLButtonElement>('button.declare')!.click();
+    expect(open.mock.calls[0][0]).toBe(DeclareCoverageDialog);
+    expect(open.mock.calls[0][1]?.data).toEqual({
+      bookId: 'abc',
+      base: 2,
+      accounts: TABLE.accounts,
+      uid: 'u1',
+    });
+    expect(afterSave).toHaveBeenCalledWith('abc');
+  });
+
+  it('opens the declare dialog with no account chosen when nothing is selected', async () => {
+    const open = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    const afterSave = vi.spyOn(TestBed.inject(BookService), 'afterSave');
     const element = await render();
-    const rows = Array.from(element.querySelectorAll('tbody tr')).map((tr) =>
-      Array.from(tr.querySelectorAll('td')).map((td) =>
-        td.textContent?.replace(/\s+/g, ' ').trim(),
-      ),
-    );
-    expect(
-      Array.from(element.querySelectorAll('thead th')).map((th) => th.textContent?.trim()),
-    ).toEqual(['Account', 'Covered from', 'Covered to', 'Gaps']);
-    expect(rows).toEqual([
-      ['Bank A', '01/01/2025', '01/03/2025', '01/02/2025 – 09/02/2025 (9 days)'],
-      ['Bank B', '—', '—', '—'],
-    ]);
+    element.querySelector<HTMLButtonElement>('button.declare')!.click();
+    expect((open.mock.calls[0][1]?.data as DeclareCoverageData).uid).toBeNull();
+    expect(afterSave).not.toHaveBeenCalled();
+  });
+
+  it('shows why the coverage could not be loaded', async () => {
+    const fixture = TestBed.createComponent(CoveragePage);
+    TestBed.tick();
+    http
+      .expectOne('/api/books/abc/versions/2/coverage')
+      .flush({ detail: 'Broken.' }, { status: 409, statusText: 'Conflict' });
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Broken.');
+    expect(element.querySelector('button.declare')).toBeNull();
   });
 
   it('shows a legend of the gap only, no update dates', async () => {
@@ -269,11 +300,5 @@ describe('CoveragePage', () => {
       ).map((i) => i.textContent?.trim());
       expect(items.includes('Behind')).toBe(expected);
     }
-  });
-
-  it('renders the table as a mat-table', async () => {
-    const element = await render();
-    expect(element.querySelector('table.mat-mdc-table')).not.toBeNull();
-    expect(element.querySelector('table.data-table')).toBeNull();
   });
 });

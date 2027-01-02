@@ -14,7 +14,6 @@ import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatTableModule } from '@angular/material/table';
 
 import { ApiService } from '../../core/api.service';
 import { BookService } from '../../core/book.service';
@@ -29,6 +28,10 @@ import {
 import { confirmationNeeded, errorMessage } from '../../shared/errors';
 import { formatDmy } from '../../shared/format';
 import { valueOf } from '../../shared/resource';
+import {
+  DeclareCoverageData,
+  DeclareCoverageDialog,
+} from '../manage-accounts/declare-coverage.dialog';
 
 @Component({
   selector: 'app-coverage-page',
@@ -39,90 +42,57 @@ import { valueOf } from '../../shared/resource';
     MatCardModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    MatTableModule,
   ],
   template: `
     <header class="page-header">
       <h1>Coverage</h1>
+      @if (book.isLatest() && table.hasValue()) {
+        <button matButton="tonal" class="declare" (click)="declare()">
+          <mat-icon>event_available</mat-icon>Declare coverage
+        </button>
+      }
     </header>
-    @if (table.hasValue() && table.value(); as t) {
-      <mat-card appearance="outlined" class="timeline-card">
+    <mat-card appearance="outlined" class="timeline-card">
+      @if (error(); as message) {
+        <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
+      } @else if (table.hasValue()) {
+        <div class="bar">
+          @if (!book.isLatest()) {
+            <p class="hint">Go to the latest version to change coverage.</p>
+          } @else if (selection(); as s) {
+            <div class="selection">
+              <div class="selection-text">
+                <strong>{{ s.account }}</strong>
+                <span>
+                  Removes {{ dmy(s.start) }} to {{ dmy(s.end) }} ({{ s.blocks }}
+                  {{ s.blocks === 1 ? 'block' : 'blocks' }}) and the entries in it
+                </span>
+              </div>
+              <button matButton="outlined" class="remove" [disabled]="saving()" (click)="remove()">
+                Remove
+              </button>
+              @if (removeError(); as message) {
+                <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
+              }
+            </div>
+          } @else {
+            <p class="hint">Select a block to remove it and the account’s later coverage.</p>
+          }
+        </div>
         <app-coverage-timeline
-          [accounts]="t.accounts"
-          [endDate]="t.end_date"
+          [accounts]="table.value().accounts"
+          [endDate]="table.value().end_date"
           [selectable]="book.isLatest()"
           [selected]="selected()"
           (selectedChange)="select($event)"
         />
-        @if (!book.isLatest()) {
-          <p class="note hint">Go to the latest version to remove coverage.</p>
-        } @else if (selection(); as s) {
-          <div class="selection">
-            <div class="selection-text">
-              <strong>{{ s.account }}</strong>
-              <span>
-                Removes {{ dmy(s.start) }} to {{ dmy(s.end) }} ({{ s.blocks }}
-                {{ s.blocks === 1 ? 'block' : 'blocks' }}) and the entries in it
-              </span>
-            </div>
-            <button matButton="outlined" class="remove" [disabled]="saving()" (click)="remove()">
-              Remove
-            </button>
-            @if (removeError(); as message) {
-              <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
-            }
-          </div>
-        } @else {
-          <p class="note hint">Select a block to remove it and the account’s later coverage.</p>
-        }
-      </mat-card>
-      <app-coverage-legend [accounts]="t.accounts" />
-    }
-
-    <mat-card appearance="outlined" class="table-card">
-      <p class="note">
-        Gaps are periods with no data between an account’s first and last covered dates.
-      </p>
-      @if (error(); as message) {
-        <p class="message" role="alert"><mat-icon>error</mat-icon>{{ message }}</p>
-      } @else if (table.value(); as t) {
-        <div class="table-scroll">
-          <table mat-table [dataSource]="t.accounts">
-            <ng-container matColumnDef="id">
-              <th mat-header-cell *matHeaderCellDef>Account</th>
-              <td mat-cell *matCellDef="let a">{{ a.id }}</td>
-            </ng-container>
-            <ng-container matColumnDef="from">
-              <th mat-header-cell *matHeaderCellDef>Covered from</th>
-              <td mat-cell *matCellDef="let a">{{ a.covered_from ? dmy(a.covered_from) : '—' }}</td>
-            </ng-container>
-            <ng-container matColumnDef="to">
-              <th mat-header-cell *matHeaderCellDef>Covered to</th>
-              <td mat-cell *matCellDef="let a">
-                {{ a.covered_through ? dmy(a.covered_through) : '—' }}
-              </td>
-            </ng-container>
-            <ng-container matColumnDef="gaps">
-              <th mat-header-cell *matHeaderCellDef>Gaps</th>
-              <td mat-cell *matCellDef="let a">
-                @for (g of a.gaps; track g.start) {
-                  <div>
-                    {{ dmy(g.start) }} – {{ dmy(g.end) }} ({{ g.days }}
-                    {{ g.days === 1 ? 'day' : 'days' }})
-                  </div>
-                } @empty {
-                  —
-                }
-              </td>
-            </ng-container>
-            <tr mat-header-row *matHeaderRowDef="columns"></tr>
-            <tr mat-row *matRowDef="let a; columns: columns"></tr>
-          </table>
-        </div>
       } @else {
         <div class="loading"><mat-spinner diameter="32" /></div>
       }
     </mat-card>
+    @if (table.hasValue()) {
+      <app-coverage-legend [accounts]="table.value().accounts" />
+    }
   `,
   styles: `
     :host {
@@ -133,15 +103,28 @@ import { valueOf } from '../../shared/resource';
     .timeline-card {
       padding: 16px;
     }
+    /* Stays in sight while a long list of accounts scrolls; the same height with and without a
+       selection, so the timeline doesn't move under the pointer. */
+    .bar {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      min-height: 48px;
+      padding-bottom: 12px;
+      background: var(--mat-sys-surface);
+    }
     .hint {
-      margin: 12px 0 0;
+      margin: 0;
+      font: var(--mat-sys-body-medium);
+      color: var(--mat-sys-on-surface-variant);
     }
     .selection {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
-      margin-top: 12px;
     }
     .selection-text {
       display: flex;
@@ -155,16 +138,6 @@ import { valueOf } from '../../shared/resource';
     .selection .message {
       flex-basis: 100%;
       margin: 0;
-    }
-    .table-card {
-      padding: 16px;
-      margin-top: 8px;
-      overflow-x: auto;
-    }
-    .note {
-      margin: 0 0 12px;
-      font: var(--mat-sys-body-medium);
-      color: var(--mat-sys-on-surface-variant);
     }
     .loading {
       display: flex;
@@ -191,7 +164,6 @@ export class CoveragePage {
   private readonly router = inject(Router);
 
   protected readonly table = httpResource<CoverageTable>(() => this.book.url('coverage'));
-  protected readonly columns = ['id', 'from', 'to', 'gaps'];
   protected readonly error = computed(() => errorMessage(this.table.error()));
   protected readonly selected = signal<CoverageSelection | null>(null);
   protected readonly saving = signal(false);
@@ -220,6 +192,31 @@ export class CoveragePage {
   protected select(selection: CoverageSelection | null): void {
     this.selected.set(selection);
     this.removeError.set(null);
+  }
+
+  /** For the selected block's account, if any; the dialog offers the others too. */
+  protected declare(): void {
+    const bookId = this.book.book()?.id;
+    const table = valueOf(this.table);
+    if (!bookId || !table) {
+      return;
+    }
+    this.dialog
+      .open<DeclareCoverageDialog, DeclareCoverageData, true | 'reload'>(DeclareCoverageDialog, {
+        data: {
+          bookId,
+          base: this.book.book()?.latest_update ?? null,
+          accounts: table.accounts,
+          uid: this.selection()?.uid ?? null,
+        },
+        disableClose: true,
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (result) {
+          this.book.afterSave(bookId).subscribe();
+        }
+      });
   }
 
   protected remove(): void {

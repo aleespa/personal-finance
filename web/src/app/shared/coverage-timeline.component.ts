@@ -17,12 +17,14 @@ import { ThemeService } from '../core/theme.service';
 import { accountShade, coverageStatusColors } from './chart-theme';
 import {
   DAY_MS,
+  EDGE_PX,
   MIN_BLOCK_PX,
   TimeScale,
   cascade,
   dayMs,
   spanX,
   timeTicks,
+  timelineWidth,
   xAt,
 } from './coverage-timeline';
 import { formatDmy } from './format';
@@ -71,7 +73,8 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  * Coverage timeline: one row per account, time across, blocks in the account's chart colour, gaps
  * and the stretch not yet covered marked. When `selectable`, blocks can be
  * selected by click or keyboard; the selected (or hovered) block and the account's later blocks,
- * which a removal would take with it, are outlined and everything else dims.
+ * which a removal would take with it, are outlined and everything else dims. At most five years
+ * show at once: a longer timeline opens on the latest years and scrolls left to the earlier ones.
  */
 @Component({
   selector: 'app-coverage-timeline',
@@ -82,74 +85,98 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
       }
     </div>
     <div class="plot" #plot>
-      <svg [attr.width]="width()" [attr.height]="height()" (click)="clear()" role="presentation">
-        @for (tick of ticks(); track tick.ms) {
-          <line
-            class="grid"
-            [attr.x1]="tick.x"
-            [attr.x2]="tick.x"
-            y1="0"
-            [attr.y2]="plotHeight()"
-          />
-          <text class="tick" [attr.x]="tick.x" [attr.y]="plotHeight() + 18" text-anchor="middle">
-            {{ tick.label }}
-          </text>
-        }
-        @for (row of rows(); track row.uid) {
-          @for (gap of row.gaps; track gap.x) {
-            <rect
-              class="gap"
-              [attr.x]="gap.x"
-              [attr.y]="row.y"
-              [attr.width]="gap.width"
-              [attr.height]="barHeight"
-              [attr.fill]="status().gap"
-            >
-              <title>{{ gap.title }}</title>
-            </rect>
-          }
-          @if (row.behind; as behind) {
-            <rect
-              class="behind"
-              [attr.x]="behind.x"
-              [attr.y]="row.y"
-              [attr.width]="behind.width"
-              [attr.height]="barHeight"
-              [attr.fill]="status().behind"
-            >
-              <title>{{ behind.title }}</title>
-            </rect>
-          }
-          @for (block of row.blocks; track block.key) {
-            <rect
-              class="block"
-              [class.selected]="selectedKey() === block.key"
-              [class.in-cascade]="cascadeKeys().has(block.key)"
-              [class.dimmed]="active() !== null && !cascadeKeys().has(block.key)"
-              [class.interactive]="selectable()"
-              [attr.data-account]="block.accountUid"
-              [attr.data-start]="block.start"
-              [attr.x]="block.x"
-              [attr.y]="row.y"
-              [attr.width]="block.width"
-              [attr.height]="barHeight"
-              [attr.fill]="block.fill"
-              [attr.role]="selectable() ? 'button' : null"
-              [attr.tabindex]="selectable() ? 0 : null"
-              [attr.aria-label]="selectable() ? block.label : null"
-              [attr.aria-pressed]="selectable() ? selectedKey() === block.key : null"
-              (click)="toggle(block, $event)"
-              (keydown)="onKey(block, $event)"
-              (mouseenter)="point(block, row)"
-              (mouseleave)="unpoint()"
-              (focus)="point(block, row)"
-              (blur)="unpoint()"
-            />
-          }
-        }
-      </svg>
+      <div
+        class="scroll"
+        [attr.tabindex]="scrollable() && !selectable() ? 0 : null"
+        (scroll)="scrolled($event)"
+      >
+        <svg
+          [attr.width]="contentWidth()"
+          [attr.height]="height()"
+          (click)="clear()"
+          role="presentation"
+        >
+          <g [attr.transform]="edgeShift">
+            @for (tick of ticks(); track tick.ms) {
+              <line
+                class="grid"
+                [attr.x1]="tick.x"
+                [attr.x2]="tick.x"
+                y1="0"
+                [attr.y2]="plotHeight()"
+              />
+              <text
+                class="tick"
+                [attr.x]="tick.x"
+                [attr.y]="plotHeight() + 18"
+                text-anchor="middle"
+              >
+                {{ tick.label }}
+              </text>
+            }
+            @for (row of rows(); track row.uid) {
+              @for (gap of row.gaps; track gap.x) {
+                <rect
+                  class="gap"
+                  [attr.x]="gap.x"
+                  [attr.y]="row.y"
+                  [attr.width]="gap.width"
+                  [attr.height]="barHeight"
+                  [attr.fill]="status().gap"
+                >
+                  <title>{{ gap.title }}</title>
+                </rect>
+              }
+              @if (row.behind; as behind) {
+                <rect
+                  class="behind"
+                  [attr.x]="behind.x"
+                  [attr.y]="row.y"
+                  [attr.width]="behind.width"
+                  [attr.height]="barHeight"
+                  [attr.fill]="status().behind"
+                >
+                  <title>{{ behind.title }}</title>
+                </rect>
+              }
+              @for (block of row.blocks; track block.key) {
+                <rect
+                  class="block"
+                  [class.selected]="selectedKey() === block.key"
+                  [class.in-cascade]="cascadeKeys().has(block.key)"
+                  [class.dimmed]="active() !== null && !cascadeKeys().has(block.key)"
+                  [class.interactive]="selectable()"
+                  [attr.data-account]="block.accountUid"
+                  [attr.data-start]="block.start"
+                  [attr.x]="block.x"
+                  [attr.y]="row.y"
+                  [attr.width]="block.width"
+                  [attr.height]="barHeight"
+                  [attr.fill]="block.fill"
+                  [attr.role]="selectable() ? 'button' : null"
+                  [attr.tabindex]="selectable() ? 0 : null"
+                  [attr.aria-label]="selectable() ? block.label : null"
+                  [attr.aria-pressed]="selectable() ? selectedKey() === block.key : null"
+                  (click)="toggle(block, $event)"
+                  (keydown)="onKey(block, $event)"
+                  (mouseenter)="point(block, row)"
+                  (mouseleave)="unpoint()"
+                  (focus)="point(block, row)"
+                  (blur)="unpoint()"
+                />
+              }
+            }
+          </g>
+        </svg>
+      </div>
       @if (tooltip(); as tip) {
-        <div class="tooltip" role="tooltip" [style.left.px]="tip.x" [style.top.px]="tip.y">
+        <div
+          class="tooltip"
+          role="tooltip"
+          [style.left.px]="tip.x"
+          [style.top.px]="tip.y"
+          [style.transform]="tip.transform"
+        >
           {{ tip.text }}
         </div>
       }
@@ -181,9 +208,15 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
       flex: 1;
       min-width: 0;
     }
+    /* Right to left, so it opens on, and when resized keeps to, the latest years. */
+    .scroll {
+      direction: rtl;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
     svg {
       display: block;
-      overflow: visible;
+      direction: ltr;
     }
     .grid {
       stroke: var(--mat-sys-outline-variant);
@@ -220,7 +253,6 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
     }
     .tooltip {
       position: absolute;
-      transform: translate(-50%, calc(-100% - 6px));
       padding: 4px 8px;
       border-radius: 4px;
       background: var(--mat-sys-inverse-surface);
@@ -228,14 +260,14 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
       font: var(--mat-sys-body-small);
       white-space: nowrap;
       pointer-events: none;
-      z-index: 1;
+      z-index: 2;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CoverageTimelineComponent {
   readonly accounts = input.required<AccountCoverage[]>();
-  /** The version's end date: the right edge, and the end of the stretch not yet covered. */
+  /** The version's end date: where the stretch not yet covered ends. */
   readonly endDate = input.required<string>();
   readonly selectable = input(false);
   readonly selected = model<CoverageSelection | null>(null);
@@ -248,19 +280,48 @@ export class CoverageTimelineComponent {
   protected readonly barHeight = BAR_HEIGHT;
   protected readonly axisHeight = AXIS_HEIGHT;
 
-  protected readonly width = signal(FALLBACK_WIDTH);
+  protected readonly edgeShift = `translate(${EDGE_PX} 0)`;
+
+  private readonly viewWidth = signal(FALLBACK_WIDTH);
+  /** How far the view is scrolled left from the right end. */
+  private readonly scrolledLeft = signal(0);
   private readonly hovered = signal<CoverageSelection | null>(null);
-  protected readonly tooltip = signal<{ text: string; x: number; y: number } | null>(null);
+  private readonly pointed = signal<{ block: BlockView; y: number } | null>(null);
 
   protected readonly plotHeight = computed(() => this.accounts().length * ROW_HEIGHT);
   protected readonly height = computed(() => this.plotHeight() + AXIS_HEIGHT);
   protected readonly status = computed(() => coverageStatusColors(this.theme.mode()));
 
   private readonly scale = computed<TimeScale>(() => {
-    const endMs = dayMs(this.endDate()) + DAY_MS;
-    const starts = this.accounts().flatMap((a) => a.blocks.map((b) => dayMs(b.start)));
-    const startMs = starts.length ? Math.min(...starts) : endMs - 30 * DAY_MS;
-    return { startMs, endMs, width: this.width() };
+    const blocks = this.accounts().flatMap((a) => a.blocks);
+    // Coverage can be declared past the version's date; the axis reaches it.
+    const endMs = Math.max(dayMs(this.endDate()), ...blocks.map((b) => dayMs(b.end))) + DAY_MS;
+    const startMs = blocks.length
+      ? Math.min(...blocks.map((b) => dayMs(b.start)))
+      : endMs - 30 * DAY_MS;
+    return { startMs, endMs, width: timelineWidth(startMs, endMs, this.viewWidth()) };
+  });
+
+  protected readonly contentWidth = computed(() => this.scale().width + 2 * EDGE_PX);
+  protected readonly scrollable = computed(() => this.contentWidth() > this.viewWidth() + 1);
+
+  /** Over the middle of the part of the pointed block that is in view. */
+  protected readonly tooltip = computed(() => {
+    const pointed = this.pointed();
+    if (!pointed) {
+      return null;
+    }
+    const { block, y } = pointed;
+    const viewStart = this.contentWidth() - this.viewWidth() - this.scrolledLeft();
+    const left = Math.max(block.x + EDGE_PX - viewStart, 0);
+    const right = Math.min(block.x + EDGE_PX - viewStart + block.width, this.viewWidth());
+    if (right < left) {
+      return null;
+    }
+    const x = (left + right) / 2;
+    // Centred in the middle of the view, and against its sides at the sides, so it isn't cut off.
+    const shift = (-100 * x) / this.viewWidth();
+    return { text: block.tooltip, x, y, transform: `translate(${shift}%, calc(-100% - 6px))` };
   });
 
   protected readonly ticks = computed(() => {
@@ -334,7 +395,7 @@ export class CoverageTimelineComponent {
       const observer = new ResizeObserver(() => {
         const width = element.clientWidth;
         if (width > 0) {
-          this.width.set(width);
+          this.viewWidth.set(width);
         }
       });
       observer.observe(element);
@@ -374,13 +435,17 @@ export class CoverageTimelineComponent {
     if (this.selectable()) {
       this.hovered.set({ accountUid: block.accountUid, start: block.start });
     }
-    const x = Math.min(Math.max(block.x + block.width / 2, 0), this.width());
-    this.tooltip.set({ text: block.tooltip, x, y: row.y });
+    this.pointed.set({ block, y: row.y });
+  }
+
+  protected scrolled(event: Event): void {
+    // Right to left, `scrollLeft` is 0 at the right end and negative to the left of it.
+    this.scrolledLeft.set(-(event.target as HTMLElement).scrollLeft);
   }
 
   protected unpoint(): void {
     this.hovered.set(null);
-    this.tooltip.set(null);
+    this.pointed.set(null);
   }
 
   private blockView(
